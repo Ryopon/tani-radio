@@ -29,6 +29,7 @@ function eyes(left, right, y, s) {
     void: both((x) => `<circle cx="${x}" cy="${y}" r="${s * 1.3}" fill="none" stroke="${INK}" stroke-width="5"/>`),
     jito: both((x) => `<path d="M${x - s * 1.7} ${y - s * 0.3} H${x + s * 1.7}" ${LINE}/><path d="M${x - s * 1.1} ${y} A${s * 1.1} ${s * 1.1} 0 0 0 ${x + s * 1.1} ${y} Z" fill="${INK}"/>`),
     blink: both((x) => `<path d="M${x - s * 1.5} ${y} H${x + s * 1.5}" ${LINE}/>`),
+    half: both((x) => `<ellipse cx="${x}" cy="${y + s * 0.3}" rx="${s * 1.2}" ry="${s * 0.45}" fill="${INK}"/>`),
   };
 }
 
@@ -47,26 +48,29 @@ function mouths(x, y, s) {
 
 const FACES = ['neutral', 'smile', 'surprise', 'cry', 'void', 'jito'];
 
-function writeCharacter(name, { width, height, stage, baseLayers, eyeSet, mouthSet, talk, poses }) {
+function writeCharacter(name, { width, height, stage, look, baseLayers, eyeSet, mouthSet, talk, poses }) {
   const dir = `chars/${name}/`;
   for (const [id, { inner }] of Object.entries(baseLayers)) write(`${dir}${id}.svg`, svg(width, height, inner));
   for (const [key, inner] of Object.entries(eyeSet)) write(`${dir}eyes_${key}.svg`, svg(width, height, inner));
   for (const [key, inner] of Object.entries(mouthSet)) write(`${dir}mouth_${key}.svg`, svg(width, height, inner));
 
-  const layerOrder = Object.entries(baseLayers).map(([id, { origin, after }]) => ({ id, origin, after }));
+  // depth は視線でずれる割合。顔のパーツほど大きく、体は小さく、頭の後ろにある耳は逆へ動かす。
+  const layerOrder = Object.entries(baseLayers).map(([id, { origin, after, depth }]) => ({ id, origin, after, depth }));
+  const base = (layer) => ({ id: layer.id, image: `${layer.id}.svg`, origin: layer.origin, depth: layer.depth });
   const layers = [];
-  for (const layer of layerOrder.filter((l) => !l.after)) layers.push({ id: layer.id, image: `${layer.id}.svg`, origin: layer.origin });
-  layers.push({ id: 'eyes' }, { id: 'mouth' });
-  for (const layer of layerOrder.filter((l) => l.after)) layers.push({ id: layer.id, image: `${layer.id}.svg`, origin: layer.origin });
+  for (const layer of layerOrder.filter((l) => !l.after)) layers.push(base(layer));
+  layers.push({ id: 'eyes', depth: 1 }, { id: 'mouth', depth: 0.9 });
+  for (const layer of layerOrder.filter((l) => l.after)) layers.push(base(layer));
 
   const rig = {
     width,
     height,
     stage,
+    look,
     layers,
     faces: Object.fromEntries(FACES.map((f) => [f, { eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
     talk: talk ? { layer: 'mouth', half: 'mouth_half.svg', open: 'mouth_open.svg' } : undefined,
-    blink: { layer: 'eyes', image: 'eyes_blink.svg', faces: ['neutral', 'surprise', 'jito'] },
+    blink: { layer: 'eyes', image: 'eyes_blink.svg', half: 'eyes_half.svg', faces: ['neutral', 'surprise', 'jito'] },
     poses,
     poke: { faces: ['surprise', 'smile'] },
   };
@@ -77,10 +81,11 @@ writeCharacter('ryopon', {
   width: 400,
   height: 620,
   stage: { cx: 330, bottom: 940, height: 620 },
+  look: { range: [16, 9], origin: [0.5, 195 / 620] },
   baseLayers: {
-    body: { inner: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>` },
-    head: { inner: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>` },
-    arm: { inner: `<rect x="285" y="320" width="56" height="210" rx="28" fill="#6a94b0"/>`, origin: [313 / 400, 345 / 620], after: true },
+    body: { inner: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>`, depth: 0.1 },
+    head: { inner: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>`, depth: 0.45 },
+    arm: { inner: `<rect x="285" y="320" width="56" height="210" rx="28" fill="#6a94b0"/>`, origin: [313 / 400, 345 / 620], after: true, depth: 0.2 },
   },
   eyeSet: eyes(155, 245, 195, 11),
   mouthSet: mouths(200, 250, 20),
@@ -97,12 +102,14 @@ writeCharacter('mui', {
   width: 320,
   height: 310,
   stage: { cx: 730, bottom: 940, height: 310 },
+  look: { range: [14, 8], origin: [0.5, 190 / 310] },
   baseLayers: {
     ears: {
       inner: [115, 205].map((x) => `<ellipse cx="${x}" cy="85" rx="27" ry="78" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><ellipse cx="${x}" cy="90" rx="12" ry="52" fill="#f7c6cf"/>`).join(''),
       origin: [0.5, 0.5],
+      depth: -0.25,
     },
-    body: { inner: `<ellipse cx="160" cy="205" rx="145" ry="100" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/><circle cx="235" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/>` },
+    body: { inner: `<ellipse cx="160" cy="205" rx="145" ry="100" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/><circle cx="235" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/>`, depth: 0.3 },
   },
   eyeSet: eyes(115, 205, 190, 9),
   mouthSet: mouths(160, 222, 10),

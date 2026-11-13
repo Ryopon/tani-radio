@@ -5,13 +5,23 @@ import type { Episode, Who } from './types';
 const STAGE_SIZE = 1000;
 const WHOS: Who[] = ['ryopon', 'mui'];
 
+/** ポインタが止まってから、そちらを見続ける時間（ミリ秒）。 */
+const POINTER_HOLD = 4000;
+/** カードが出てから、カードのほうを見る時間（秒）。 */
+const CARD_GLANCE = 2.5;
+
 type EmoteSeg = Seg & { who: Who; symbol: string };
 
 /** 舞台。1000×1000 の固定座標で組み、表示サイズに合わせて拡縮する。 */
 export class Stage {
   readonly el = document.createElement('div');
   onPoke?: (who: Who) => void;
+  /** ニュースなどのカードを出す要素。出た直後に、キャラクターがそちらを見る。 */
+  cardEl?: HTMLElement;
 
+  private readonly inner = document.createElement('div');
+  /** 最後にポインタが動いた位置（画面座標）と時刻。 */
+  private pointer?: { x: number; y: number; at: number };
   private readonly background = document.createElement('img');
   private readonly emoteEls = {} as Record<Who, HTMLDivElement>;
   private readonly emoteTracks = {} as Record<Who, EmoteSeg[]>;
@@ -28,7 +38,7 @@ export class Stage {
     private readonly chars: Record<Who, Character>,
   ) {
     this.el.className = 'stage';
-    const inner = document.createElement('div');
+    const inner = this.inner;
     inner.className = 'stage-inner';
     this.background.className = 'stage-bg';
     this.background.alt = '';
@@ -55,10 +65,46 @@ export class Stage {
     new ResizeObserver(([entry]) => {
       inner.style.transform = `scale(${entry.contentRect.width / STAGE_SIZE})`;
     }).observe(this.el);
+
+    const track = (event: PointerEvent): void => {
+      this.pointer = { x: event.clientX, y: event.clientY, at: performance.now() };
+    };
+    document.addEventListener('pointermove', track, { passive: true });
+    document.addEventListener('pointerdown', track, { passive: true });
+  }
+
+  /** 画面座標を舞台座標に直す。 */
+  private toStage(x: number, y: number): [number, number] | undefined {
+    const rect = this.inner.getBoundingClientRect();
+    if (rect.width === 0) return undefined;
+    return [((x - rect.left) / rect.width) * STAGE_SIZE, ((y - rect.top) / rect.height) * STAGE_SIZE];
+  }
+
+  /**
+   * 二人が見る先。優先順は、動かしたばかりのポインタ、出たばかりのカード、しゃべっている相手。
+   * どれもなければ undefined で、キャラクターは正面を向く。
+   */
+  private lookTargets(t: number, now: number): Partial<Record<Who, readonly [number, number]>> {
+    let shared: [number, number] | undefined;
+    if (this.pointer && now - this.pointer.at < POINTER_HOLD) {
+      shared = this.toStage(this.pointer.x, this.pointer.y);
+    } else {
+      const card = activeAt(this.episode.tracks.card, t);
+      if (card && t - card.start < CARD_GLANCE && this.cardEl && !this.cardEl.hidden) {
+        const rect = this.cardEl.getBoundingClientRect();
+        if (rect.width > 0) shared = this.toStage(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      }
+    }
+    if (shared) return { ryopon: shared, mui: shared };
+    const speaker = activeAt(this.episode.tracks.subtitle, t)?.who;
+    if (speaker === 'ryopon') return { mui: this.chars.ryopon.faceCenter };
+    if (speaker === 'mui') return { ryopon: this.chars.mui.faceCenter };
+    return {};
   }
 
   render(t: number, now: number): void {
     const tracks = this.episode.tracks;
+    const look = this.lookTargets(t, now);
 
     const scene = activeAt(tracks.scene, t);
     const backgroundUrl = scene ? new URL(scene.background, this.base).href : '';
@@ -73,6 +119,7 @@ export class Stage {
         face: activeAt(tracks.ryoponFace, t)?.face ?? 'neutral',
         pose: activeAt(tracks.ryoponPose, t)?.pose ?? 'default',
         mouth: activeAt(tracks.ryoponMouth, t)?.shape ?? 'closed',
+        lookAt: look.ryopon,
       },
       now,
     );
@@ -81,6 +128,7 @@ export class Stage {
         face: activeAt(tracks.muiFace, t)?.face ?? 'neutral',
         pose: activeAt(tracks.muiPose, t)?.pose ?? 'default',
         mouth: 'closed',
+        lookAt: look.mui,
       },
       now,
     );

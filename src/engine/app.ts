@@ -145,6 +145,7 @@ export async function startApp(root: HTMLElement, episode: Episode, base: URL): 
   const subtitle = h('div', 'subtitle empty');
   const now = h('section', 'now');
   now.hidden = true;
+  stage.cardEl = now;
 
   const topbar = h('div', 'topbar');
   topbar.append(h('span', 'wordmark', '谷ラジオ'), h('span', 'date', episode.date));
