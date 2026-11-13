@@ -18,9 +18,36 @@ const DOUBLE_BLINK_GAP = 260;
 const LOOK_REACH = 400;
 /** 視線が見る先へ寄っていく速さ（ミリ秒）。小さいほど速い。 */
 const LOOK_EASE = 230;
+/** 呼吸の既定値。1往復の時間（ミリ秒）と、胴体が縦に伸びる割合。 */
+const BREATH_PERIOD = 3600;
+const BREATH_AMOUNT = 0.015;
+/** 揺れるパーツのばね。戻る強さと、揺れが収まる速さ。 */
+const SWAY_STIFFNESS = 100;
+const SWAY_DAMPING = 6;
+/** 顔が動く速さに対して、揺れるパーツがどれだけ後ろへ残るか。 */
+const SWAY_DRAG = 0.5;
+/** つつきや切り替えの弾みで、揺れるパーツに与える勢い。 */
+const SWAY_KICK = 25;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
+const clamp = (v: number, limit = 1): number => Math.max(-limit, Math.min(limit, v));
+
+/** 台本の指定とは別に、毎フレーム動かすレイヤーの状態。 */
+interface Part {
+  img: HTMLImageElement;
+  depth: number;
+  /** 呼吸で伸び縮みする胴体か。 */
+  body: boolean;
+  /** 基準点（リグの元サイズでのピクセル）。 */
+  origin: readonly [number, number];
+  sway: number;
+  /** 弾みで倒れる向き。基準点が中心より左なら左（-1）、右なら右（1）。 */
+  side: number;
+  phase: number;
+  angle: number;
+  speed: number;
+  shown: string;
+}
 
 function toTransform(pose: LayerPose | undefined): string {
   if (!pose) return '';
@@ -39,7 +66,7 @@ function preload(url: string): Promise<void> {
   });
 }
 
-/** パーツを重ねて表示するキャラクター。表情・ポーズ・口の形・見る先を受け取り、まばたきとつつきは自前で動かす。 */
+/** パーツを重ねて表示するキャラクター。表情・ポーズ・口の形・見る先を受け取り、まばたき・呼吸・揺れ・つつきは自前で動かす。 */
 export class Character {
   readonly el = document.createElement('div');
   /** 舞台上の位置（舞台座標）。記号演出の配置に使う。 */
@@ -51,6 +78,7 @@ export class Character {
   private readonly poseRoot = document.createElement('div');
   private readonly bump = document.createElement('div');
   private readonly layers = new Map<string, HTMLImageElement>();
+  private readonly parts: Part[] = [];
   private lastKey = '';
   private lastFace = '';
   private lastPose = '';
@@ -62,7 +90,9 @@ export class Character {
   private mouthAt = 0;
   private readonly look: [number, number] = [0, 0];
   private readonly swayPhase = Math.random() * 1000;
-  private shownLook = '';
+  private lastLookX = 0;
+  /** 次のフレームで揺れるパーツに与える弾み（0 はなし、1 はつつき）。 */
+  private kick = 0;
   private pokeUntil = 0;
   private pokeFace = '';
 
@@ -102,7 +132,8 @@ export class Character {
     native.className = 'char-native';
     Object.assign(native.style, { width: `${rig.width}px`, height: `${rig.height}px`, transform: `scale(${scale})` });
     const breath = document.createElement('div');
-    breath.className = 'char-breath';
+    // 胴体の指定がないリグは、全体をまとめて伸び縮みさせる。
+    breath.className = rig.breath ? 'char-breath' : 'char-breath whole';
     this.poseRoot.className = 'char-pose';
     this.bump.className = 'char-bump';
 
@@ -111,8 +142,21 @@ export class Character {
       img.className = 'char-layer';
       img.alt = '';
       img.draggable = false;
-      if (layer.origin) img.style.transformOrigin = `${layer.origin[0] * 100}% ${layer.origin[1] * 100}%`;
+      const at = layer.origin ?? [0.5, 0.5];
+      if (layer.origin) img.style.transformOrigin = `${at[0] * 100}% ${at[1] * 100}%`;
       this.layers.set(layer.id, img);
+      this.parts.push({
+        img,
+        depth: layer.depth ?? 0,
+        body: rig.breath?.layers.includes(layer.id) ?? false,
+        origin: [at[0] * rig.width, at[1] * rig.height],
+        sway: layer.sway ?? 0,
+        side: at[0] === 0.5 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(at[0] - 0.5),
+        phase: this.parts.length * 1.3,
+        angle: 0,
+        speed: 0,
+        shown: '',
+      });
       this.bump.append(img);
     }
     this.poseRoot.append(this.bump);
@@ -134,6 +178,7 @@ export class Character {
       [{ transform: 'translateY(0)' }, { transform: 'translateY(-7%) scale(1.03, 0.97)' }, { transform: 'translateY(0)' }],
       { duration: 380, easing: 'ease-out' },
     );
+    this.kick = 1;
     this.onPoke?.();
   }
 
@@ -167,7 +212,10 @@ export class Character {
       else if (since < 120) eyelid = 'closed';
     }
 
-    this.renderLook(state.lookAt, pose, now, elapsed);
+    // 表情かポーズが変わった瞬間は、揺れるパーツにも弱い弾みを与える。
+    const changed = !!this.lastFace && (face !== this.lastFace || state.pose !== this.lastPose);
+    if (changed) this.kick = Math.max(this.kick, 0.5);
+    this.renderMotion(state.lookAt, pose, now, elapsed);
 
     const key = `${face}|${state.pose}|${mouth}|${eyelid}`;
     if (key === this.lastKey) return;
@@ -194,7 +242,7 @@ export class Character {
     this.poseRoot.style.transform = toTransform(pose._root);
 
     // 表情かポーズが変わった瞬間だけ、小さく弾ませる。
-    if (this.lastFace && (face !== this.lastFace || state.pose !== this.lastPose)) {
+    if (changed) {
       this.bump.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.05, 0.95)' }, { transform: 'scale(1)' }], {
         duration: 200,
         easing: 'ease-out',
@@ -205,33 +253,88 @@ export class Character {
   }
 
   /**
-   * 視線。見る先へ少しずつ寄せ、奥行き（depth）の大きいレイヤーほど大きくずらして、顔が向いたように見せる。
-   * ポーズの変形（transform）とは別の translate プロパティに書くので、ポーズ切り替えの弾みと混ざらない。
+   * 台本の指定とは別に、毎フレーム付ける動き。視線、呼吸、遅れて揺れるパーツの3つ。
+   * ポーズの変形（transform）とは別の translate・rotate・scale プロパティに書くので、ポーズ切り替えの弾みと混ざらない。
    */
-  private renderLook(lookAt: readonly [number, number] | undefined, pose: Record<string, LayerPose>, now: number, elapsed: number): void {
-    const range = this.rig.look?.range;
-    if (!range) return;
+  private renderMotion(lookAt: readonly [number, number] | undefined, pose: Record<string, LayerPose>, now: number, elapsed: number): void {
+    const rig = this.rig;
+    const still = reducedMotion.matches;
+    const seconds = elapsed / 1000;
 
-    let target: readonly [number, number] = [0, 0];
-    if (!reducedMotion.matches) {
-      target = lookAt
-        ? [clamp((lookAt[0] - this.faceCenter[0]) / LOOK_REACH), clamp((lookAt[1] - this.faceCenter[1]) / LOOK_REACH)]
-        : [Math.sin(now / 2300 + this.swayPhase) * 0.25, Math.sin(now / 3100 + this.swayPhase) * 0.15];
+    // 視線: 見る先へ少しずつ寄せる。奥行き（depth）の大きいレイヤーほど大きくずらして、顔が向いたように見せる。
+    let x = 0;
+    let y = 0;
+    let lookSpeed = 0;
+    const range = rig.look?.range;
+    if (range) {
+      let target: readonly [number, number] = [0, 0];
+      if (!still) {
+        target = lookAt
+          ? [clamp((lookAt[0] - this.faceCenter[0]) / LOOK_REACH), clamp((lookAt[1] - this.faceCenter[1]) / LOOK_REACH)]
+          : [Math.sin(now / 2300 + this.swayPhase) * 0.25, Math.sin(now / 3100 + this.swayPhase) * 0.15];
+      }
+      const ease = 1 - Math.exp(-elapsed / LOOK_EASE);
+      this.look[0] += (target[0] - this.look[0]) * ease;
+      this.look[1] += (target[1] - this.look[1]) * ease;
+      // 左右を裏返すポーズでは、画面上の向きが合うように左右を入れ替える。
+      const flip = (pose._root?.scale?.[0] ?? 1) < 0 ? -1 : 1;
+      x = this.look[0] * range[0] * flip;
+      y = this.look[1] * range[1];
+      if (seconds > 0) lookSpeed = clamp((x - this.lastLookX) / range[0] / seconds, 6);
+      this.lastLookX = x;
     }
-    const ease = 1 - Math.exp(-elapsed / LOOK_EASE);
-    this.look[0] += (target[0] - this.look[0]) * ease;
-    this.look[1] += (target[1] - this.look[1]) * ease;
 
-    // 左右を裏返すポーズでは、画面上の向きが合うように左右を入れ替える。
-    const flip = (pose._root?.scale?.[0] ?? 1) < 0 ? -1 : 1;
-    const x = this.look[0] * range[0] * flip;
-    const y = this.look[1] * range[1];
-    const shown = `${x.toFixed(1)},${y.toFixed(1)}`;
-    if (shown === this.shownLook) return;
-    this.shownLook = shown;
-    for (const layer of this.rig.layers) {
-      if (!layer.depth) continue;
-      this.layers.get(layer.id)!.style.translate = `${(x * layer.depth).toFixed(2)}px ${(y * layer.depth).toFixed(2)}px`;
+    // 呼吸: 胴体だけが足元を基準に伸び縮みする。ほかのパーツは形を変えず、胴体に乗って上下する。
+    let wide = 1;
+    let tall = 1;
+    let lift = 0;
+    if (rig.breath && !still) {
+      const inhale = (1 - Math.cos((now / (rig.breath.period ?? BREATH_PERIOD)) * 2 * Math.PI)) / 2;
+      const amount = (rig.breath.amount ?? BREATH_AMOUNT) * inhale;
+      tall = 1 + amount;
+      wide = 1 + amount * 0.3;
+      lift = (rig.height - rig.breath.ride) * amount;
+    }
+
+    const kick = this.kick;
+    this.kick = 0;
+
+    for (const part of this.parts) {
+      let tx = x * part.depth;
+      let ty = y * part.depth;
+      let scale = '';
+      if (part.body) {
+        // scale は基準点を中心に効くので、足元の中央が動かないようにずらす。
+        tx += (rig.width / 2 - part.origin[0]) * (1 - wide);
+        ty += (rig.height - part.origin[1]) * (1 - tall);
+        scale = `${wide.toFixed(4)} ${tall.toFixed(4)}`;
+      } else {
+        ty -= lift;
+      }
+
+      // 揺れ: 付け根を軸にしたばね。顔が動くと後ろへ残り、弾みを受けると倒れて、揺れながら戻る。
+      let rotate = '';
+      if (part.sway) {
+        if (still) {
+          part.angle = part.speed = 0;
+        } else {
+          const rest = part.sway * (0.5 * Math.sin(now / 1900 + part.phase) - SWAY_DRAG * lookSpeed);
+          part.speed += kick * part.sway * SWAY_KICK * part.side;
+          for (let left = seconds; left > 0; left -= 0.016) {
+            const step = Math.min(left, 0.016);
+            part.speed += (-SWAY_STIFFNESS * (part.angle - rest) - SWAY_DAMPING * part.speed) * step;
+            part.angle = clamp(part.angle + part.speed * step, part.sway * 4);
+          }
+        }
+        rotate = `${part.angle.toFixed(2)}deg`;
+      }
+
+      const shown = `${tx.toFixed(1)}px ${ty.toFixed(1)}px|${scale}|${rotate}`;
+      if (shown === part.shown) continue;
+      part.shown = shown;
+      part.img.style.translate = `${tx.toFixed(1)}px ${ty.toFixed(1)}px`;
+      if (scale) part.img.style.scale = scale;
+      if (rotate) part.img.style.rotate = rotate;
     }
   }
 }

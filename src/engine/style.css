@@ -139,7 +139,8 @@ h3 {
   transform-origin: 50% 100%;
 }
 
-.char-breath {
+/* 胴体の指定がないリグだけ、全体をまとめて伸び縮みさせる。指定があれば、エンジンが胴体だけを動かす。 */
+.char-breath.whole {
   animation: breath 3.6s ease-in-out infinite;
 }
 
@@ -866,7 +867,7 @@ a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .char-breath,
+  .char-breath.whole,
   .card,
   .sheet[open] {
     animation: none;

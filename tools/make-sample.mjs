@@ -48,15 +48,16 @@ function mouths(x, y, s) {
 
 const FACES = ['neutral', 'smile', 'surprise', 'cry', 'void', 'jito'];
 
-function writeCharacter(name, { width, height, stage, look, baseLayers, eyeSet, mouthSet, talk, poses }) {
+function writeCharacter(name, { width, height, stage, look, breath, baseLayers, eyeSet, mouthSet, talk, poses }) {
   const dir = `chars/${name}/`;
   for (const [id, { inner }] of Object.entries(baseLayers)) write(`${dir}${id}.svg`, svg(width, height, inner));
   for (const [key, inner] of Object.entries(eyeSet)) write(`${dir}eyes_${key}.svg`, svg(width, height, inner));
   for (const [key, inner] of Object.entries(mouthSet)) write(`${dir}mouth_${key}.svg`, svg(width, height, inner));
 
   // depth は視線でずれる割合。顔のパーツほど大きく、体は小さく、頭の後ろにある耳は逆へ動かす。
-  const layerOrder = Object.entries(baseLayers).map(([id, { origin, after, depth }]) => ({ id, origin, after, depth }));
-  const base = (layer) => ({ id: layer.id, image: `${layer.id}.svg`, origin: layer.origin, depth: layer.depth });
+  // sway は揺れやすさ（度）。基準点を付け根にして、顔の動きやつつきに遅れて揺れる。
+  const layerOrder = Object.entries(baseLayers).map(([id, { origin, after, depth, sway }]) => ({ id, origin, after, depth, sway }));
+  const base = (layer) => ({ id: layer.id, image: `${layer.id}.svg`, origin: layer.origin, depth: layer.depth, sway: layer.sway });
   const layers = [];
   for (const layer of layerOrder.filter((l) => !l.after)) layers.push(base(layer));
   layers.push({ id: 'eyes', depth: 1 }, { id: 'mouth', depth: 0.9 });
@@ -67,6 +68,7 @@ function writeCharacter(name, { width, height, stage, look, baseLayers, eyeSet, 
     height,
     stage,
     look,
+    breath,
     layers,
     faces: Object.fromEntries(FACES.map((f) => [f, { eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
     talk: talk ? { layer: 'mouth', half: 'mouth_half.svg', open: 'mouth_open.svg' } : undefined,
@@ -82,6 +84,8 @@ writeCharacter('ryopon', {
   height: 620,
   stage: { cx: 330, bottom: 940, height: 620 },
   look: { range: [16, 9], origin: [0.5, 195 / 620] },
+  // 胴体だけが伸び縮みし、頭と腕は首の高さ（y=300）で胴体に乗って上下する。
+  breath: { layers: ['body'], ride: 300, amount: 0.02 },
   baseLayers: {
     body: { inner: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>`, depth: 0.1 },
     head: { inner: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>`, depth: 0.45 },
@@ -98,17 +102,29 @@ writeCharacter('ryopon', {
   },
 });
 
+/** mui の両耳に同じ変形をかける。 */
+const both = (pose) => ({ earL: pose, earR: pose });
+
 writeCharacter('mui', {
   width: 320,
   height: 310,
   stage: { cx: 730, bottom: 940, height: 310 },
   look: { range: [14, 8], origin: [0.5, 190 / 310] },
+  // 体と顔がひと続きなので、体が伸び縮みし、目・口・耳は目の高さ（y=190）で体に乗って上下する。
+  breath: { layers: ['body'], ride: 190, amount: 0.025 },
   baseLayers: {
-    ears: {
-      inner: [115, 205].map((x) => `<ellipse cx="${x}" cy="85" rx="27" ry="78" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><ellipse cx="${x}" cy="90" rx="12" ry="52" fill="#f7c6cf"/>`).join(''),
-      origin: [0.5, 0.5],
-      depth: -0.25,
-    },
+    // 耳は左右を別のレイヤーにして、付け根（y=160）を基準点にする。別々に遅れて揺れる。
+    ...Object.fromEntries(
+      [['earL', 115], ['earR', 205]].map(([id, x]) => [
+        id,
+        {
+          inner: `<ellipse cx="${x}" cy="85" rx="27" ry="78" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><ellipse cx="${x}" cy="90" rx="12" ry="52" fill="#f7c6cf"/>`,
+          origin: [x / 320, 160 / 310],
+          depth: -0.25,
+          sway: 3,
+        },
+      ]),
+    ),
     body: { inner: `<ellipse cx="160" cy="205" rx="145" ry="100" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/><circle cx="235" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/>`, depth: 0.3 },
   },
   eyeSet: eyes(115, 205, 190, 9),
@@ -116,10 +132,10 @@ writeCharacter('mui', {
   talk: false,
   poses: {
     default: {},
-    earsUp: { ears: { translate: [0, -22], scale: [1, 1.15] } },
-    earsDown: { ears: { translate: [0, 28], scale: [1, 0.55] } },
+    earsUp: both({ translate: [0, -10], scale: [1, 1.15] }),
+    earsDown: both({ translate: [0, 24], scale: [1, 0.55] }),
     lean: { _root: { translate: [-24, 0], rotate: -8 } },
-    hop: { _root: { translate: [0, -40] }, ears: { translate: [0, -12], scale: [1, 1.1] } },
+    hop: { _root: { translate: [0, -40] }, ...both({ translate: [0, -6], scale: [1, 1.1] }) },
     turnAway: { _root: { scale: [-1, 1], rotate: 6 } },
   },
 });
