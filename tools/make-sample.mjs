@@ -1,6 +1,7 @@
 // 開発用のサンプル回を public/_sample/ に生成する。
-// 仮のキャラクター素材（SVG）、仮の音声（合成した電子音）、回の一覧（episodes.json）と各回（ep/<日付>/episode.json）を作る。
-// 本物の素材や音声ができるまでの代用で、生成物はリポジトリに入れない。
+// 仮のキャラクター素材（SVG）、音声（audio.mp3）、回の一覧（episodes.json）と各回（ep/<日付>/episode.json）を作る。
+// 音声は、VOICEVOXで読み上げたryoponの声、muiの仮の効果音、local/bgm/ のBGMとジングルをミックスしたもの（下の「声・効果音・BGM」の節）。
+// 生成物はリポジトリに入れない。
 //
 // キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
 // --layered を付けると、体・頭・腕・耳まで分けた形で作る（段階2以降の動きの確認用）。
@@ -10,6 +11,9 @@
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  RATE, VOICE_CREDIT, beepSpeech, cut, decodeFile, encodeMp3, encodeWav, hasFfmpeg, loop, mix, muiSound, placeholderJingle, placeholderMusic, prepareMusic, speak,
+} from './audio.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public', '_sample');
@@ -328,26 +332,57 @@ const script = [
   { who: 'mui', text: '（またね！）', face: 'smile', pose: 'hop', emote: 'note' },
 ];
 
-// ---------- 時刻の割り当てと仮音声の合成 ----------
+// ---------- 声・効果音・BGMと時刻の割り当て ----------
+// ryoponの声は VOICEVOX（tools/voice.config.json の声）で読み上げる。エンジンが動いていなければ、
+// local/cache/voice/ に残っている読み上げを使い、それも無いセリフは電子音で代用する。
+// BGMとジングルは local/bgm/ の曲（tools/make-bgm.mjs で生成）を使い、無い曲は合成音で代用する。
 
-const RATE = 16000;
-const CHAR = 0.11; // ryopon の1文字あたりの秒数
-const PAUSE = 0.22; // 句読点の間
-const GAP = 0.45; // セリフ間の間
-const MUI_LINE = 1.3;
+const GAP = 0.3; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
+const MUI_LINE = 1.1;
+const INTRO = 4.5; // 最初のセリフまで、テーマ曲だけが流れる時間
+const OUTRO = 7; // 最後のセリフのあと、テーマ曲を流す時間
+const JINGLE = 4; // ジングルの長さ（生成した曲の頭を切って使う）
 const round = (n) => Math.round(n * 1000) / 1000;
 
-const tones = []; // { start, dur, freq, freqEnd, amp }
+const ffmpeg = hasFfmpeg();
+const loadMusic = (name) => {
+  const file = join(root, 'local', 'bgm', `${name}.flac`);
+  return ffmpeg && existsSync(file) ? prepareMusic(decodeFile(file)) : null;
+};
+const generated = { theme: loadMusic('theme'), news: loadMusic('news'), trivia: loadMusic('trivia'), jingle: loadMusic('jingle') };
+const musicFor = { op: 'theme', news: 'news', trivia: 'trivia', ed: 'theme' };
+const jingle = generated.jingle ? cut(generated.jingle, JINGLE, 1.2) : placeholderJingle();
+const jingleLength = jingle[0].length / RATE;
+
 const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
 const chapters = [];
 const lines = []; // { who, start, end, face, pose }
+const voices = []; // { at, pcm }
+const beds = []; // { name, start, end }
+const jingles = [];
+const voiceUsed = { voicevox: 0, beep: 0 };
 let openCard = null;
-let t = 0.6;
+let t = INTRO;
 
 for (const entry of script) {
   if (entry.chapter) {
     if (openCard) { openCard.end = round(t); openCard = null; }
-    chapters.push({ ...entry.chapter, start: round(t) });
+    const first = chapters.length === 0;
+    const chapterStart = first ? 0 : t;
+    chapters.push({ ...entry.chapter, start: round(chapterStart) });
+    let bedStart = 0;
+    if (!first) {
+      beds[beds.length - 1].end = t + 0.8;
+      if (entry.chapter.id === 'ed') {
+        bedStart = t - 0.4; // ジングルの代わりに、テーマ曲が戻ってくるのを聞かせる
+        t += 2.5;
+      } else {
+        jingles.push(t);
+        t += jingleLength - 0.6;
+        bedStart = t - 0.8; // コーナーの曲はジングルの終わりから
+      }
+    }
+    beds.push({ name: musicFor[entry.chapter.id], start: bedStart, end: 0 });
     continue;
   }
   if (entry.item) {
@@ -361,14 +396,14 @@ for (const entry of script) {
 
   const start = t;
   if (entry.who === 'ryopon') {
-    for (const ch of entry.text) {
-      if ('、。！？'.includes(ch)) { t += PAUSE; continue; }
-      tones.push({ start: t, dur: CHAR * 0.8, freq: 170 + (ch.codePointAt(0) % 6) * 14, amp: 0.22 });
-      tracks.ryoponMouth.push({ start: round(t), end: round(t + CHAR * 0.6), shape: 'open' }, { start: round(t + CHAR * 0.6), end: round(t + CHAR), shape: 'half' });
-      t += CHAR;
-    }
+    let speech = await speak(entry.text);
+    if (speech) voiceUsed.voicevox++;
+    else { speech = beepSpeech(entry.text); voiceUsed.beep++; }
+    voices.push({ at: start, pcm: speech.pcm });
+    for (const seg of speech.mouth) tracks.ryoponMouth.push({ start: round(start + seg.start), end: round(start + seg.end), shape: seg.shape });
+    t += speech.pcm.length / RATE;
   } else {
-    tones.push({ start: t + 0.05, dur: 0.14, freq: 700, freqEnd: 1150, amp: 0.28 });
+    voices.push({ at: start + 0.05, pcm: muiSound(entry), gain: 0.5 });
     t += MUI_LINE;
   }
   tracks.subtitle.push({ start: round(start), end: round(t), who: entry.who, text: entry.text });
@@ -376,8 +411,9 @@ for (const entry of script) {
   if (entry.emote) tracks.emote.push({ start: round(start), end: round(start + 1.6), who: entry.who, symbol: entry.emote });
   t += GAP;
 }
-const duration = round(t + 1.0);
+const duration = round(t - GAP + OUTRO);
 if (openCard) openCard.end = duration;
+beds[beds.length - 1].end = duration;
 // WebGLで描く背景。WebGLが使えない環境では bg.svg を出す。
 tracks.scene.push({
   start: 0,
@@ -396,39 +432,32 @@ for (const who of ['ryopon', 'mui']) {
   });
 }
 
-// 仮のBGM: 小さな音量の分散和音。
-const bgmNotes = [261.6, 329.6, 392.0, 440.0, 392.0, 329.6];
-for (let i = 0; i * 0.5 < duration - 0.5; i++) tones.push({ start: i * 0.5, dur: 0.45, freq: bgmNotes[i % bgmNotes.length], amp: 0.035 });
+// テーマ曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
+// 声の下では、どの曲も声よりおよそ15dB小さくなる。
+const BED_GAIN = { theme: 1.3, news: 0.45, trivia: 0.45 };
+const BED_DUCK = { theme: 0.15, news: 0.4, trivia: 0.4 };
+const placeholderNotes = { theme: undefined, news: [220.0, 277.2, 329.6, 277.2], trivia: [392.0, 493.9, 587.3, 493.9] };
+const music = beds.map((bed) => {
+  const source = generated[bed.name] ?? placeholderMusic(30, placeholderNotes[bed.name]);
+  return { at: bed.start, audio: loop(source, bed.end - bed.start), gain: BED_GAIN[bed.name], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[bed.name] };
+});
+for (const at of jingles) music.push({ at, audio: jingle, gain: 1.2 });
 
-const samples = new Float32Array(Math.ceil(duration * RATE));
-for (const tone of tones) {
-  const from = Math.floor(tone.start * RATE);
-  const count = Math.floor(tone.dur * RATE);
-  let phase = 0;
-  for (let i = 0; i < count && from + i < samples.length; i++) {
-    const p = i / count;
-    const freq = tone.freqEnd ? tone.freq + (tone.freqEnd - tone.freq) * p : tone.freq;
-    phase += (2 * Math.PI * freq) / RATE;
-    const envelope = Math.min(1, p * 12) * Math.min(1, (1 - p) * 5);
-    samples[from + i] += (Math.sin(phase) + 0.3 * Math.sin(phase * 2)) * tone.amp * envelope;
-  }
-}
+const audio = mix({ duration, voices, music });
+rmSync(join(out, 'audio.wav'), { force: true });
+rmSync(join(out, 'audio.mp3'), { force: true });
+const audioFile = ffmpeg ? 'audio.mp3' : 'audio.wav';
+if (ffmpeg) encodeMp3(audio, join(out, audioFile));
+else write(audioFile, encodeWav(audio));
 
-const wav = Buffer.alloc(44 + samples.length * 2);
-wav.write('RIFF', 0);
-wav.writeUInt32LE(36 + samples.length * 2, 4);
-wav.write('WAVEfmt ', 8);
-wav.writeUInt32LE(16, 16);
-wav.writeUInt16LE(1, 20); // PCM
-wav.writeUInt16LE(1, 22); // モノラル
-wav.writeUInt32LE(RATE, 24);
-wav.writeUInt32LE(RATE * 2, 28);
-wav.writeUInt16LE(2, 32);
-wav.writeUInt16LE(16, 34);
-wav.write('data', 36);
-wav.writeUInt32LE(samples.length * 2, 40);
-samples.forEach((v, i) => wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
-write('audio.wav', wav);
+const credits = [];
+if (voiceUsed.voicevox) credits.push(`声: ${VOICE_CREDIT}`);
+if (Object.entries(generated).some(([, v]) => v)) credits.push('BGM・ジングル: YuE2 で生成');
+credits.push('仮の素材と効果音は tools/make-sample.mjs で生成');
+const audioNote = [
+  `声: VOICEVOX ${voiceUsed.voicevox}行${voiceUsed.beep ? `、電子音 ${voiceUsed.beep}行（VOICEVOXに接続できず、読み上げのキャッシュも無い）` : ''}`,
+  `BGM: ${Object.entries(generated).map(([name, v]) => `${name} ${v ? '生成' : '仮'}`).join('、')}${ffmpeg ? '' : '（ffmpegが無いので生成曲は使えない）'}`,
+];
 
 // ---------- 回の一覧と各回 ----------
 // 同じ音声と素材を使い回して、タイトル・日付・天気だけ違う回を並べる。アーカイブの確認用。
@@ -480,13 +509,13 @@ EPISODES.forEach((item, i) => {
         number,
         title,
         duration,
-        audio: up('audio.wav'),
+        audio: up(audioFile),
         characters: { ryopon: up('chars/ryopon/'), mui: up('chars/mui/') },
         emotes: up('emotes/'),
         chapters,
         tracks: { ...tracks, scene: tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
         sources: [{ title: 'サンプルの出典', name: 'サンプル', url: 'https://example.com/' }],
-        credits: ['仮の音声と素材は tools/make-sample.mjs で生成'],
+        credits,
       },
       null,
       1,
@@ -496,3 +525,4 @@ EPISODES.forEach((item, i) => {
 write('episodes.json', JSON.stringify(list, null, 1));
 
 console.log(`サンプル回を生成しました: ${out}（${number}回、各${duration}秒）`);
+for (const note of audioNote) console.log(`  ${note}`);
