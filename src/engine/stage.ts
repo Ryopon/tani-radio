@@ -1,7 +1,7 @@
 import { ProceduralBackground, type Shadow } from './background';
 import { Character, preload, type Box } from './character';
 import { activeAt, type Seg } from './timeline';
-import type { Episode, SubtitleSeg, Who } from './types';
+import type { Episode, Who } from './types';
 
 /**
  * 舞台の座標。横 1000、縦は操作盤の上端まで（docs/ui-design.md の「舞台の配置」で 390×844 の画面の y 481）。
@@ -25,8 +25,6 @@ const WHOS: Who[] = ['ryopon', 'mui'];
 
 /** ポインタが止まってから、そちらを見続ける時間（ミリ秒）。 */
 const POINTER_HOLD = 4000;
-/** muiの台詞を頭の上の吹き出しに出す時間（秒、再生位置で数える）。 */
-const MUI_BUBBLE = 2.6;
 /** つついたときの反応を出す時間（ミリ秒）。 */
 const POKE_SHOW = 1400;
 const POKE_SYMBOLS = ['！', '？', '♪'];
@@ -88,9 +86,8 @@ export class Stage {
   private readonly shownEmote: Partial<Record<Who, EmoteSeg>> = {};
   /** つついたときの記号（ryopon）。 */
   private readonly pokeMark = document.createElement('div');
-  /** muiの頭の上の吹き出し。台詞と、つついたときの心の声の両方に使う。 */
+  /** muiの頭の上の吹き出し。つついたときの心の声だけに使う（台詞は会話枠にだけ出し、記号演出と重ねない）。 */
   private readonly bubble = document.createElement('div');
-  private readonly muiLines: SubtitleSeg[];
   private shownBubble = '';
   private muiPokeUntil = 0;
   private muiPokeText = '';
@@ -154,7 +151,6 @@ export class Stage {
     this.bubble.style.right = `${STAGE_W - Math.min(STAGE_W - 24, mui.left + mui.width + 30)}px`;
     this.bubble.style.bottom = `${STAGE_H - mui.top + 16}px`;
     this.bubble.setAttribute('aria-hidden', 'true');
-    this.muiLines = (episode.tracks.subtitle ?? []).filter((seg) => seg.who === 'mui');
     inner.append(this.pokeMark, this.bubble);
     this.el.append(inner);
 
@@ -342,17 +338,8 @@ export class Stage {
       }
     }
 
-    // muiの吹き出し。つついた直後は心の声、それ以外は台詞が始まってから MUI_BUBBLE 秒。
-    let text = '';
-    if (now < this.muiPokeUntil) text = this.muiPokeText;
-    else {
-      let line: SubtitleSeg | undefined;
-      for (const seg of this.muiLines) {
-        if (seg.start > t) break;
-        line = seg;
-      }
-      if (line && t - line.start < MUI_BUBBLE) text = muiText(line.text);
-    }
+    // muiの吹き出し。つついた直後の心の声だけ。
+    const text = now < this.muiPokeUntil ? this.muiPokeText : '';
     if (text !== this.shownBubble) {
       this.shownBubble = text;
       this.bubble.classList.remove('show');
