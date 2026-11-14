@@ -95,6 +95,9 @@ export class Character {
   private kick = 0;
   private pokeUntil = 0;
   private pokeFace = '';
+  /** つつきの一枚絵。出ているあいだは、ほかのレイヤーを隠す。 */
+  private readonly reaction = document.createElement('img');
+  private pokeImage = '';
 
   static async load(base: URL): Promise<Character> {
     const rig = (await (await fetch(new URL('rig.json', base))).json()) as Rig;
@@ -105,6 +108,7 @@ export class Character {
     if (rig.talk) images.add(rig.talk.half).add(rig.talk.open);
     if (rig.blink) images.add(rig.blink.image);
     if (rig.blink?.half) images.add(rig.blink.half);
+    for (const image of rig.poke?.reactions ?? []) images.add(image);
     await Promise.all([...images].map((image) => preload(new URL(image, base).href)));
     return new Character(rig, base);
   }
@@ -159,6 +163,11 @@ export class Character {
       });
       this.bump.append(img);
     }
+    this.reaction.className = 'char-layer';
+    this.reaction.alt = '';
+    this.reaction.draggable = false;
+    this.reaction.hidden = true;
+    this.bump.append(this.reaction);
     this.poseRoot.append(this.bump);
     breath.append(this.poseRoot);
     native.append(breath);
@@ -169,10 +178,16 @@ export class Character {
 
   /** つつかれたときの反応。番組の状態は変えず、少しの間だけ表情を上書きする。 */
   poke(): void {
-    const faces = this.rig.poke?.faces ?? [];
-    if (faces.length > 0) {
-      this.pokeFace = faces[Math.floor(Math.random() * faces.length)];
-      this.pokeUntil = performance.now() + 800;
+    const { faces = [], reactions = [], duration = 800 } = this.rig.poke ?? {};
+    const choices = [...faces.map((face) => ({ face, image: '' })), ...reactions.map((image) => ({ face: '', image }))];
+    if (choices.length > 0) {
+      // 続けてつついたときは、なるべく前回と違う反応にする。
+      const fresh = choices.filter((c) => c.face !== this.pokeFace || c.image !== this.pokeImage);
+      const pool = fresh.length > 0 ? fresh : choices;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      this.pokeFace = pick.face;
+      this.pokeImage = pick.image;
+      this.pokeUntil = performance.now() + duration;
     }
     this.bump.animate(
       [{ transform: 'translateY(0)' }, { transform: 'translateY(-7%) scale(1.03, 0.97)' }, { transform: 'translateY(0)' }],
@@ -184,7 +199,9 @@ export class Character {
 
   render(state: CharacterState, now: number): void {
     const rig = this.rig;
-    const face = now < this.pokeUntil ? this.pokeFace : state.face;
+    const poking = now < this.pokeUntil;
+    const reaction = poking ? this.pokeImage : '';
+    const face = poking && this.pokeFace ? this.pokeFace : state.face;
     const pose = rig.poses[state.pose] ?? {};
     const elapsed = this.lastNow ? Math.min(now - this.lastNow, 100) : 0;
     this.lastNow = now;
@@ -217,11 +234,20 @@ export class Character {
     if (changed) this.kick = Math.max(this.kick, 0.5);
     this.renderMotion(state.lookAt, pose, now, elapsed);
 
-    const key = `${face}|${state.pose}|${mouth}|${eyelid}`;
+    const key = `${face}|${state.pose}|${mouth}|${eyelid}|${reaction}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const faceImages = rig.faces[face] ?? rig.faces.neutral ?? {};
+
+    // 一枚絵の反応: ほかのレイヤーを隠して、一枚絵だけを出す。
+    const reactionUrl = reaction ? new URL(reaction, this.base).href : '';
+    if (this.reaction.dataset.url !== reactionUrl) {
+      this.reaction.dataset.url = reactionUrl;
+      if (reactionUrl) this.reaction.src = reactionUrl;
+      this.reaction.hidden = !reactionUrl;
+      for (const img of this.layers.values()) img.style.visibility = reactionUrl ? 'hidden' : '';
+    }
 
     for (const layer of rig.layers) {
       let image = pose[layer.id]?.image ?? faceImages[layer.id] ?? layer.image;

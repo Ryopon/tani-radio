@@ -1,11 +1,18 @@
 // 開発用のサンプル回を public/_sample/ に生成する。
 // 仮のキャラクター素材（SVG）、仮の音声（合成した電子音）、episode.json を作る。
 // 本物の素材や音声ができるまでの代用で、生成物はリポジトリに入れない。
-import { mkdirSync, writeFileSync } from 'node:fs';
+//
+// キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
+// --layered を付けると、体・頭・腕・耳まで分けた形で作る（段階2以降の動きの確認用）。
+// assets/characters/<名前>/rig.json があるキャラクターは、仮素材の代わりにそのフォルダをそのまま使う。
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', '_sample');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'public', '_sample');
+const layered = process.argv.includes('--layered');
+rmSync(join(out, 'chars'), { recursive: true, force: true });
 const write = (path, data) => {
   const file = join(out, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -48,6 +55,46 @@ function mouths(x, y, s) {
 
 const FACES = ['neutral', 'smile', 'surprise', 'cry', 'void', 'jito'];
 
+/**
+ * 段階1の形。感情ごとの立ち絵（目と口は描かない）に、感情ごとの目と口を重ねる。
+ * まばたきの目と口パクの口は全感情で共通なので、顔の位置と大きさは全感情でそろえる。
+ * つつくと、目と口まで描き込んだ一枚絵に切り替わる。
+ */
+function writeStandCharacter(name, { width, height, stage, look, faces, stand, eyeSet, mouthSet, talk, blinkFaces, reactions }) {
+  const dir = `chars/${name}/`;
+  for (const face of faces) {
+    write(`${dir}stand_${face}.svg`, svg(width, height, stand(face)));
+    write(`${dir}eyes_${face}.svg`, svg(width, height, eyeSet[face]));
+    write(`${dir}mouth_${face}.svg`, svg(width, height, mouthSet[face]));
+  }
+  write(`${dir}eyes_blink.svg`, svg(width, height, eyeSet.blink));
+  write(`${dir}eyes_half.svg`, svg(width, height, eyeSet.half));
+  if (talk) {
+    write(`${dir}mouth_half.svg`, svg(width, height, mouthSet.half));
+    write(`${dir}mouth_open.svg`, svg(width, height, mouthSet.open));
+  }
+  for (const [key, inner] of Object.entries(reactions)) write(`${dir}react_${key}.svg`, svg(width, height, inner));
+
+  const rig = {
+    width,
+    height,
+    stage,
+    look,
+    // 立ち絵は少しだけ、目と口は大きく視線に付いていくので、顔が向いたように見える。
+    layers: [
+      { id: 'stand', depth: 0.15 },
+      { id: 'eyes', depth: 1 },
+      { id: 'mouth', depth: 0.9 },
+    ],
+    faces: Object.fromEntries(faces.map((f) => [f, { stand: `stand_${f}.svg`, eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
+    talk: talk ? { layer: 'mouth', half: 'mouth_half.svg', open: 'mouth_open.svg' } : undefined,
+    blink: { layer: 'eyes', image: 'eyes_blink.svg', half: 'eyes_half.svg', faces: blinkFaces },
+    poses: {},
+    poke: { reactions: Object.keys(reactions).map((key) => `react_${key}.svg`), duration: 900 },
+  };
+  write(`${dir}rig.json`, JSON.stringify(rig, null, 2));
+}
+
 function writeCharacter(name, { width, height, stage, look, breath, baseLayers, eyeSet, mouthSet, talk, poses }) {
   const dir = `chars/${name}/`;
   for (const [id, { inner }] of Object.entries(baseLayers)) write(`${dir}${id}.svg`, svg(width, height, inner));
@@ -79,66 +126,129 @@ function writeCharacter(name, { width, height, stage, look, breath, baseLayers, 
   write(`${dir}rig.json`, JSON.stringify(rig, null, 2));
 }
 
-writeCharacter('ryopon', {
+// 仮キャラクターの形。段階1と --layered の両方で使う。
+const RYOPON = {
   width: 400,
   height: 620,
   stage: { cx: 330, bottom: 940, height: 620 },
   look: { range: [16, 9], origin: [0.5, 195 / 620] },
-  // 胴体だけが伸び縮みし、頭と腕は首の高さ（y=300）で胴体に乗って上下する。
-  breath: { layers: ['body'], ride: 300, amount: 0.02 },
-  baseLayers: {
-    body: { inner: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>`, depth: 0.1 },
-    head: { inner: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>`, depth: 0.45 },
-    arm: { inner: `<rect x="285" y="320" width="56" height="210" rx="28" fill="#6a94b0"/>`, origin: [313 / 400, 345 / 620], after: true, depth: 0.2 },
-  },
+  body: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>`,
+  head: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>`,
+  /** 腕。肩（313, 345）を軸に rotate 度だけ回す。 */
+  arm: (rotate = 0) =>
+    `<rect x="285" y="320" width="56" height="210" rx="28" fill="#6a94b0"${rotate ? ` transform="rotate(${rotate} 313 345)"` : ''}/>`,
   eyeSet: eyes(155, 245, 195, 11),
   mouthSet: mouths(200, 250, 20),
-  talk: true,
-  poses: {
-    default: {},
-    wave: { arm: { rotate: -140 } },
-    point: { arm: { rotate: -90 } },
-    handToMouth: { arm: { rotate: 135 } },
-  },
-});
+};
 
-/** mui の両耳に同じ変形をかける。 */
-const both = (pose) => ({ earL: pose, earR: pose });
-
-writeCharacter('mui', {
+const MUI_EARS = [['earL', 115], ['earR', 205]];
+const MUI = {
   width: 320,
   height: 310,
   stage: { cx: 730, bottom: 940, height: 310 },
   look: { range: [14, 8], origin: [0.5, 190 / 310] },
-  // 体と顔がひと続きなので、体が伸び縮みし、目・口・耳は目の高さ（y=190）で体に乗って上下する。
-  breath: { layers: ['body'], ride: 190, amount: 0.025 },
-  baseLayers: {
-    // 耳は左右を別のレイヤーにして、付け根（y=160）を基準点にする。別々に遅れて揺れる。
-    ...Object.fromEntries(
-      [['earL', 115], ['earR', 205]].map(([id, x]) => [
-        id,
-        {
-          inner: `<ellipse cx="${x}" cy="85" rx="27" ry="78" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><ellipse cx="${x}" cy="90" rx="12" ry="52" fill="#f7c6cf"/>`,
-          origin: [x / 320, 160 / 310],
-          depth: -0.25,
-          sway: 3,
-        },
-      ]),
-    ),
-    body: { inner: `<ellipse cx="160" cy="205" rx="145" ry="100" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/><circle cx="235" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/>`, depth: 0.3 },
-  },
+  /** 耳。付け根（y=160）を軸に、transform で倒したり伸ばしたりする。 */
+  ear: (x, transform = '') =>
+    `<g${transform ? ` transform="${transform}"` : ''}><ellipse cx="${x}" cy="85" rx="27" ry="78" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><ellipse cx="${x}" cy="90" rx="12" ry="52" fill="#f7c6cf"/></g>`,
+  body: `<ellipse cx="160" cy="205" rx="145" ry="100" fill="#fffaf2" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/><circle cx="235" cy="225" r="16" fill="#f7c6cf" opacity="0.7"/>`,
   eyeSet: eyes(115, 205, 190, 9),
   mouthSet: mouths(160, 222, 10),
-  talk: false,
-  poses: {
-    default: {},
-    earsUp: both({ translate: [0, -10], scale: [1, 1.15] }),
-    earsDown: both({ translate: [0, 24], scale: [1, 0.55] }),
-    lean: { _root: { translate: [-24, 0], rotate: -8 } },
-    hop: { _root: { translate: [0, -40] }, ...both({ translate: [0, -6], scale: [1, 1.1] }) },
-    turnAway: { _root: { scale: [-1, 1], rotate: 6 } },
-  },
-});
+};
+const BLUSH = (cx, cy, r) => `<ellipse cx="${cx}" cy="${cy}" rx="${r * 1.4}" ry="${r * 0.8}" fill="#f29aa8" opacity="0.75"/>`;
+
+if (!layered) {
+  // 感情ごとに腕の位置だけ変える。顔の位置と大きさは変えない（まばたきと口パクの絵を共通にするため）。
+  const ryoponArm = { surprise: -150, cry: 140 };
+  const ryoponStand = (face) => RYOPON.body + RYOPON.head + RYOPON.arm(ryoponArm[face]);
+  writeStandCharacter('ryopon', {
+    ...RYOPON,
+    faces: ['neutral', 'smile', 'surprise', 'cry', 'void'],
+    stand: ryoponStand,
+    talk: true,
+    blinkFaces: ['neutral', 'surprise'],
+    reactions: {
+      // 跳び上がって驚く。
+      jump: `<g transform="translate(0 -30)">${RYOPON.body}${RYOPON.head}${RYOPON.arm(-160)}${RYOPON.eyeSet.surprise}${RYOPON.mouthSet.surprise}</g>`,
+      // 照れて頭をかく。
+      shy: `${RYOPON.body}${RYOPON.head}${RYOPON.arm(-175)}${RYOPON.eyeSet.smile}${RYOPON.mouthSet.smile}${BLUSH(140, 235, 16)}${BLUSH(260, 235, 16)}`,
+    },
+  });
+
+  // 感情ごとに耳の形を変える。驚きはぴんと立ち、泣き・虚無は垂れ、ジト目は外へ倒れる。
+  const muiEars = {
+    surprise: () => 'translate(0 -10)',
+    cry: (side) => `rotate(${side * 70} ${side < 0 ? 115 : 205} 160)`,
+    void: (side) => `rotate(${side * 95} ${side < 0 ? 115 : 205} 160)`,
+    jito: (side) => `rotate(${side * 30} ${side < 0 ? 115 : 205} 160)`,
+  };
+  const muiStand = (face, ears = muiEars[face]) =>
+    MUI_EARS.map(([, x], i) => MUI.ear(x, ears?.(i === 0 ? -1 : 1) ?? '')).join('') + MUI.body;
+  writeStandCharacter('mui', {
+    ...MUI,
+    faces: FACES,
+    stand: muiStand,
+    talk: false,
+    blinkFaces: ['neutral', 'surprise', 'jito'],
+    reactions: {
+      // ぴょんと跳ねる。
+      hop: `<g transform="translate(0 -36)">${muiStand('surprise')}${MUI.eyeSet.smile}${MUI.mouthSet.open}</g>`,
+      // つぶれてぎゅっと目をつむる。
+      squish: `<g transform="translate(160 310) scale(1.12 0.82) translate(-160 -310)">${muiStand('cry')}${MUI.eyeSet.blink}${MUI.mouthSet.jito}</g>`,
+    },
+  });
+} else {
+  writeCharacter('ryopon', {
+    ...RYOPON,
+    // 胴体だけが伸び縮みし、頭と腕は首の高さ（y=300）で胴体に乗って上下する。
+    breath: { layers: ['body'], ride: 300, amount: 0.02 },
+    baseLayers: {
+      body: { inner: RYOPON.body, depth: 0.1 },
+      head: { inner: RYOPON.head, depth: 0.45 },
+      arm: { inner: RYOPON.arm(), origin: [313 / 400, 345 / 620], after: true, depth: 0.2 },
+    },
+    talk: true,
+    poses: {
+      default: {},
+      wave: { arm: { rotate: -140 } },
+      point: { arm: { rotate: -90 } },
+      handToMouth: { arm: { rotate: 135 } },
+    },
+  });
+
+  /** mui の両耳に同じ変形をかける。 */
+  const both = (pose) => ({ earL: pose, earR: pose });
+
+  writeCharacter('mui', {
+    ...MUI,
+    // 体と顔がひと続きなので、体が伸び縮みし、目・口・耳は目の高さ（y=190）で体に乗って上下する。
+    breath: { layers: ['body'], ride: 190, amount: 0.025 },
+    baseLayers: {
+      // 耳は左右を別のレイヤーにして、付け根（y=160）を基準点にする。別々に遅れて揺れる。
+      ...Object.fromEntries(
+        MUI_EARS.map(([id, x]) => [id, { inner: MUI.ear(x), origin: [x / 320, 160 / 310], depth: -0.25, sway: 3 }]),
+      ),
+      body: { inner: MUI.body, depth: 0.3 },
+    },
+    talk: false,
+    poses: {
+      default: {},
+      earsUp: both({ translate: [0, -10], scale: [1, 1.15] }),
+      earsDown: both({ translate: [0, 24], scale: [1, 0.55] }),
+      lean: { _root: { translate: [-24, 0], rotate: -8 } },
+      hop: { _root: { translate: [0, -40] }, ...both({ translate: [0, -6], scale: [1, 1.1] }) },
+      turnAway: { _root: { scale: [-1, 1], rotate: 6 } },
+    },
+  });
+}
+
+// 本人が描いた素材があれば、仮素材の代わりにそれを使う。
+for (const who of ['ryopon', 'mui']) {
+  const real = join(root, 'assets', 'characters', who);
+  if (!existsSync(join(real, 'rig.json'))) continue;
+  rmSync(join(out, 'chars', who), { recursive: true, force: true });
+  cpSync(real, join(out, 'chars', who), { recursive: true });
+  console.log(`chars/${who}: assets/characters/${who} の素材を使います`);
+}
 
 // 背景は舞台（1000×1000）より広い 2800×2800 で描く。舞台の左上が (900, 400) に来る。
 // はみ出した部分が、横長の画面では左右、縦長の画面では上下の余白を埋める。

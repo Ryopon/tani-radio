@@ -91,5 +91,10 @@ export interface Rig {
   breath?: { layers: string[]; ride: number; amount?: number; period?: number };
   /** ポーズ名 → レイヤーID（全体は "_root"）→ 変形 */
   poses: Record<string, Record<string, LayerPose>>;
-  poke?: { faces: string[] };
+  /**
+   * つつかれたときの反応。faces は表情の上書き、reactions は一枚絵（目と口も描き込んだ、キャンバス全体の画像）。
+   * 両方を合わせた中から毎回ランダムに1つ選ぶ。一枚絵のあいだは、ほかのレイヤーを隠し、まばたきと口パクも止める。
+   * duration は反応を見せるミリ秒（省略すると 800）。
+   */
+  poke?: { faces?: string[]; reactions?: string[]; duration?: number };
 }
