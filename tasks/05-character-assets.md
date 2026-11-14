@@ -67,7 +67,7 @@
 
 ### 確認のしかた
 
-`assets/characters/<名前>/rig.json` を置くと、`npm run dev` のサンプル回が仮素材の代わりにその素材を使う。記号演出は `assets/characters/emotes/emotes.json` を置くと同じように切り替わる。仮素材（`public/_sample/chars/`）が段階1と同じファイル構成なので、`rig.json` は仮素材のものをコピーして、拡張子とサイズを直すのが早い。
+`assets/characters/<名前>/rig.json` を置くと、`npm run dev` のサンプル回が仮素材の代わりにその素材を使う。記号演出は `assets/characters/emotes/emotes.json` を置くと同じように切り替わる。公開しない仮素材（AI生成の差し替え用など）は、同じ形で `local/characters/` に置く。こちらが優先され、リポジトリには入らない。仮素材（`public/_sample/chars/`）が段階1と同じファイル構成なので、`rig.json` は仮素材のものをコピーして、拡張子とサイズを直すのが早い。
 
 段階2以降の動きを仮素材で見たいときは `node tools/make-sample.mjs --layered` で作り直す。
 

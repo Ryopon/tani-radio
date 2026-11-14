@@ -6,6 +6,7 @@
 // --layered を付けると、体・頭・腕・耳まで分けた形で作る（段階2以降の動きの確認用）。
 // assets/characters/<名前>/rig.json があるキャラクターは、仮素材の代わりにそのフォルダをそのまま使う。
 // 記号演出も同じで、assets/characters/emotes/emotes.json があればそちらを使う。
+// local/characters/ に同じ形で置いたもの（公開しない仮素材など）は、assets/characters/ より優先する。
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -259,13 +260,13 @@ const EMOTES = {
 for (const [name, inner] of Object.entries(EMOTES)) write(`emotes/${name}.svg`, svg(200, 200, inner));
 write('emotes/emotes.json', JSON.stringify(Object.fromEntries(Object.keys(EMOTES).map((name) => [name, `${name}.svg`])), null, 2));
 
-// 本人が描いた素材があれば、仮素材の代わりにそれを使う。
+// 本人が描いた素材があれば、仮素材の代わりにそれを使う。local/ にあればそちらを優先する。
 for (const [dir, from] of [['chars/ryopon', 'ryopon/rig.json'], ['chars/mui', 'mui/rig.json'], ['emotes', 'emotes/emotes.json']]) {
-  const real = join(root, 'assets', 'characters', dirname(from));
-  if (!existsSync(join(root, 'assets', 'characters', from))) continue;
+  const source = ['local/characters', 'assets/characters'].find((base) => existsSync(join(root, base, from)));
+  if (!source) continue;
   rmSync(join(out, dir), { recursive: true, force: true });
-  cpSync(real, join(out, dir), { recursive: true });
-  console.log(`${dir}: assets/characters/${dirname(from)} の素材を使います`);
+  cpSync(join(root, source, dirname(from)), join(out, dir), { recursive: true });
+  console.log(`${dir}: ${source}/${dirname(from)} の素材を使います`);
 }
 
 // 背景は舞台（1000×1000）より広い 2800×2800 で描く。舞台の左上が (900, 400) に来る。
