@@ -28,6 +28,14 @@ npm run dev
 - BGM: ComfyUI（YuE2）を起動して `node tools/make-bgm.mjs` を実行すると `local/bgm/` に曲を作り、続けて `node tools/bgm-loop.mjs` でループにします。試聴ページは `/local/bgm/index.html` です。
 - MP3への書き出しと曲の読み込みには ffmpeg を使います。無ければ WAV を書き出し、生成した曲は使いません。
 
+検証用に、アーカイブ画面から番組の再生が終わるまでを音声つきで録画できます。Chrome と ffmpeg が必要です。
+
+```bash
+npm run record
+```
+
+サンプル回を作り直してから、画面に出さない Chrome で録画し、`local/recordings/` に MP4 を書き出します。録画中の音はスピーカーから出ません。録画はリポジトリにもサイトにも入れません。オプションは [tools/record.mjs](tools/record.mjs) の先頭にあります。
+
 ## ライセンス
 
 | 対象 | ライセンス |
