@@ -1,3 +1,4 @@
+import { ProceduralBackground, type Shadow } from './background';
 import { Character } from './character';
 import { activeAt, type Seg } from './timeline';
 import type { Episode, Who } from './types';
@@ -23,6 +24,10 @@ export class Stage {
   /** 最後にポインタが動いた位置（画面座標）と時刻。 */
   private pointer?: { x: number; y: number; at: number };
   private readonly background = document.createElement('img');
+  /** WebGL で描く背景。使えない環境では undefined で、静止画の背景だけを使う。 */
+  private readonly procedural = ProceduralBackground.create();
+  /** キャラクターの足元の影（背景座標）。 */
+  private readonly shadows: Shadow[];
   private readonly emoteEls = {} as Record<Who, HTMLDivElement>;
   private readonly emoteTracks = {} as Record<Who, EmoteSeg[]>;
   private readonly shownEmote: Partial<Record<Who, EmoteSeg>> = {};
@@ -44,6 +49,12 @@ export class Stage {
     this.background.alt = '';
     this.background.draggable = false;
     inner.append(this.background);
+    if (this.procedural) this.el.append(this.procedural.el);
+    // 背景の座標は、舞台の左上が (900, 400) に来る
+    this.shadows = WHOS.map((who) => {
+      const box = chars[who].box;
+      return [box.left + box.width / 2 + 900, box.top + box.height + 400 - 6, box.width * 0.36] as const;
+    });
 
     for (const who of WHOS) {
       const char = chars[who];
@@ -107,7 +118,14 @@ export class Stage {
     const look = this.lookTargets(t, now);
 
     const scene = activeAt(tracks.scene, t);
-    const backgroundUrl = scene ? new URL(scene.background, this.base).href : '';
+    const procedural = this.procedural;
+    const spec = procedural && !procedural.lost ? scene?.procedural : undefined;
+    if (procedural) procedural.el.hidden = !spec;
+    if (procedural && spec) {
+      procedural.set(spec, this.episode.date, this.shadows);
+      procedural.render(this.el.getBoundingClientRect(), now);
+    }
+    const backgroundUrl = !spec && scene?.background ? new URL(scene.background, this.base).href : '';
     if (this.background.dataset.url !== backgroundUrl) {
       this.background.dataset.url = backgroundUrl;
       if (backgroundUrl) this.background.src = backgroundUrl;

@@ -117,6 +117,16 @@ h3 {
   pointer-events: none;
 }
 
+/* WebGLで描く背景。画面全体を覆い、舞台の位置に合わせてシェーダ側で絵を置く。 */
+.stage-bg-gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 .char {
   position: absolute;
   cursor: pointer;

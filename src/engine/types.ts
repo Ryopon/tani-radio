@@ -28,6 +28,28 @@ export interface CardSeg extends Seg {
   source?: { name: string; url: string };
 }
 
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+
+/**
+ * エンジンが WebGL で描く背景の指定。台本で選ぶのはこの値だけで、絵そのものはエンジンの版に含まれる。
+ * season を省くと、その回の日付の季節になる。
+ */
+export interface SceneSpec {
+  kind: 'valley';
+  season?: Season;
+  time?: 'morning' | 'noon' | 'evening';
+  weather?: 'clear' | 'cloudy' | 'rain' | 'snow';
+}
+
+/**
+ * 背景の区間。procedural があればそれを描き、WebGL が使えないときは background の静止画を使う。
+ * どちらか一方だけでもよい。
+ */
+export interface SceneSeg extends Seg {
+  background?: string;
+  procedural?: SceneSpec;
+}
+
 export interface Tracks {
   subtitle?: SubtitleSeg[];
   ryoponMouth?: (Seg & { shape: MouthShape })[];
@@ -36,7 +58,7 @@ export interface Tracks {
   muiFace?: (Seg & { face: string })[];
   muiPose?: (Seg & { pose: string })[];
   emote?: (Seg & { who: Who; symbol: string })[];
-  scene?: (Seg & { background: string })[];
+  scene?: SceneSeg[];
   card?: CardSeg[];
 }
 

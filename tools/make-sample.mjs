@@ -352,7 +352,13 @@ for (const entry of script) {
 }
 const duration = round(t + 1.0);
 if (openCard) openCard.end = duration;
-tracks.scene.push({ start: 0, end: duration, background: 'img/bg.svg' });
+// WebGLで描く背景。WebGLが使えない環境では bg.svg を出す。
+tracks.scene.push({
+  start: 0,
+  end: duration,
+  background: 'img/bg.svg',
+  procedural: { kind: 'valley', season: 'autumn', time: 'morning', weather: 'clear' },
+});
 
 // 表情とポーズは、同じ話者の次のセリフが始まるまで保つ（最長でセリフ終了の6秒後まで）。
 for (const who of ['ryopon', 'mui']) {
