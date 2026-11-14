@@ -3,15 +3,22 @@
 // local/voice-samples/ に音声と聴き比べページ（index.html）を書き出す。
 // 生成物は声ごとの利用規約に従うもので、リポジトリには入れない。
 //
-// 使い方: node tools/voice-samples.mjs [声の名前 ...]
+// 使い方: node tools/voice-samples.mjs [--tuned] [声の名前 ...]
 //   名前を省くと、下の DEFAULT_VOICES を使う。
+//   --tuned を付けると、tools/voice.config.json の ryopon の調整値（話速、高さなど）で読ませ、
+//   local/voice-samples/tuned/ に書き出す。
 //   エンジンの場所は環境変数 VOICEVOX_URL で変えられる（既定は http://127.0.0.1:50021）。
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ENGINE = process.env.VOICEVOX_URL ?? 'http://127.0.0.1:50021';
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'local', 'voice-samples');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const TUNED = args.includes('--tuned');
+const names = args.filter((a) => a !== '--tuned');
+const PARAMS = TUNED ? JSON.parse(readFileSync(join(ROOT, 'tools', 'voice.config.json'), 'utf8')).ryopon.params : {};
+const OUT = join(ROOT, 'local', 'voice-samples', ...(TUNED ? ['tuned'] : []));
 
 const DEFAULT_VOICES = [
   'もち子さん', '冥鳴ひまり', '小夜/SAYO', 'ナースロボ＿タイプＴ', '後鬼',
@@ -44,7 +51,7 @@ try {
   process.exit(1);
 }
 
-const wanted = process.argv.slice(2).length > 0 ? process.argv.slice(2) : DEFAULT_VOICES;
+const wanted = names.length > 0 ? names : DEFAULT_VOICES;
 mkdirSync(OUT, { recursive: true });
 
 const rows = [];
@@ -58,6 +65,7 @@ for (const name of wanted) {
   const files = [];
   for (const [i, line] of LINES.entries()) {
     const query = await (await request(`/audio_query?speaker=${style.id}&text=${encodeURIComponent(line.text)}`, { method: 'POST' })).json();
+    Object.assign(query, PARAMS);
     const wav = await request(`/synthesis?speaker=${style.id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -87,7 +95,7 @@ const html = `<!doctype html>
   audio { width: 100%; min-width: 200px; height: 36px; }
 </style>
 <h1>ryoponの声 聴き比べ</h1>
-<p>同じ文を、候補の声で読ませたものです。話速や高さは初期値のままです。</p>
+<p>同じ文を、候補の声で読ませたものです。${TUNED ? `調整値: ${Object.entries(PARAMS).map(([k, v]) => `${k} ${v}`).join('、')}` : '話速や高さは初期値のままです。'}</p>
 <ol>${LINES.map((line) => `<li>${escapeHtml(line.label)}: ${escapeHtml(line.text)}</li>`).join('')}</ol>
 <table>
 <tr><th>声</th>${LINES.map((line) => `<th>${escapeHtml(line.label)}</th>`).join('')}</tr>
