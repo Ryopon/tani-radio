@@ -1,5 +1,13 @@
 import type { LayerPose, MouthShape, Rig } from './types';
 
+/** 舞台座標の矩形。 */
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface CharacterState {
   face: string;
   pose: string;
@@ -71,7 +79,7 @@ export function preload(url: string): Promise<void> {
 export class Character {
   readonly el = document.createElement('div');
   /** 舞台上の位置（舞台座標）。記号演出の配置に使う。 */
-  readonly box: { left: number; top: number; width: number; height: number };
+  readonly box: Box;
   /** 顔の中心（舞台座標）。視線の起点で、相手がこちらを見るときの的にもなる。 */
   readonly faceCenter: readonly [number, number];
   /** 記号演出を出す位置（舞台座標、記号の中心）。 */
@@ -99,7 +107,8 @@ export class Character {
   private pokeUntil = 0;
   private pokeFace = '';
 
-  static async load(base: URL): Promise<Character> {
+  /** slot は舞台上の枠（舞台座標）。縦横比を保ったまま収め、足元を枠の下端にそろえる。 */
+  static async load(base: URL, slot: Box): Promise<Character> {
     const rig = (await (await fetch(new URL('rig.json', base))).json()) as Rig;
     const images = new Set<string>();
     for (const layer of rig.layers) if (layer.image) images.add(layer.image);
@@ -109,16 +118,18 @@ export class Character {
     if (rig.blink) images.add(rig.blink.image);
     if (rig.blink?.half) images.add(rig.blink.half);
     await Promise.all([...images].map((image) => preload(new URL(image, base).href)));
-    return new Character(rig, base);
+    return new Character(rig, base, slot);
   }
 
   private constructor(
     private readonly rig: Rig,
     private readonly base: URL,
+    slot: Box,
   ) {
-    const scale = rig.stage.height / rig.height;
+    const scale = Math.min(slot.width / rig.width, slot.height / rig.height);
     const width = rig.width * scale;
-    this.box = { left: rig.stage.cx - width / 2, top: rig.stage.bottom - rig.stage.height, width, height: rig.stage.height };
+    const height = rig.height * scale;
+    this.box = { left: slot.left + (slot.width - width) / 2, top: slot.top + slot.height - height, width, height };
     const origin = rig.look?.origin ?? [0.5, 0.35];
     this.faceCenter = [this.box.left + this.box.width * origin[0], this.box.top + this.box.height * origin[1]];
     const emote = rig.emote ?? [0.85, 0.02];
@@ -180,7 +191,7 @@ export class Character {
       this.pokeUntil = performance.now() + duration;
     }
     // 足元を基準に、一瞬つぶれてから縦に伸び、行き過ぎて戻る。
-    this.bump.animate(
+    if (!reducedMotion.matches) this.bump.animate(
       [
         { transform: 'scale(1, 1)' },
         { transform: 'scale(1.1, 0.88)', offset: 0.18 },
@@ -188,7 +199,7 @@ export class Character {
         { transform: 'scale(1.04, 0.97)', offset: 0.72 },
         { transform: 'scale(1, 1)' },
       ],
-      { duration: 560, easing: 'ease-out' },
+      { duration: 520, easing: 'ease-out' },
     );
     this.kick = 1;
     this.onPoke?.();

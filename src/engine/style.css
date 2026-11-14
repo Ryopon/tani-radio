@@ -1,27 +1,59 @@
 /*
- * 画面の方針
- * - 主役は舞台（背景とキャラクター）だけ。背景は画面全体に広がる。
- * - 操作や文字は、紙のような静かな面にして舞台へ重ねる。
- * - ページ自体はスクロールしない。長いもの（番組表、台本）は重ねて開く面の中だけがスクロールする。
- * - 余白は4pxの倍数。色は暖色寄りの無彩色1系統と、アクセント1色。
+ * 画面の決まりは docs/ui-design.md を正とする。
+ * - 主役は番組とキャラクター。常に見えているのは舞台、会話枠、操作盤だけ。
+ * - UIは無彩色と赤で組み、会話枠だけ話者ごとの淡い色を使う。赤は「いまここ」と「新しい」だけ。
+ * - 見出し、操作盤、浮いたボタンはガラス（半透明の白に、背景のぼかしと彩度上げ）。
+ * - ページ自体はスクロールしない。長いものは下から出る面の中だけがスクロールする。
+ * - 緩急は「速く出て、ゆっくり止まる」1種類。弾むものだけ少し行き過ぎて戻る。
  */
 
 :root {
-  --page: #f7f4ee;
-  --card: #fdfbf7;
-  --raised: #efe9df;
-  --paper: rgba(253, 251, 247, 0.95);
-  --text: #1f1b16;
-  --text-2: #5e554a;
-  --text-3: #7b7266;
-  --hair: rgba(31, 27, 22, 0.1);
-  --accent: #c2542d;
-  --on-accent: #fff;
+  --bg: #f2f2f0;
+  --card: #ffffff;
+  --text: #1d1f20;
+  --text-2: #6b6f6e;
+  --hair: #e3e4e2;
+  --red: #d63a2c;
+  --track: #d9dad7;
+  --logo-ink: #ffffff;
+
+  --purple-soft: #e2d9fb;
+  --purple-ink: #4a3a86;
+  --purple-mark: #9b86e6;
+  --purple-poke: #7b62d6;
+  --beige-soft: #f7f0e5;
+  --beige: #eadcc6;
+  --beige-ink: #6a5233;
+  --beige-mark: #b89d77;
+
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-edge: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --font: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
-  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ui: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
+  --round: 'M PLUS Rounded 1c', var(--ui);
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --wordmark: 'IBM Plex Sans JP', var(--ui);
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
+}
+
+/* ダークはサイトの部品（メニューと下から出る面）だけ。番組の画面の操作盤と会話枠はライトのまま。 */
+@media (prefers-color-scheme: dark) {
+  .menu,
+  .sheet {
+    --bg: #161718;
+    --card: #1f2022;
+    --text: #ececea;
+    --text-2: #a2a6a5;
+    --hair: #303234;
+    --red: #ef5a4b;
+    --logo-ink: #1d1f20;
+    color-scheme: dark;
+  }
 }
 
 * {
@@ -33,23 +65,27 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: var(--page);
+  background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
+  font-family: var(--ui);
   font-size: 14px;
   line-height: 20px;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
 
 p,
 h2,
-h3 {
+h3,
+dl,
+dd {
   margin: 0;
 }
 
@@ -57,69 +93,93 @@ h3 {
   display: none !important;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .fatal {
   padding: 24px 16px;
 }
 
-/* ---------- 全体の配置 ---------- */
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    var(--glass-shadow);
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- 全体 ---------- */
 
 .app {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  /* 縦長: 上に舞台、その下に字幕とカード、最下部に操作盤 */
-  --top: 48px;
-  --bar: calc(144px + env(safe-area-inset-bottom, 0px));
-  /* 舞台の下に、字幕とカード（本文2行）が切れずに入る 200px を残す */
-  --stage: min(100vw, calc(100dvh - var(--top) - var(--bar) - 200px));
-  --stage-left: calc(50vw - var(--stage) / 2);
-  --stage-top: var(--top);
-}
-
-@media (min-width: 960px) and (min-aspect-ratio: 5/4) {
-  .app {
-    /* 横長: 中央に舞台、左に番組表、右にカード、最下部に操作盤 */
-    --side: 304px;
-    --bar: 88px;
-    --stage: min(calc(100dvh - var(--bar)), calc(100vw - var(--side) * 2));
-    --stage-top: calc((100dvh - var(--bar) - var(--stage)) / 2);
-  }
+  background: var(--bg);
+  transform-origin: 50% 0;
 }
 
 /* ---------- 舞台 ---------- */
 
 .stage {
   position: absolute;
-  left: var(--stage-left);
-  top: var(--stage-top);
-  width: var(--stage);
-  height: var(--stage);
+  inset: 0;
+  overflow: hidden;
 }
 
+/* 舞台座標（横 1000）の箱。JS が幅に合わせて拡縮し、上端をそろえる。 */
 .stage-inner {
   position: absolute;
   left: 0;
   top: 0;
   width: 1000px;
-  height: 1000px;
+  height: 1234px;
   transform-origin: 0 0;
 }
 
-/* 背景は舞台より広い 2800×2800 で描き、舞台の左上が (900, 400) に来る。はみ出した分が画面の余白を埋める。 */
+/* WebGL が使えないときの静止画。舞台の左上が (1000, 800) に来る 3000×3000 の絵。 */
 .stage-bg {
   position: absolute;
-  left: -900px;
-  top: -400px;
-  width: 2800px;
-  height: 2800px;
+  left: -1000px;
+  top: -800px;
+  width: 3000px;
+  height: 3000px;
   max-width: none;
   user-select: none;
   pointer-events: none;
 }
 
-/* WebGLで描く背景。画面全体を覆い、舞台の位置に合わせてシェーダ側で絵を置く。 */
 .stage-bg-gl {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -130,7 +190,6 @@ h3 {
 .char {
   position: absolute;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
@@ -149,15 +208,13 @@ h3 {
   transform-origin: 50% 100%;
 }
 
-/* 胴体の指定がないリグだけ、全体をまとめて伸び縮みさせる。指定があれば、エンジンが胴体だけを動かす。 */
 .char-breath.whole {
   animation: breath 3.6s ease-in-out infinite;
 }
 
-/* キャラクターの動きだけは、人形らしく少し行き過ぎて戻る。 */
 .char-pose,
 .char-layer {
-  transition: transform 220ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  transition: transform 220ms var(--bounce);
 }
 
 .char-layer {
@@ -179,7 +236,7 @@ h3 {
   }
 }
 
-/* left・top が記号の中心に来るように、箱を半分ずらす。 */
+/* 記号演出。left・top が記号の中心に来るように、箱を半分ずらす。 */
 .emote {
   position: absolute;
   display: grid;
@@ -187,10 +244,11 @@ h3 {
   width: 160px;
   height: 160px;
   margin: -80px 0 0 -80px;
+  font-family: var(--round);
   font-size: 96px;
   font-weight: 800;
   line-height: 1;
-  color: var(--accent);
+  color: var(--purple-poke);
   -webkit-text-stroke: 6px #fff;
   paint-order: stroke fill;
   opacity: 0;
@@ -229,499 +287,626 @@ h3 {
   }
 }
 
-/* ---------- 舞台に重ねる面 ---------- */
-
-.topbar,
-.side,
-.card,
-.subtitle,
-.transport {
-  background: var(--paper);
-}
-
-.wordmark {
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
-}
-
-.date,
-.program-date,
-.time,
-.row-time {
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-
-.topbar {
+/* つついたときの ryopon の記号。 */
+.poke-mark {
   position: absolute;
-  left: 16px;
-  top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-}
-
-.side {
-  display: none;
-}
-
-.subtitle {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: calc(var(--stage-top) + var(--stage) - 12px);
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: 8px 16px;
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  font-size: 15px;
-  line-height: 24px;
-  font-weight: 500;
-  text-align: center;
-  pointer-events: none;
-  transition: opacity 160ms var(--ease);
-}
-
-.subtitle.empty {
+  font-family: var(--round);
+  font-size: 120px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--purple-poke);
+  -webkit-text-stroke: 10px #fff;
+  paint-order: stroke fill;
+  translate: -50% -50%;
   opacity: 0;
+  pointer-events: none;
 }
 
-.subtitle.who-mui {
-  color: var(--text-2);
+.poke-mark.show {
+  animation: poke-mark 0.9s var(--ease) both;
 }
 
-.now {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: calc(var(--stage-top) + var(--stage) + 56px);
-  bottom: calc(var(--bar) + 8px);
-  overflow: hidden;
-}
-
-.card {
-  padding: 16px;
-  border-radius: 16px;
-  box-shadow: var(--shadow);
-  animation: rise 320ms var(--ease) both;
-}
-
-.card-title {
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-}
-
-.card-body {
-  margin-top: 4px;
-  color: var(--text-2);
-  line-height: 24px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-@media (min-height: 720px) {
-  .card-body {
-    -webkit-line-clamp: 4;
+@keyframes poke-mark {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1.15) rotate(6deg);
+  }
+  40% {
+    transform: scale(1) rotate(0);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px);
   }
 }
 
-.card-image {
-  display: block;
-  max-width: 100%;
-  margin-top: 12px;
-  border-radius: 8px;
+/* muiの頭の上の吹き出し（舞台座標の大きさ）。 */
+.bubble {
+  position: absolute;
+  max-width: 560px;
+  padding: 16px 30px;
+  border: 4px dotted var(--beige-mark);
+  border-radius: 48px;
+  background: var(--beige-soft);
+  color: var(--beige-ink);
+  font-family: var(--round);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  transform-origin: 70% 100%;
+  pointer-events: none;
 }
 
-.card-source {
-  display: inline-block;
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-3);
+.bubble::before,
+.bubble::after {
+  content: '';
+  position: absolute;
+  border: 4px dotted var(--beige-mark);
+  border-radius: 50%;
+  background: var(--beige-soft);
 }
 
-@keyframes rise {
+.bubble::before {
+  right: 34%;
+  bottom: -30px;
+  width: 26px;
+  height: 26px;
+}
+
+.bubble::after {
+  right: 30%;
+  bottom: -50px;
+  width: 14px;
+  height: 14px;
+}
+
+.bubble.show {
+  animation: bubble-in 0.28s var(--bounce) both;
+}
+
+@keyframes bubble-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-/* ---------- 番組表 ---------- */
-
-.program-title {
-  margin: 0 12px 12px;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-}
-
-.program-date {
-  margin: 0 12px;
-}
-
-.rows {
-  display: grid;
-  gap: 2px;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 8px 1fr auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease);
-}
-
-.row-item {
-  padding-left: 28px;
-  color: var(--text-2);
-}
-
-.row-mark {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-}
-
-.row:hover {
-  background: var(--raised);
-}
-
-.row[aria-current] {
-  background: var(--raised);
-  color: var(--text);
-  font-weight: 500;
-}
-
-.row[aria-current] .row-mark {
-  background: var(--accent);
-}
-
-/* ---------- 操作盤 ---------- */
-
-.transport {
+/* 選局の砂嵐。半分の解像度で描いて引き伸ばし、4pxおきの横縞を重ねる。 */
+.static {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  display: grid;
-  grid-template:
-    'readout time' 20px
-    'dial dial' 40px
-    'main sub' 44px
-    / 1fr auto;
-  gap: 8px;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--hair);
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: hard-light;
 }
 
-.readout {
-  grid-area: readout;
+.static canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.static::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0 1px, transparent 1px 4px);
+}
+
+/* ---------- 見出し ---------- */
+
+.head {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--top) + 8px);
+  z-index: 2;
   display: flex;
+  align-items: center;
   gap: 8px;
+  min-height: 56px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 22px;
+}
+
+.head-text {
+  flex: 1;
   min-width: 0;
-  white-space: nowrap;
 }
 
-.readout-chapter {
-  flex: none;
-  font-weight: 500;
-}
-
-.readout-item {
+.head-title {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.head-meta {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-2);
 }
 
-.time {
-  grid-area: time;
-  align-self: center;
-}
-
-/* ラジオのダイヤル。目盛りの上を針が動く。 */
-.dial {
-  grid-area: dial;
-  position: relative;
-  border-radius: 8px;
-  background: var(--raised);
-  overflow: hidden;
-  --p: 0;
-}
-
-.dial-scale {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.tick {
-  stroke: var(--text-3);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  opacity: 0.55;
-}
-
-.tick-chapter {
-  stroke: var(--text);
-  opacity: 0.8;
-}
-
-.dial-played {
-  position: absolute;
-  inset: 0;
-  background: rgba(31, 27, 22, 0.08);
-  transform: scaleX(var(--p));
-  transform-origin: 0 50%;
-}
-
-.dial-needle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--p) * 100% - 1px);
-  width: 2px;
-  background: var(--accent);
-}
-
-.dial-input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.dial-input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 2px;
-  height: 40px;
-}
-
-.dial-input::-moz-range-thumb {
-  width: 2px;
-  height: 40px;
-  border: 0;
-}
-
-.dial:has(.dial-input:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-
-.keys {
+.head-keys {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
-.keys-main {
-  grid-area: main;
-}
-
-.keys-sub {
-  grid-area: sub;
-  justify-self: end;
-}
+/* ---------- ボタン ---------- */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 44px;
   height: 44px;
-  padding: 0 8px;
+  padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition:
-    background-color 140ms var(--ease),
-    color 140ms var(--ease),
-    transform 140ms var(--ease);
-}
-
-.btn:hover {
-  background: var(--raised);
   color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 140ms var(--ease),
+    background-color 140ms var(--ease),
+    opacity 140ms var(--ease);
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.94);
 }
 
-.icon {
+.btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.btn-glass {
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+/* ---------- 操作盤 ---------- */
+
+.panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  /* 余った高さは4段のあいだに均等に配る。 */
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 43%;
+  padding: 26px 16px calc(var(--bottom) + 14px);
+  border-radius: 30px 30px 0 0;
+  border-bottom: 0;
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 -8px 30px rgba(0, 0, 0, 0.08);
+}
+
+/* 会話枠。2行ぶんの高さを常に取り、行数が変わっても操作盤が動かないようにする。 */
+.say {
+  position: relative;
+  padding: 18px 20px 14px;
+  border: 1px solid #fff;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  font-family: var(--round);
+  font-weight: 500;
+  --mark: var(--purple-mark);
+}
+
+.say.who-mui {
+  border-color: var(--beige);
+  background: var(--beige-soft);
+  --mark: var(--beige-mark);
+}
+
+.say-tag {
+  position: absolute;
+  left: 14px;
+  top: -14px;
+  padding: 3px 12px;
+  border-radius: 10px;
+  font-family: var(--round);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 800;
+  background: var(--purple-soft);
+  color: var(--purple-ink);
+  rotate: -3deg;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.who-mui .say-tag {
+  background: var(--beige);
+  color: var(--beige-ink);
+  rotate: 2deg;
+}
+
+.say-text {
+  height: 52px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--text);
+}
+
+.say-text.long {
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.say-rest {
+  visibility: hidden;
+}
+
+.say-next {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--mark);
+  opacity: 0;
+}
+
+.say.done .say-next {
+  animation: blink 1s steps(1, end) infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* いまの話題の帯。どこを押しても番組表が開く。 */
+.topic {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.topic:active {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.topic-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.topic-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: var(--text);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.topic-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.topic .icon {
+  color: var(--text-2);
+}
+
+/* 進み具合のバー。コーナーごとに区切り、幅はコーナーの長さに比例させる。 */
+.bar {
+  position: relative;
+  height: 28px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: 6px;
+}
+
+.bar-segs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 11px;
+  height: 6px;
+  display: flex;
+  gap: 3px;
+}
+
+.seg {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.seg.done {
+  background: var(--text);
+}
+
+.seg-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  visibility: hidden;
+}
+
+.seg.now .seg-fill {
+  visibility: visible;
+}
+
+.seg-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+}
+
+.bar-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
   width: 18px;
   height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  margin: -9px 0 0 -9px;
+  border: 3px solid var(--red);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
 }
 
-.btn-num,
-.btn-text {
+.bar-labels {
+  display: flex;
+  gap: 3px;
+  margin-top: -8px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-2);
+}
+
+.bar-label {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.bar-label.now {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ボタンの段 */
+.keys {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.clock {
+  display: grid;
   font-family: var(--mono);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 17px;
   font-variant-numeric: tabular-nums;
 }
 
-/* 縦長の画面では、幅360pxでも1行に収まる大きさにする。 */
-.btn-skip {
-  padding: 0;
+.clock-total {
+  color: var(--text-2);
 }
 
-.keys-sub .btn {
-  min-width: 40px;
-  padding: 0 4px;
+.keys-center {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.btn-step {
+  width: 50px;
+  height: 50px;
+}
+
+.btn-step .icon {
+  fill: currentColor;
+  width: 18px;
+  height: 18px;
 }
 
 .btn-play {
-  min-width: 52px;
+  width: 64px;
+  height: 64px;
   background: var(--text);
-  color: var(--page);
-}
-
-.btn-play:hover {
-  background: #37312a;
-  color: var(--page);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
 
 .btn-play .icon {
+  width: 24px;
+  height: 24px;
   fill: currentColor;
 }
 
-.btn-toggle[aria-pressed='false'] {
-  color: var(--text-3);
-  opacity: 0.55;
-}
-
-/* ---------- 開始画面 ---------- */
-
-.start {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(31, 27, 22, 0.4);
-}
-
-.start-box {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  width: min(100%, 360px);
-  padding: 24px;
-  border-radius: 20px;
-  background: var(--card);
-  box-shadow: var(--shadow);
-  text-align: center;
-}
-
-.start-date {
+.btn-speed {
+  justify-self: end;
+  min-width: 52px;
+  height: 36px;
+  padding: 0 12px;
   font-family: var(--mono);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-3);
-}
-
-.start-title {
-  margin-bottom: 12px;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 13px;
   font-weight: 500;
 }
 
-.start-btn {
-  width: 100%;
-  height: 48px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 16px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 140ms var(--ease),
-    transform 140ms var(--ease);
+/* ---------- 番組の終わり ---------- */
+
+.ending {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--panel-h, 43%) + 12px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 20px;
+  animation: rise 0.34s var(--ease) both;
 }
 
-.start-btn:hover {
-  background: #ad4926;
+.ending-text {
+  flex: 1;
+  font-family: var(--round);
+  font-size: 15px;
+  font-weight: 800;
 }
 
-.start-btn:active {
-  transform: scale(0.98);
+.ending-keys {
+  display: flex;
+  gap: 6px;
 }
 
-.start-btn-sub {
-  height: 44px;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 14px;
+.btn-pill {
+  height: 36px;
+  padding: 0 14px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.start-btn-sub:hover {
-  background: #e6dfd3;
+.btn-pill-dark {
+  background: var(--text);
+  color: #fff;
 }
 
-/* ---------- 重ねて開く面（番組表、台本） ---------- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---------- 下から出る面 ---------- */
 
 .sheet {
   width: 100%;
-  max-width: 100%;
-  max-height: 76dvh;
-  margin: auto 0 0;
+  max-width: 560px;
+  max-height: 82dvh;
+  margin: auto auto 0;
   padding: 0;
   border: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: 28px 28px 0 0;
   background: var(--card);
   color: var(--text);
-  box-shadow: var(--shadow);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.14);
 }
 
 .sheet[open] {
   display: flex;
   flex-direction: column;
-  animation: rise 320ms var(--ease) both;
+  animation: sheet-in 0.34s var(--ease) both;
 }
 
-.sheet::backdrop {
-  background: rgba(31, 27, 22, 0.35);
+.sheet.closing {
+  animation: sheet-out 0.24s var(--ease) both;
+}
+
+/* ::backdrop は変数を受け継がない環境があるので、色をじかに書く。 */
+.sheet::backdrop,
+.menu::backdrop {
+  background: rgba(20, 22, 23, 0.36);
+  animation: fade-in 0.3s var(--ease) both;
+}
+
+.sheet.closing::backdrop,
+.menu.closing::backdrop {
+  animation: fade-out 0.24s var(--ease) both;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
 }
 
 .sheet-head {
@@ -729,171 +914,433 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 8px 8px 20px;
-  border-bottom: 1px solid var(--hair);
+  gap: 12px;
+  padding: 14px 12px 6px 20px;
 }
 
 .sheet-title {
-  font-size: 16px;
+  font-size: 17px;
   line-height: 24px;
-  font-weight: 500;
+  font-weight: 700;
+}
+
+.btn-close {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  background: var(--bg);
+  border: 0;
+  box-shadow: none;
+}
+
+.btn-close .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .sheet-body {
   overflow-y: auto;
-  padding: 12px 8px calc(24px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+  padding: 8px 20px calc(var(--bottom) + 24px);
 }
 
-.script-chapter {
-  margin: 20px 12px 8px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
-  color: var(--text-3);
+.sheet-text {
+  line-height: 22px;
 }
 
-.script-chapter:first-child {
+.sheet-heading {
+  margin: 20px 0 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.sheet-heading:first-child {
   margin-top: 4px;
 }
 
-.line {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  text-align: left;
-  line-height: 24px;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease);
-}
-
-.line:hover {
-  background: var(--raised);
-}
-
-.line-who {
+.sheet-note {
+  margin-top: 14px;
   font-size: 12px;
-  color: var(--text-3);
+  line-height: 18px;
+  color: var(--text-2);
 }
 
-.line.who-mui .line-text {
-  color: var(--text-2);
+.link {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .plain-list {
   margin: 0;
-  padding: 0 12px;
+  padding: 0;
   list-style: none;
+  line-height: 22px;
   color: var(--text-2);
+}
+
+/* 番組表 */
+.prog {
+  display: grid;
+  margin: 0 -8px 16px;
+}
+
+.prog-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prog-row:active {
+  background: var(--bg);
+}
+
+.prog-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.prog-chapter {
+  font-weight: 700;
+}
+
+.prog-item {
+  padding-left: 22px;
+}
+
+.prog-item-wrap + .prog-chapter {
+  margin-top: 4px;
+}
+
+.prog-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.prog-row[aria-current] {
+  color: var(--red);
+}
+
+.prog-row[aria-current] .prog-time {
+  color: var(--red);
+}
+
+.prog-source {
+  display: block;
+  margin: -8px 0 6px 30px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+.btn-wide {
+  width: 100%;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.btn-wide-dark {
+  background: var(--text);
+  color: var(--card);
+}
+
+/* おたより */
+.letter {
+  display: grid;
+  gap: 14px;
+}
+
+.letter-about {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.field-input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.field-area {
+  resize: vertical;
+  min-height: 120px;
+}
+
+.letter-status:empty {
+  display: none;
+}
+
+.letter-status {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.letter-notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+/* この番組について */
+.corners {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  margin-top: 16px;
+}
+
+.corners dt {
+  font-weight: 700;
+}
+
+.corners dd {
+  color: var(--text-2);
+}
+
+/* ---------- サイドメニュー ---------- */
+
+.menu {
+  width: 82vw;
+  max-width: 380px;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 28px 0 0 28px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.14);
+}
+
+.menu[open] {
+  animation: menu-in 0.32s var(--ease) both;
+}
+
+.menu.closing {
+  animation: menu-out 0.26s var(--ease) both;
+}
+
+@keyframes menu-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes menu-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.menu-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--top) + 24px) 16px calc(var(--bottom) + 20px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: var(--text);
+}
+
+.brand-name {
+  font-family: var(--wordmark);
+  font-size: 18px;
   line-height: 24px;
+  font-weight: 700;
 }
 
-a {
-  color: inherit;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
+.brand-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
 }
 
-:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
+.menu-label {
+  margin: 0 4px 6px;
+  font-size: 12px;
+  color: var(--text-2);
 }
 
-/* ---------- 横長の配置 ---------- */
-
-@media (min-width: 960px) and (min-aspect-ratio: 5/4) {
-  .topbar,
-  .btn-program {
-    display: none;
-  }
-
-  .side {
-    position: absolute;
-    left: 24px;
-    top: 24px;
-    display: block;
-    width: 256px;
-    max-height: calc(100dvh - var(--bar) - 48px);
-    padding: 16px 8px 8px;
-    overflow-y: auto;
-    border-radius: 16px;
-    box-shadow: var(--shadow);
-  }
-
-  .side .wordmark {
-    margin: 0 12px 16px;
-  }
-
-  .row {
-    min-height: 36px;
-  }
-
-  .now {
-    left: auto;
-    right: 24px;
-    top: 24px;
-    bottom: auto;
-    width: 256px;
-    max-height: calc(100dvh - var(--bar) - 48px);
-  }
-
-  .card {
-    padding: 20px;
-  }
-
-  .card-body {
-    -webkit-line-clamp: 12;
-  }
-
-  .subtitle {
-    top: auto;
-    bottom: calc(var(--bar) + 16px);
-    left: calc(50vw - min(var(--stage) - 48px, 640px) / 2);
-    right: auto;
-    width: min(var(--stage) - 48px, 640px);
-    font-size: 16px;
-  }
-
-  .transport {
-    grid-template:
-      'main readout time sub' 20px
-      'main dial dial sub' 36px
-      / auto 1fr auto auto;
-    gap: 4px 24px;
-    height: var(--bar);
-    padding: 12px 24px;
-  }
-
-  .keys {
-    align-self: center;
-  }
-
-  .btn {
-    min-width: 40px;
-    height: 40px;
-  }
-
-  .btn-play {
-    min-width: 48px;
-  }
-
-  .sheet {
-    width: 560px;
-    max-height: 80dvh;
-    margin: auto;
-    border-radius: 20px;
-  }
+.latest {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
 }
+
+.latest-thumb {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: var(--hair);
+  overflow: hidden;
+}
+
+.latest-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.latest-text {
+  min-width: 0;
+}
+
+.latest-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.badge-new {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--red);
+  color: #fff;
+  font-family: var(--ui);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 700;
+}
+
+.latest-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.menu-group {
+  display: grid;
+  border-radius: 16px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.menu-item + .menu-item {
+  border-top: 1px solid var(--hair);
+}
+
+.menu-item:active {
+  background: var(--hair);
+}
+
+.menu-item .icon {
+  color: var(--text-2);
+}
+
+.menu-foot {
+  margin-top: auto;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+/* ---------- 「視差効果を減らす」設定 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .char-breath.whole,
-  .card,
-  .sheet[open] {
+  .sheet[open],
+  .sheet.closing,
+  .menu[open],
+  .menu.closing,
+  .sheet::backdrop,
+  .menu::backdrop,
+  .ending,
+  .bubble.show,
+  .say.done .say-next {
     animation: none;
+    opacity: 1;
+  }
+  .poke-mark.show {
+    animation: fade-out 0.9s steps(1, end) both;
   }
   .char-pose,
   .char-layer {

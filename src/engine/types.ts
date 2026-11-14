@@ -11,6 +11,8 @@ export interface ChapterItem {
 export interface Chapter {
   id: string;
   title: string;
+  /** 進み具合のバーと話題の帯に出す短い名前（OP、ニュース、雑学など）。省くと id から決め、それもなければ title。 */
+  short?: string;
   start: number;
   items?: ChapterItem[];
 }
@@ -66,6 +68,8 @@ export interface Tracks {
 export interface Episode {
   schema: number;
   date: string;
+  /** 回の番号（「第18回」）。休止の日は数えない。 */
+  number?: number;
   title: string;
   duration: number;
   audio: string;
@@ -89,8 +93,11 @@ export interface LayerPose {
 export interface Rig {
   width: number;
   height: number;
-  /** 舞台（1000×1000）上の配置。cx は中心の x、bottom は足元の y。 */
-  stage: { cx: number; bottom: number; height: number };
+  /**
+   * 古い配置の指定。今は使わない。舞台での位置は画面の設計（docs/ui-design.md の「舞台の配置」）で決まっていて、
+   * エンジンが ryopon を左、mui を右の枠に、縦横比を保って足元をそろえて収める。
+   */
+  stage?: { cx: number; bottom: number; height: number };
   /**
    * 下から順に重ねる。全レイヤーの画像はキャンバス全体と同じサイズで書き出す。
    * depth は視線でずれる割合。0（省略）は動かず、1 は look.range いっぱいに動く。負の値は逆へ動く（頭の後ろにあるもの）。

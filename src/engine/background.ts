@@ -24,11 +24,12 @@ export function seasonOf(date: string): Season {
   return 'winter';
 }
 
-/** キャラクターの足元の影。背景座標（2800×2800）の x, y と横半径。 */
+/** キャラクターの足元の影。舞台座標の x, y と横半径。 */
 export type Shadow = readonly [number, number, number];
 
 /**
- * WebGL で手続き描画する背景。画面全体を覆うキャンバスで、舞台の位置に合わせて描く。
+ * WebGL で手続き描画する背景（スタジオの室内と、窓の外の景色）。画面全体を覆うキャンバスで、舞台の位置に合わせて描く。
+ * 舞台の外側にも壁と床が続くので、どんな縦横比の画面でも余白は出ない。
  * WebGL が使えないときは create が undefined を返し、舞台は静止画の背景を使う。
  */
 export class ProceduralBackground {

@@ -3,9 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f0" />
     <title>谷ラジオ</title>
   </head>
-  <!-- data-episode: その回のフォルダ。開発中はサンプル回を読む。 -->
+  <!--
+    data-episode: その回のフォルダ。開発中はサンプル回を読む。
+    data-archive: アーカイブのURL。省くと、見出しの∨と下へのスライドを出さない。
+    data-episodes: 全回の一覧（/episodes.json）のURL。省くと、メニューの「最新の回」を出さず、終わりの「次の回」は「新しい回はまだありません」になる。
+  -->
   <body data-episode="/_sample/">
     <div id="app"></div>
     <script type="module" src="/src/engine/main.ts"></script>

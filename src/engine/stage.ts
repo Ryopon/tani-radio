@@ -1,15 +1,38 @@
 import { ProceduralBackground, type Shadow } from './background';
-import { Character, preload } from './character';
+import { Character, preload, type Box } from './character';
 import { activeAt, type Seg } from './timeline';
-import type { Episode, Who } from './types';
+import type { Episode, SubtitleSeg, Who } from './types';
 
-const STAGE_SIZE = 1000;
+/**
+ * 舞台の座標。横 1000、縦は操作盤の上端まで（docs/ui-design.md の「舞台の配置」で 390×844 の画面の y 481）。
+ * 設計の px（390 幅）を 1000/390 倍した値で置く。
+ */
+export const STAGE_W = 1000;
+export const STAGE_H = 1234;
+const DESIGN = STAGE_W / 390;
+const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
+  left: x0 * DESIGN,
+  top: y0 * DESIGN,
+  width: (x1 - x0) * DESIGN,
+  height: (y1 - y0) * DESIGN,
+});
+/** 立ち絵の枠。ryopon は左、mui は右に置いて向き合わせる。 */
+const SLOTS: Record<Who, Box> = {
+  ryopon: box(12, 207, 214, 467),
+  mui: box(235, 327, 360, 467),
+};
 const WHOS: Who[] = ['ryopon', 'mui'];
 
 /** ポインタが止まってから、そちらを見続ける時間（ミリ秒）。 */
 const POINTER_HOLD = 4000;
-/** カードが出てから、カードのほうを見る時間（秒）。 */
-const CARD_GLANCE = 2.5;
+/** muiの台詞を頭の上の吹き出しに出す時間（秒、再生位置で数える）。 */
+const MUI_BUBBLE = 2.6;
+/** つついたときの反応を出す時間（ミリ秒）。 */
+const POKE_SHOW = 1400;
+const POKE_SYMBOLS = ['！', '？', '♪'];
+const POKE_THOUGHTS = ['（くすぐったい）', '（なあに？）', '（えへへ）', '（もう〜）'];
+/** 砂嵐の絵柄を差し替える間隔（ミリ秒）。 */
+const STATIC_FRAME = 30;
 
 type EmoteSeg = Seg & { who: Who; symbol: string };
 
@@ -24,6 +47,8 @@ const EMOTE_GLYPHS: Record<string, string> = {
   idea: '💡',
   note: '♪',
 };
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** 記号名 → 画像の URL。素材がなければ空。 */
 async function loadEmotes(episode: Episode, base: URL): Promise<Map<string, string>> {
@@ -40,12 +65,15 @@ async function loadEmotes(episode: Episode, base: URL): Promise<Map<string, stri
   return images;
 }
 
-/** 舞台。1000×1000 の固定座標で組み、表示サイズに合わせて拡縮する。 */
+const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
+
+/**
+ * 舞台。放送スタジオの室内に二人が向き合って立つ。舞台座標（STAGE_W×STAGE_H）で組み、
+ * 幅に合わせて拡縮して上端をそろえる。操作盤に足元が隠れる画面では、高さに合わせて縮めて中央に寄せる。
+ */
 export class Stage {
   readonly el = document.createElement('div');
   onPoke?: (who: Who) => void;
-  /** ニュースなどのカードを出す要素。出た直後に、キャラクターがそちらを見る。 */
-  cardEl?: HTMLElement;
 
   private readonly inner = document.createElement('div');
   /** 最後にポインタが動いた位置（画面座標）と時刻。 */
@@ -53,15 +81,26 @@ export class Stage {
   private readonly background = document.createElement('img');
   /** WebGL で描く背景。使えない環境では undefined で、静止画の背景だけを使う。 */
   private readonly procedural = ProceduralBackground.create();
-  /** キャラクターの足元の影（背景座標）。 */
+  /** キャラクターの足元の影（舞台座標）。 */
   private readonly shadows: Shadow[];
   private readonly emoteEls = {} as Record<Who, HTMLDivElement>;
   private readonly emoteTracks = {} as Record<Who, EmoteSeg[]>;
   private readonly shownEmote: Partial<Record<Who, EmoteSeg>> = {};
+  /** つついたときの記号（ryopon）。 */
+  private readonly pokeMark = document.createElement('div');
+  /** muiの頭の上の吹き出し。台詞と、つついたときの心の声の両方に使う。 */
+  private readonly bubble = document.createElement('div');
+  private readonly muiLines: SubtitleSeg[];
+  private shownBubble = '';
+  private muiPokeUntil = 0;
+  private muiPokeText = '';
+  private readonly noise = document.createElement('canvas');
+  private readonly noiseWrap = document.createElement('div');
+  private tuning?: number;
 
   static async create(episode: Episode, base: URL): Promise<Stage> {
     const [[ryopon, mui], emotes] = await Promise.all([
-      Promise.all(WHOS.map((who) => Character.load(new URL(episode.characters[who], base)))),
+      Promise.all(WHOS.map((who) => Character.load(new URL(episode.characters[who], base), SLOTS[who]))),
       loadEmotes(episode, base),
     ]);
     return new Stage(episode, base, { ryopon, mui }, emotes);
@@ -81,17 +120,16 @@ export class Stage {
     this.background.draggable = false;
     inner.append(this.background);
     if (this.procedural) this.el.append(this.procedural.el);
-    // 背景の座標は、舞台の左上が (900, 400) に来る
     this.shadows = WHOS.map((who) => {
-      const box = chars[who].box;
-      return [box.left + box.width / 2 + 900, box.top + box.height + 400 - 6, box.width * 0.36] as const;
+      const b = chars[who].box;
+      return [b.left + b.width / 2, b.top + b.height - 4, b.width * 0.36] as const;
     });
 
     for (const who of WHOS) {
       const char = chars[who];
       char.el.setAttribute('role', 'button');
       char.el.setAttribute('aria-label', who === 'ryopon' ? 'りょぽんをつつく' : 'むいちゃんをつつく');
-      char.onPoke = () => this.onPoke?.(who);
+      char.onPoke = () => this.poked(who);
       inner.append(char.el);
 
       const emote = document.createElement('div');
@@ -102,11 +140,29 @@ export class Stage {
       this.emoteTracks[who] = (episode.tracks.emote ?? []).filter((seg) => seg.who === who);
       inner.append(emote);
     }
+
+    // つついたときの記号は、ryoponの頭の横（記号演出と同じ位置から少し外側）に出す。
+    const ryopon = chars.ryopon;
+    this.pokeMark.className = 'poke-mark';
+    this.pokeMark.style.left = `${ryopon.emoteAt[0] + 40}px`;
+    this.pokeMark.style.top = `${ryopon.emoteAt[1] + 60}px`;
+    this.pokeMark.setAttribute('aria-hidden', 'true');
+
+    // 吹き出しはmuiの頭の上。右端を舞台の内側にそろえる。
+    const mui = chars.mui.box;
+    this.bubble.className = 'bubble';
+    this.bubble.style.right = `${STAGE_W - Math.min(STAGE_W - 24, mui.left + mui.width + 30)}px`;
+    this.bubble.style.bottom = `${STAGE_H - mui.top + 16}px`;
+    this.bubble.setAttribute('aria-hidden', 'true');
+    this.muiLines = (episode.tracks.subtitle ?? []).filter((seg) => seg.who === 'mui');
+    inner.append(this.pokeMark, this.bubble);
     this.el.append(inner);
 
-    new ResizeObserver(([entry]) => {
-      inner.style.transform = `scale(${entry.contentRect.width / STAGE_SIZE})`;
-    }).observe(this.el);
+    // 選局の砂嵐。舞台にだけ重ね、操作盤には重ねない。
+    this.noiseWrap.className = 'static';
+    this.noiseWrap.setAttribute('aria-hidden', 'true');
+    this.noiseWrap.append(this.noise);
+    this.el.append(this.noiseWrap);
 
     const track = (event: PointerEvent): void => {
       this.pointer = { x: event.clientX, y: event.clientY, at: performance.now() };
@@ -115,33 +171,105 @@ export class Stage {
     document.addEventListener('pointerdown', track, { passive: true });
   }
 
+  /** 画面の幅と、操作盤の上端（どちらも CSS ピクセル）に合わせて舞台を置く。 */
+  layout(width: number, panelTop: number): void {
+    const scale = Math.min(width / STAGE_W, panelTop / STAGE_H);
+    const left = (width - STAGE_W * scale) / 2;
+    this.inner.style.transform = `translate(${left}px, 0) scale(${scale})`;
+    this.noiseWrap.style.height = `${panelTop}px`;
+  }
+
   /** 画面座標を舞台座標に直す。 */
   private toStage(x: number, y: number): [number, number] | undefined {
     const rect = this.inner.getBoundingClientRect();
     if (rect.width === 0) return undefined;
-    return [((x - rect.left) / rect.width) * STAGE_SIZE, ((y - rect.top) / rect.height) * STAGE_SIZE];
+    return [((x - rect.left) / rect.width) * STAGE_W, ((y - rect.top) / rect.height) * STAGE_H];
+  }
+
+  private poked(who: Who): void {
+    if (who === 'ryopon') {
+      const mark = this.pokeMark;
+      mark.textContent = pick(POKE_SYMBOLS);
+      mark.classList.remove('show');
+      void mark.offsetWidth; // アニメーションを最初からやり直す
+      mark.classList.add('show');
+    } else {
+      this.muiPokeText = pick(POKE_THOUGHTS);
+      this.muiPokeUntil = performance.now() + POKE_SHOW;
+    }
+    this.onPoke?.(who);
   }
 
   /**
-   * 二人が見る先。優先順は、動かしたばかりのポインタ、出たばかりのカード、しゃべっている相手。
-   * どれもなければ undefined で、キャラクターは正面を向く。
+   * 選局の演出。チャンネルを替えたときのような砂嵐を duration 秒だけ重ね、色を一瞬抜いて左右に1往復揺らす。
+   * strength は砂嵐の濃さ（0〜1）。景色とキャラクターは下に透けて見えたまま。
    */
-  private lookTargets(t: number, now: number): Partial<Record<Who, readonly [number, number]>> {
-    let shared: [number, number] | undefined;
-    if (this.pointer && now - this.pointer.at < POINTER_HOLD) {
-      shared = this.toStage(this.pointer.x, this.pointer.y);
-    } else {
-      const card = activeAt(this.episode.tracks.card, t);
-      if (card && t - card.start < CARD_GLANCE && this.cardEl && !this.cardEl.hidden) {
-        const rect = this.cardEl.getBoundingClientRect();
-        if (rect.width > 0) shared = this.toStage(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      }
+  tune(duration: number, strength: number): void {
+    if (reducedMotion.matches) return;
+    const ms = duration * 1000;
+    const wrap = this.noiseWrap;
+    const canvas = this.noise;
+    const w = Math.max(1, Math.round(wrap.clientWidth / 2));
+    const h = Math.max(1, Math.round(wrap.clientHeight / 2));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
     }
-    if (shared) return { ryopon: shared, mui: shared };
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const image = ctx.createImageData(w, h);
+    const data = new Uint32Array(image.data.buffer);
+    const draw = (): void => {
+      for (let i = 0; i < data.length; i++) {
+        const v = (Math.random() * 255) | 0;
+        data[i] = 0xff000000 | (v << 16) | (v << 8) | v;
+      }
+      ctx.putImageData(image, 0, 0);
+    };
+    const startAt = performance.now();
+    let lastDraw = -Infinity;
+    if (this.tuning) cancelAnimationFrame(this.tuning);
+    const step = (now: number): void => {
+      const p = (now - startAt) / ms;
+      if (p >= 1) {
+        wrap.style.opacity = '0';
+        this.tuning = undefined;
+        return;
+      }
+      if (now - lastDraw >= STATIC_FRAME) {
+        lastDraw = now;
+        draw();
+      }
+      // 一気に出て、70%の時点から消える。
+      wrap.style.opacity = String(strength * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3));
+      this.tuning = requestAnimationFrame(step);
+    };
+    draw();
+    wrap.style.opacity = String(strength);
+    this.tuning = requestAnimationFrame(step);
+    const shake = 6 * strength + 2;
+    this.inner.animate(
+      [
+        { filter: 'saturate(0.1)', translate: '0 0' },
+        { filter: 'saturate(0.4)', translate: `${-shake}px 0`, offset: 0.3 },
+        { filter: 'saturate(0.8)', translate: `${shake}px 0`, offset: 0.65 },
+        { filter: 'saturate(1)', translate: '0 0' },
+      ],
+      { duration: Math.max(ms * 1.6, 160), easing: 'linear' },
+    );
+  }
+
+  /** 二人が見る先。動かしたばかりのポインタがあればそちら、なければしゃべっている相手。 */
+  private lookTargets(t: number, now: number): Partial<Record<Who, readonly [number, number]>> {
+    if (this.pointer && now - this.pointer.at < POINTER_HOLD) {
+      const shared = this.toStage(this.pointer.x, this.pointer.y);
+      if (shared) return { ryopon: shared, mui: shared };
+    }
     const speaker = activeAt(this.episode.tracks.subtitle, t)?.who;
     if (speaker === 'ryopon') return { mui: this.chars.ryopon.faceCenter };
     if (speaker === 'mui') return { ryopon: this.chars.mui.faceCenter };
-    return {};
+    // 誰も話していないときは、向き合ったまま相手を見る。
+    return { ryopon: this.chars.mui.faceCenter, mui: this.chars.ryopon.faceCenter };
   }
 
   render(t: number, now: number): void {
@@ -154,7 +282,7 @@ export class Stage {
     if (procedural) procedural.el.hidden = !spec;
     if (procedural && spec) {
       procedural.set(spec, this.episode.date, this.shadows);
-      procedural.render(this.el.getBoundingClientRect(), now);
+      procedural.render(this.inner.getBoundingClientRect(), now);
     }
     const backgroundUrl = !spec && scene?.background ? new URL(scene.background, this.base).href : '';
     if (this.background.dataset.url !== backgroundUrl) {
@@ -203,5 +331,32 @@ export class Stage {
         el.classList.add('show');
       }
     }
+
+    // muiの吹き出し。つついた直後は心の声、それ以外は台詞が始まってから MUI_BUBBLE 秒。
+    let text = '';
+    if (now < this.muiPokeUntil) text = this.muiPokeText;
+    else {
+      let line: SubtitleSeg | undefined;
+      for (const seg of this.muiLines) {
+        if (seg.start > t) break;
+        line = seg;
+      }
+      if (line && t - line.start < MUI_BUBBLE) text = muiText(line.text);
+    }
+    if (text !== this.shownBubble) {
+      this.shownBubble = text;
+      this.bubble.classList.remove('show');
+      if (text) {
+        this.bubble.textContent = text;
+        void this.bubble.offsetWidth;
+        this.bubble.classList.add('show');
+      }
+    }
   }
+}
+
+/** muiの台詞は（ ）で囲んで出す。台本がすでに囲んでいれば、そのまま。 */
+export function muiText(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.startsWith('（') && trimmed.endsWith('）') ? trimmed : `（${trimmed}）`;
 }

@@ -7,7 +7,8 @@
  * - 彩度とコントラストはキャラクターより一段下げ、遠いものほど空の色に溶かす。
  * - 動きはコマ数を落として（エンジン側で 8コマ/秒）、コマごとに線をわずかに震わせる。
  *
- * 座標は背景の 2800×2800（舞台の左上が (900, 400)、y は下向き）。
+ * 画面は放送スタジオの室内。壁と窓と床を舞台座標（横 1000、y は下向き、docs/ui-design.md の「舞台の配置」）で描き、
+ * 窓の中に谷の景色を描く。谷の景色は 2800×2800 の景色座標で組んであり、窓にはその一部を切り取って映す。
  */
 export const FRAGMENT = /* glsl */ `
 precision highp float;
@@ -19,7 +20,7 @@ uniform float uSeason;  // 0 春, 1 夏, 2 秋, 3 冬
 uniform float uWeather; // 0 晴れ, 1 くもり, 2 雨, 3 雪
 uniform float uMotion;  // 0 で線のゆれを止める
 uniform vec2 uPar;      // 視差（-1〜1）
-uniform vec3 uShadow[2];// キャラクターの足元の影（背景座標の x, y, 横半径）
+uniform vec3 uShadow[2];// キャラクターの足元の影（舞台座標の x, y, 横半径）
 
 vec3 col;
 float AA;
@@ -140,15 +141,11 @@ void rain(vec2 p, float t) {
   col = mix(col, C(233., 238., 245.), (1. - smoothstep(-AA, AA, d)) * .8);
 }
 
-void main() {
-  vec2 sp = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec2 p = (sp - uStage.xy) / uStage.z * 1000. + vec2(900., 400.);
-  AA = 1000. / uStage.z * .8;
+// 窓の外の谷。p は景色座標。col に描く。
+void valley(vec2 p, float wGray) {
   float t = uTime;
-  palette();
 
   // 空（4段に区切ったグラデーション）
-  float wGray = uWeather > .5 ? (uWeather > 2.5 ? .45 : (uWeather > 1.5 ? .75 : .6)) : 0.;
   vec3 mTop = C(165., 212., 239.), mBot = C(253., 240., 214.);
   vec3 nTop = C(140., 198., 236.), nBot = C(230., 243., 247.);
   vec3 eTop = C(154., 148., 200.), eBot = C(247., 187., 140.);
@@ -234,12 +231,6 @@ void main() {
   float dG = SURF(hFront, pg);
   shape(dG, pGround, 4.);
   rim(dG, mix(pGround, vec3(1.), .3), 16.);
-  for (int i = 0; i < 2; i++) {
-    vec3 s = uShadow[i];
-    if (s.z <= 0.) continue;
-    float dSh = (length((p - s.xy) / vec2(s.z, 24.)) - 1.) * 24.;
-    col = mix(col, col * vec3(.86, .82, .8), 1. - smoothstep(-6., 6., dSh));
-  }
   // 草の「ハ」の字
   if (pg.y > 1290. && pg.y < 1560.) {
     vec2 cell = vec2(130., 90.);
@@ -258,6 +249,73 @@ void main() {
   else if (uWeather > 2.5) { particles(pp, t, 140., 9., 70., 5., .55); particles(pp * 1.3 + 50., t, 140., 7., 50., 9., .5); }
   else if (uSeason < .5 || (uSeason > 1.5 && uSeason < 2.5)) particles(pp, t, 260., 14., 60., 1., .28);
   else if (uSeason < 1.5) particles(pp, t, 300., 14., 10., 3., .25);
+}
+
+// 室内の決まり（舞台座標）。窓の外枠、窓枠の太さ、床の高さ。
+const vec2 WIN_MIN = vec2(192., 269.);
+const vec2 WIN_MAX = vec2(808., 718.);
+const float WIN_FRAME = 14.;
+const float FLOOR_Y = 1128.;
+// 窓に映す景色の範囲（景色座標）。左上と幅。
+const vec2 VIEW_MIN = vec2(1050., 560.);
+const float VIEW_W = 1100.;
+
+void main() {
+  vec2 sp = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 p = (sp - uStage.xy) / uStage.z * 1000.;
+  float px = 1000. / uStage.z;
+  AA = px * .8;
+  palette();
+  float wGray = uWeather > .5 ? (uWeather > 2.5 ? .45 : (uWeather > 1.5 ? .75 : .6)) : 0.;
+
+  // 壁。上ほどわずかに明るい2段。
+  vec3 wallC = C(236., 233., 227.);
+  col = mix(wallC * 1.012, wallC, step(560., p.y));
+  // 床と、壁との境の細い線
+  vec3 floorC = C(214., 203., 189.);
+  if (p.y > FLOOR_Y) {
+    col = floorC;
+    // 板の継ぎ目。奥ほど詰まって見えるように、下へ行くほど間隔を広げる。
+    float k = log(max(p.y - FLOOR_Y + 40., 1.)) * 6.;
+    float seam = abs(fract(k) - .5) * 2.;
+    col = mix(col, col * .955, 1. - smoothstep(.0, .12, 1. - seam));
+  }
+  stroke(p.y - FLOOR_Y, C(178., 168., 156.), 3.);
+  // 窓の下の、壁に落ちる淡い影
+  float dWinShadow = sdBox(p - (WIN_MIN + WIN_MAX) * .5 - vec2(0., 18.), (WIN_MAX - WIN_MIN) * .5 + vec2(10., 6.));
+  if (p.y < FLOOR_Y) col = mix(col, col * .95, (1. - smoothstep(-10., 26., dWinShadow)) * .8);
+
+  // 窓
+  vec2 inMin = WIN_MIN + WIN_FRAME, inMax = WIN_MAX - WIN_FRAME;
+  if (p.x > inMin.x && p.x < inMax.x && p.y > inMin.y && p.y < inMax.y) {
+    float k = VIEW_W / (inMax.x - inMin.x);
+    vec2 q = VIEW_MIN + (p - inMin) * k;
+    float aaRoom = AA;
+    AA = aaRoom * k;
+    valley(q, wGray);
+    AA = aaRoom;
+    // 窓枠の上と左が、ガラスの内側に落とす影
+    float edge = min(p.y - inMin.y, p.x - inMin.x);
+    col = mix(col * .9, col, smoothstep(0., 16., edge));
+  }
+  // 窓枠と桟（白）
+  vec3 frameC = C(252., 252., 250.);
+  vec2 wc = (WIN_MIN + WIN_MAX) * .5, wh = (WIN_MAX - WIN_MIN) * .5;
+  float dOuter = sdBox(p - wc, wh);
+  float dInner = sdBox(p - (inMin + inMax) * .5, (inMax - inMin) * .5);
+  float dBars = min(sdBox(p - vec2(wc.x, wc.y), vec2(4., wh.y)), sdBox(p - vec2(wc.x, mix(inMin.y, inMax.y, .42)), vec2(wh.x, 4.)));
+  float dFrame = min(max(dOuter, -dInner), max(dBars, dOuter));
+  shape(dFrame, frameC, 2.5);
+  // 窓台
+  shape(sdBox(p - vec2(wc.x, WIN_MAX.y + 8.), vec2(wh.x + 16., 7.)), frameC, 2.5);
+
+  // キャラクターの足元の影
+  for (int i = 0; i < 2; i++) {
+    vec3 s = uShadow[i];
+    if (s.z <= 0.) continue;
+    float dSh = (length((p - s.xy) / vec2(s.z, 16.)) - 1.) * 16.;
+    col = mix(col, col * vec3(.84, .82, .8), 1. - smoothstep(-5., 5., dSh));
+  }
 
   // 時間と天気による色かぶり
   col = mix(col, col * vec3(1., .88, .84), smoothstep(.6, 1., uDay) * .35);

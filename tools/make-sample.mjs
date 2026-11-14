@@ -68,7 +68,7 @@ const POKE_FACE = 'poke';
  * まばたきの目と口パクの口は全感情で共通なので、顔の位置と大きさは全感情でそろえる。
  * つつくと、足元からぴょこっと伸びて「＞＜」の顔になる。
  */
-function writeStandCharacter(name, { width, height, stage, look, faces, stand, eyeSet, mouthSet, talk, blinkFaces }) {
+function writeStandCharacter(name, { width, height, look, faces, stand, eyeSet, mouthSet, talk, blinkFaces }) {
   const dir = `chars/${name}/`;
   for (const face of faces) {
     write(`${dir}stand_${face}.svg`, svg(width, height, stand(face)));
@@ -87,7 +87,6 @@ function writeStandCharacter(name, { width, height, stage, look, faces, stand, e
   const rig = {
     width,
     height,
-    stage,
     look,
     // 立ち絵は少しだけ、目と口は大きく視線に付いていくので、顔が向いたように見える。
     layers: [
@@ -107,7 +106,7 @@ function writeStandCharacter(name, { width, height, stage, look, faces, stand, e
   write(`${dir}rig.json`, JSON.stringify(rig, null, 2));
 }
 
-function writeCharacter(name, { width, height, stage, look, breath, baseLayers, eyeSet, mouthSet, talk, poses }) {
+function writeCharacter(name, { width, height, look, breath, baseLayers, eyeSet, mouthSet, talk, poses }) {
   const dir = `chars/${name}/`;
   for (const [id, { inner }] of Object.entries(baseLayers)) write(`${dir}${id}.svg`, svg(width, height, inner));
   for (const [key, inner] of Object.entries(eyeSet)) write(`${dir}eyes_${key}.svg`, svg(width, height, inner));
@@ -125,7 +124,6 @@ function writeCharacter(name, { width, height, stage, look, breath, baseLayers, 
   const rig = {
     width,
     height,
-    stage,
     look,
     breath,
     layers,
@@ -142,7 +140,6 @@ function writeCharacter(name, { width, height, stage, look, breath, baseLayers, 
 const RYOPON = {
   width: 400,
   height: 620,
-  stage: { cx: 330, bottom: 940, height: 620 },
   look: { range: [16, 9], origin: [0.5, 195 / 620] },
   body: `<rect x="90" y="300" width="220" height="330" rx="70" fill="#7aa6c2"/>`,
   head: `<circle cx="200" cy="180" r="130" fill="#f6d9c0"/><path d="M70 180 A130 130 0 0 1 330 180 Q200 85 70 180Z" fill="#5a4636"/>`,
@@ -157,7 +154,6 @@ const MUI_EARS = [['earL', 115], ['earR', 205]];
 const MUI = {
   width: 320,
   height: 310,
-  stage: { cx: 730, bottom: 940, height: 310 },
   look: { range: [14, 8], origin: [0.5, 190 / 310] },
   /** 耳。付け根（y=160）を軸に、transform で倒したり伸ばしたりする。 */
   ear: (x, transform = '') =>
@@ -269,24 +265,35 @@ for (const [dir, from] of [['chars/ryopon', 'ryopon/rig.json'], ['chars/mui', 'm
   console.log(`${dir}: ${source}/${dirname(from)} の素材を使います`);
 }
 
-// 背景は舞台（1000×1000）より広い 2800×2800 で描く。舞台の左上が (900, 400) に来る。
-// はみ出した部分が、横長の画面では左右、縦長の画面では上下の余白を埋める。
-// 21:9 の横長モニターや 9:22 の縦長スマホでも余白が出ない広さにしてある。
-const cloud = (x, y, s) =>
-  `<g fill="#fff" opacity="0.85"><ellipse cx="${x}" cy="${y}" rx="${90 * s}" ry="${34 * s}"/><ellipse cx="${x - 50 * s}" cy="${y + 14 * s}" rx="${60 * s}" ry="${26 * s}"/><ellipse cx="${x + 56 * s}" cy="${y + 12 * s}" rx="${66 * s}" ry="${28 * s}"/></g>`;
+// WebGL が使えないときの静止画の背景。スタジオの室内（壁、窓、床）で、窓の外に谷の景色を置く。
+// 舞台（横 1000、縦 1234）より広い 3000×3000 で描き、舞台の左上が (1000, 800) に来る。
+// はみ出した部分の壁と床が、縦横比の違う画面の余白を埋める。座標は舞台座標に (1000, 800) を足したもの。
+const S = (x, y) => [x + 1000, y + 800];
+const [wx0, wy0] = S(192, 269);
+const [wx1, wy1] = S(808, 718);
+const [, floorY] = S(0, 1128);
+const frame = 14;
 write(
   'img/bg.svg',
   svg(
-    2800,
-    2800,
-    `<defs><linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1300"><stop offset="0" stop-color="#a9d8f0"/><stop offset="1" stop-color="#fdf3dc"/></linearGradient></defs>
-<rect width="2800" height="2800" fill="url(#sky)"/>
-<circle cx="1720" cy="570" r="70" fill="#fff3b0"/>
-${cloud(760, 660, 1)}${cloud(2060, 780, 0.8)}${cloud(1200, 200, 1.1)}${cloud(2400, 420, 0.9)}${cloud(260, 380, 0.9)}
-<path d="M0 1010 Q350 900 700 1010 T1420 1020 T2140 960 T2800 1000 V2800 H0Z" fill="#a9d6a0"/>
-<path d="M0 1160 Q400 1070 800 1160 T1520 1160 T2240 1120 T2800 1150 V2800 H0Z" fill="#8cc68a"/>
-<rect x="0" y="1300" width="2800" height="1500" fill="#c9a27a"/>
-<rect x="0" y="1300" width="2800" height="12" fill="#b58d64"/>`,
+    3000,
+    3000,
+    `<defs><linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="${wy0}" x2="0" y2="${wy1}"><stop offset="0" stop-color="#a9d8f0"/><stop offset="1" stop-color="#fdf3dc"/></linearGradient>
+<clipPath id="win"><rect x="${wx0 + frame}" y="${wy0 + frame}" width="${wx1 - wx0 - frame * 2}" height="${wy1 - wy0 - frame * 2}"/></clipPath></defs>
+<rect width="3000" height="3000" fill="#ece9e3"/>
+<rect x="0" y="${floorY}" width="3000" height="${3000 - floorY}" fill="#d6cbbd"/>
+<rect x="0" y="${floorY - 1}" width="3000" height="3" fill="#b2a89c"/>
+<g clip-path="url(#win)">
+<rect x="${wx0}" y="${wy0}" width="${wx1 - wx0}" height="${wy1 - wy0}" fill="url(#sky)"/>
+<circle cx="${wx1 - 90}" cy="${wy0 + 90}" r="40" fill="#fff3b0"/>
+<path d="M${wx0} ${wy0 + 250} Q${wx0 + 150} ${wy0 + 200} ${wx0 + 300} ${wy0 + 250} T${wx1} ${wy0 + 240} V${wy1} H${wx0}Z" fill="#c9c6d6"/>
+<path d="M${wx0} ${wy0 + 320} Q${wx0 + 200} ${wy0 + 280} ${wx0 + 400} ${wy0 + 320} T${wx1} ${wy0 + 310} V${wy1} H${wx0}Z" fill="#dfd39e"/>
+<rect x="${wx0}" y="${wy0 + 380}" width="${wx1 - wx0}" height="${wy1 - wy0}" fill="#dcc792"/>
+</g>
+<path fill="#fcfcfa" stroke="#c9c6c0" stroke-width="2.5" fill-rule="evenodd" d="M${wx0} ${wy0}H${wx1}V${wy1}H${wx0}Z M${wx0 + frame} ${wy0 + frame}V${wy1 - frame}H${wx1 - frame}V${wy0 + frame}Z"/>
+<rect x="${(wx0 + wx1) / 2 - 4}" y="${wy0}" width="8" height="${wy1 - wy0}" fill="#fcfcfa"/>
+<rect x="${wx0}" y="${wy0 + frame + (wy1 - wy0 - frame * 2) * 0.42 - 4}" width="${wx1 - wx0}" height="8" fill="#fcfcfa"/>
+<rect x="${wx0 - 16}" y="${wy1 + 1}" width="${wx1 - wx0 + 32}" height="14" rx="3" fill="#fcfcfa" stroke="#c9c6c0" stroke-width="2.5"/>`,
   ),
 );
 
@@ -299,13 +306,13 @@ const script = [
   { who: 'ryopon', text: 'この回は、再生エンジンの動作確認用に作ったものです。' },
 
   { chapter: { id: 'news', title: 'ニュース' } },
-  { item: 'サンプルニュース その1', card: { title: '字幕と目次が音声に合わせて動く', body: '画面の状態は、音声の再生位置から毎フレーム計算しています。' } },
-  { who: 'ryopon', text: '最初のニュースです。字幕と目次が、音声に合わせて動きます。', pose: 'point' },
+  { item: 'サンプルニュース その1', card: { title: '会話枠と番組表が音声に合わせて動く', body: '画面の状態は、音声の再生位置から毎フレーム計算しています。' } },
+  { who: 'ryopon', text: '最初のニュースです。会話枠と番組表が、音声に合わせて動きます。', pose: 'point' },
   { who: 'mui', text: '（いいね！）', face: 'smile', pose: 'earsUp', emote: 'exclaim' },
-  { who: 'ryopon', text: '目次をタップすると、その場所へジャンプできます。' },
+  { who: 'ryopon', text: '番組表の行を押すと、その場所へ移れます。' },
   { item: 'サンプルニュース その2', card: { title: 'キャラクターをつつける', body: 'つつくと反応します。番組の進行には影響しません。' } },
   { who: 'ryopon', text: '次のニュースです。キャラクターをつつくと、反応します。', emote: 'idea' },
-  { who: 'mui', text: '（つついてみて）', pose: 'lean', emote: 'heart' },
+  { who: 'mui', text: '（ほんとだ）', pose: 'lean', emote: 'heart' },
   { who: 'ryopon', text: 'つついても、番組の進行は変わりません。', face: 'smile', emote: 'sparkle' },
 
   { chapter: { id: 'trivia', title: '知らないことを知ろう' } },
@@ -429,6 +436,7 @@ write(
     {
       schema: 1,
       date: '2026-01-01',
+      number: 1,
       title: 'サンプル放送（動作確認用）',
       duration,
       audio: 'audio.wav',
