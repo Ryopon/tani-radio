@@ -6,7 +6,7 @@
 
 ## 前提
 
-- 声は [01](01-voice-ryopon.md) で決める。決まるまでは仮の声で作り進められる。
+- 声は [01](01-voice-ryopon.md) で決める。PoCはもち子さん（`tools/voice.config.json`）で作る。公開までに声が替わることがあるので、声の名前は設定ファイルから読み、コードに書かない。
 - 効果音は [02](02-mui-sound-effects.md)、BGMは [03](03-bgm.md)。
 - 出力の形式は [docs/engine-design.md](../docs/engine-design.md) の `episode.json`。
 
