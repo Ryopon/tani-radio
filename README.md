@@ -25,7 +25,7 @@ npm run dev
 サンプル回の音声は、次のものがあれば本物に近い形になります。無いものは電子音や合成音で代用します。
 
 - ryoponの声: VOICEVOX を起動しておくと、`tools/voice.config.json` の声で読み上げます。読み上げた結果は `local/cache/voice/` に残るので、2回目からはエンジンが無くても使えます。
-- BGMとジングル: ComfyUI（YuE2）を起動して `node tools/make-bgm.mjs` を実行すると、`local/bgm/` に曲を作ります。
+- BGM: ComfyUI（YuE2）を起動して `node tools/make-bgm.mjs` を実行すると `local/bgm/` に曲を作り、続けて `node tools/bgm-loop.mjs` でループにします。試聴ページは `/local/bgm/index.html` です。
 - MP3への書き出しと曲の読み込みには ffmpeg を使います。無ければ WAV を書き出し、生成した曲は使いません。
 
 ## ライセンス

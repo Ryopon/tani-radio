@@ -3,7 +3,7 @@
 // - ryoponのセリフを VOICEVOX で読み上げ、音素の時刻から口の形（ryoponMouth）を作る。
 //   読み上げた結果は local/cache/voice/ に保存し、同じセリフはエンジンなしでも使い回す。
 // - muiの効果音を合成する（tasks/02 の素材が決まるまでの仮の音）。
-// - BGMとジングルの音声ファイルを ffmpeg で読み込む。
+// - BGMの音声ファイルを ffmpeg で読み込み、ループさせて鳴らす。
 // - 声・効果音・BGMを1本にミックスし、ffmpeg で MP3 に書き出す。
 //
 // 音声はすべて 48kHz の Float32Array（BGMはステレオの [左, 右]、声と効果音はモノラル）で扱う。
@@ -47,18 +47,26 @@ export function decodeFile(file) {
   return [left, right];
 }
 
-/** ステレオの [左, 右] を MP3 に書き出す。 */
-export function encodeMp3([left, right], file, bitrate = '128k') {
+/** ステレオの [左, 右] を ffmpeg で書き出す。形式は codec の引数で決める。 */
+function encodeWith([left, right], file, codec) {
   const all = new Float32Array(left.length * 2);
   for (let i = 0; i < left.length; i++) {
     all[i * 2] = left[i];
     all[i * 2 + 1] = right[i];
   }
-  execFileSync(
-    FFMPEG,
-    ['-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-i', '-', '-codec:a', 'libmp3lame', '-b:a', bitrate, file],
-    { input: Buffer.from(all.buffer) },
-  );
+  execFileSync(FFMPEG, ['-v', 'error', '-y', '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-i', '-', ...codec, file], {
+    input: Buffer.from(all.buffer),
+  });
+}
+
+/** ステレオの [左, 右] を MP3 に書き出す。 */
+export function encodeMp3(audio, file, bitrate = '128k') {
+  encodeWith(audio, file, ['-codec:a', 'libmp3lame', '-b:a', bitrate]);
+}
+
+/** ステレオの [左, 右] を 24bit の FLAC に書き出す（ループの継ぎ目を崩さないよう、劣化しない形式で）。 */
+export function encodeFlac(audio, file) {
+  encodeWith(audio, file, ['-codec:a', 'flac', '-sample_fmt', 's32']);
 }
 
 /** ステレオの [左, 右] を 16bit の WAV にする（ffmpeg が無いときの書き出し）。 */
@@ -271,13 +279,6 @@ export function placeholderMusic(seconds, notes = [261.6, 329.6, 392.0, 440.0, 3
   return [mono, mono.slice()];
 }
 
-/** ジングルが無いときの仮の音。鐘のような上がる4音。 */
-export function placeholderJingle() {
-  const notes = [523.3, 659.3, 784.0, 1046.5];
-  const mono = sequence(notes.map((f, i) => [i * 0.14, tone({ dur: 0.9 - i * 0.1, freq: f, amp: 0.25, attack: 0.005, release: 0.6, bright: 0.5 })]));
-  return [mono, mono.slice()];
-}
-
 // ---------- 加工とミックス ----------
 
 export function addInto(target, source, at, gain = 1) {
@@ -307,35 +308,23 @@ export function prepareMusic([left, right], target = 0.1) {
   return [l, r];
 }
 
-/** 曲を seconds 秒に切り、最後を fade 秒でフェードアウトする。 */
-export function cut([left, right], seconds, fade = 1) {
-  const n = Math.min(left.length, Math.floor(seconds * RATE));
-  const l = left.slice(0, n);
-  const r = right.slice(0, n);
-  const f = Math.floor(fade * RATE);
-  for (let i = 0; i < f && i < n; i++) {
-    const g = i / f;
-    l[n - 1 - i] *= g;
-    r[n - 1 - i] *= g;
-  }
-  return [l, r];
-}
-
-/** 曲を length 秒ぶん、つなぎ目を crossfade 秒で重ねながら繰り返す。 */
-export function loop([left, right], length, crossfade = 2) {
+/**
+ * ループできる曲を length 秒ぶん鳴らした音を作る。
+ * music は { audio: [左, 右], loopStart, loopEnd }（秒）。loopEnd に着いたら loopStart に戻る。
+ * fromIntro が true なら曲の頭から（イントロつき）、false なら loopStart から鳴らす。
+ */
+export function playLoop({ audio: [left, right], loopStart, loopEnd }, length, fromIntro = false) {
   const n = Math.floor(length * RATE);
   const l = new Float32Array(n);
   const r = new Float32Array(n);
-  const x = Math.min(Math.floor(crossfade * RATE), Math.floor(left.length / 3));
-  const stride = left.length - x;
-  for (let at = 0; at < n; at += stride) {
-    for (let i = 0; i < left.length && at + i < n; i++) {
-      let g = 1;
-      if (at > 0 && i < x) g = i / x;
-      if (i >= left.length - x && at + stride < n) g *= (left.length - i) / x;
-      l[at + i] += left[i] * g;
-      r[at + i] += right[i] * g;
-    }
+  const start = Math.round(loopStart * RATE);
+  const end = Math.min(left.length, Math.round(loopEnd * RATE));
+  let pos = fromIntro ? 0 : start;
+  for (let i = 0; i < n; i++) {
+    if (pos >= end) pos = start;
+    l[i] = left[pos];
+    r[i] = right[pos];
+    pos++;
   }
   return [l, r];
 }
@@ -343,7 +332,7 @@ export function loop([left, right], length, crossfade = 2) {
 /**
  * 1本にミックスする。
  * - voices: [{ at, pcm }] 声と効果音（モノラル、左右に同じ量）
- * - music: [{ at, audio: [左, 右], gain, fadeIn, fadeOut, duck }] BGMとジングル。
+ * - music: [{ at, audio: [左, 右], gain, fadeIn, fadeOut, duck }] BGM。
  *   duck に数を渡した曲は、声のある間だけその倍率に下げる（0.4 でおよそ -8dB）。
  * 最後に全体の音量をそろえる（loudness は音のある部分のRMS。0.125 でおよそ -16 LUFS）。
  */

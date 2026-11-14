@@ -1,5 +1,6 @@
-// 番組のBGMとジングルを、起動中の ComfyUI の YuE2 で生成する。
+// 番組のBGMを、起動中の ComfyUI の YuE2 で生成する。
 // 下の CUES の曲ごとに1本ずつ作り、local/bgm/<名前>.flac に書き出す。
+// 書き出したあと、tools/bgm-loop.mjs でループにし、試聴ページ local/bgm/index.html を作り直す。
 // サンプル回（tools/make-sample.mjs）は、ここにある曲を使ってミックスする。
 // 生成物はリポジトリに入れない（tasks/03-bgm.md）。
 //
@@ -38,11 +39,23 @@ export const CUES = {
     seconds: 60,
     seed: 31,
   },
-  jingle: {
-    label: 'コーナーの切り替えジングル',
-    style: 'instrumental, no vocals, short bright jingle, glockenspiel, acoustic guitar strum, chime, sparkling, cheerful, major key',
-    seconds: 12,
-    seed: 41,
+  morning1: {
+    label: '朝のlo-fi その1（エレピ）',
+    style: 'instrumental, no vocals, morning lo-fi hip hop, warm rhodes electric piano, soft vinyl crackle, mellow boom bap drums, deep soft bass, chill, cozy, steady groove, 80 bpm',
+    seconds: 60,
+    seed: 51,
+  },
+  morning2: {
+    label: '朝のlo-fi その2（ギター）',
+    style: 'instrumental, no vocals, sunny morning lo-fi, clean jazzy electric guitar, soft keys, light shaker, laid-back drums, warm bass, gentle, relaxed, steady groove, 88 bpm',
+    seconds: 60,
+    seed: 61,
+  },
+  morning3: {
+    label: '朝のlo-fi その3（ピアノ）',
+    style: 'instrumental, no vocals, lo-fi chillhop for a morning radio show, muted piano chords, soft pads, gentle bells, dusty drums, smooth bass, calm, bright, steady groove, 76 bpm',
+    seconds: 60,
+    seed: 71,
   },
 };
 const LYRICS = '[intro]\n\n[instrumental]\n\n[outro]\n';
@@ -130,6 +143,7 @@ if (isMain) {
     process.exit(1);
   }
   mkdirSync(OUT, { recursive: true });
+  const { makeLoop, writeIndex } = await import('./bgm-loop.mjs');
   for (const name of names.length ? names : Object.keys(CUES)) {
     if (!force && !names.length && existsSync(join(OUT, `${name}.flac`))) {
       console.log(`あるので飛ばします: ${name}`);
@@ -139,5 +153,8 @@ if (isMain) {
     console.log(`生成中: ${name}（${cue.label}、最長${cue.seconds}秒）`);
     const took = await generate(name, cue, seedOverride ?? cue.seed);
     console.log(`生成しました: local/bgm/${name}.flac（${took}秒かかった）`);
+    const info = makeLoop(name);
+    console.log(`  ループ: ${info.bpm} BPM、${info.beats}拍（${info.loopStart.toFixed(2)}〜${info.loopEnd.toFixed(2)}秒）、似かた ${info.score}、継ぎ目 ${info.seam}倍`);
   }
+  writeIndex(Object.fromEntries(Object.entries(CUES).map(([k, v]) => [k, v.label])));
 }

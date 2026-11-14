@@ -1,6 +1,6 @@
 // 開発用のサンプル回を public/_sample/ に生成する。
 // 仮のキャラクター素材（SVG）、音声（audio.mp3）、回の一覧（episodes.json）と各回（ep/<日付>/episode.json）を作る。
-// 音声は、VOICEVOXで読み上げたryoponの声、muiの仮の効果音、local/bgm/ のBGMとジングルをミックスしたもの（下の「声・効果音・BGM」の節）。
+// 音声は、VOICEVOXで読み上げたryoponの声、muiの仮の効果音、local/bgm/ のBGMをミックスしたもの（下の「声・効果音・BGM」の節）。
 // 生成物はリポジトリに入れない。
 //
 // キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
@@ -8,11 +8,11 @@
 // assets/characters/<名前>/rig.json があるキャラクターは、仮素材の代わりにそのフォルダをそのまま使う。
 // 記号演出も同じで、assets/characters/emotes/emotes.json があればそちらを使う。
 // local/characters/ に同じ形で置いたもの（公開しない仮素材など）は、assets/characters/ より優先する。
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  RATE, VOICE_CREDIT, beepSpeech, cut, decodeFile, encodeMp3, encodeWav, hasFfmpeg, loop, mix, muiSound, placeholderJingle, placeholderMusic, prepareMusic, speak,
+  RATE, VOICE_CREDIT, beepSpeech, decodeFile, encodeMp3, encodeWav, hasFfmpeg, mix, muiSound, placeholderMusic, playLoop, speak,
 } from './audio.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -335,31 +335,31 @@ const script = [
 // ---------- 声・効果音・BGMと時刻の割り当て ----------
 // ryoponの声は VOICEVOX（tools/voice.config.json の声）で読み上げる。エンジンが動いていなければ、
 // local/cache/voice/ に残っている読み上げを使い、それも無いセリフは電子音で代用する。
-// BGMとジングルは local/bgm/ の曲（tools/make-bgm.mjs で生成）を使い、無い曲は合成音で代用する。
+// BGMは local/bgm/ のループ済みの曲（tools/make-bgm.mjs で生成し、tools/bgm-loop.mjs でループにしたもの）を使い、
+// 無い曲は合成音で代用する。
 
 const GAP = 0.3; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
 const MUI_LINE = 1.1;
 const INTRO = 4.5; // 最初のセリフまで、テーマ曲だけが流れる時間
 const OUTRO = 7; // 最後のセリフのあと、テーマ曲を流す時間
-const JINGLE = 4; // ジングルの長さ（生成した曲の頭を切って使う）
+const BUMPER = 2; // コーナーの頭で、セリフの前に曲だけを聞かせる時間
 const round = (n) => Math.round(n * 1000) / 1000;
 
 const ffmpeg = hasFfmpeg();
 const loadMusic = (name) => {
-  const file = join(root, 'local', 'bgm', `${name}.flac`);
-  return ffmpeg && existsSync(file) ? prepareMusic(decodeFile(file)) : null;
+  const file = join(root, 'local', 'bgm', `${name}.loop.flac`);
+  const info = join(root, 'local', 'bgm', `${name}.loop.json`);
+  if (!ffmpeg || !existsSync(file) || !existsSync(info)) return null;
+  return { audio: decodeFile(file), ...JSON.parse(readFileSync(info, 'utf8')) };
 };
-const generated = { theme: loadMusic('theme'), news: loadMusic('news'), trivia: loadMusic('trivia'), jingle: loadMusic('jingle') };
+const generated = { theme: loadMusic('theme'), news: loadMusic('news'), trivia: loadMusic('trivia') };
 const musicFor = { op: 'theme', news: 'news', trivia: 'trivia', ed: 'theme' };
-const jingle = generated.jingle ? cut(generated.jingle, JINGLE, 1.2) : placeholderJingle();
-const jingleLength = jingle[0].length / RATE;
 
 const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
 const chapters = [];
 const lines = []; // { who, start, end, face, pose }
 const voices = []; // { at, pcm }
 const beds = []; // { name, start, end }
-const jingles = [];
 const voiceUsed = { voicevox: 0, beep: 0 };
 let openCard = null;
 let t = INTRO;
@@ -370,19 +370,12 @@ for (const entry of script) {
     const first = chapters.length === 0;
     const chapterStart = first ? 0 : t;
     chapters.push({ ...entry.chapter, start: round(chapterStart) });
-    let bedStart = 0;
     if (!first) {
+      // 前のコーナーの曲を下げながら次の曲を入れ、セリフの前に少し曲だけを聞かせる。
       beds[beds.length - 1].end = t + 0.8;
-      if (entry.chapter.id === 'ed') {
-        bedStart = t - 0.4; // ジングルの代わりに、テーマ曲が戻ってくるのを聞かせる
-        t += 2.5;
-      } else {
-        jingles.push(t);
-        t += jingleLength - 0.6;
-        bedStart = t - 0.8; // コーナーの曲はジングルの終わりから
-      }
+      t += BUMPER;
     }
-    beds.push({ name: musicFor[entry.chapter.id], start: bedStart, end: 0 });
+    beds.push({ name: musicFor[entry.chapter.id], start: first ? 0 : chapterStart - 0.2, end: 0 });
     continue;
   }
   if (entry.item) {
@@ -433,15 +426,19 @@ for (const who of ['ryopon', 'mui']) {
 }
 
 // テーマ曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
+// テーマ曲はイントロから、コーナーの曲はループの頭から鳴らす。
 // 声の下では、どの曲も声よりおよそ15dB小さくなる。
 const BED_GAIN = { theme: 1.3, news: 0.45, trivia: 0.45 };
 const BED_DUCK = { theme: 0.15, news: 0.4, trivia: 0.4 };
+const placeholderLoop = (notes) => {
+  const audio = placeholderMusic(12, notes);
+  return { audio, loopStart: 0, loopEnd: audio[0].length / RATE };
+};
 const placeholderNotes = { theme: undefined, news: [220.0, 277.2, 329.6, 277.2], trivia: [392.0, 493.9, 587.3, 493.9] };
 const music = beds.map((bed) => {
-  const source = generated[bed.name] ?? placeholderMusic(30, placeholderNotes[bed.name]);
-  return { at: bed.start, audio: loop(source, bed.end - bed.start), gain: BED_GAIN[bed.name], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[bed.name] };
+  const source = generated[bed.name] ?? placeholderLoop(placeholderNotes[bed.name]);
+  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, bed.name === 'theme'), gain: BED_GAIN[bed.name], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[bed.name] };
 });
-for (const at of jingles) music.push({ at, audio: jingle, gain: 1.2 });
 
 const audio = mix({ duration, voices, music });
 rmSync(join(out, 'audio.wav'), { force: true });
@@ -452,7 +449,7 @@ else write(audioFile, encodeWav(audio));
 
 const credits = [];
 if (voiceUsed.voicevox) credits.push(`声: ${VOICE_CREDIT}`);
-if (Object.entries(generated).some(([, v]) => v)) credits.push('BGM・ジングル: YuE2 で生成');
+if (Object.entries(generated).some(([, v]) => v)) credits.push('BGM: YuE2 で生成');
 credits.push('仮の素材と効果音は tools/make-sample.mjs で生成');
 const audioNote = [
   `声: VOICEVOX ${voiceUsed.voicevox}行${voiceUsed.beep ? `、電子音 ${voiceUsed.beep}行（VOICEVOXに接続できず、読み上げのキャッシュも無い）` : ''}`,
