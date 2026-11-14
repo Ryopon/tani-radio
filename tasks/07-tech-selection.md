@@ -62,8 +62,7 @@ Cloudflareの無料枠にまとめる。月額は0円の見込み（独自ドメ
 ## 決定事項（2026-11-12）
 
 - 上の構成で進める。
-- 生成用PC: NVIDIA GeForce RTX 2070 SUPER（VRAM 8GB）、メモリ32GB。
-- 小物の画像生成はローカルで行う。VRAM 8GBで動くSDXL系モデルをComfyUIなどで使う想定。モデルの選定とライセンス確認は [14](14-backgrounds-and-props.md)。
+- 小物の画像生成はローカルで行う。生成用PCで動くモデルをComfyUIなどで使う想定。モデルの選定とライセンス確認は [14](14-backgrounds-and-props.md)。
 - ドメインは、お名前.comで取得済みのものを使う。設定は [16](16-cloudflare-and-domain.md)。
 - Cloudflareアカウントは新規に作る（[16](16-cloudflare-and-domain.md)）。
 - ソースコードはGitHubの公開リポジトリで管理する。ライセンス方針は [15](15-repository-and-license.md)。
