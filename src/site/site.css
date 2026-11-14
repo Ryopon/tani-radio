@@ -64,6 +64,7 @@
   height: 32px;
   flex: none;
   color: var(--text);
+  --needle: var(--red);
 }
 
 .archive-head-text {
@@ -406,13 +407,17 @@
   height: 40px;
   flex: none;
   color: var(--text);
+  --needle: var(--red);
 }
 
+/* 番組名は IBM Plex Sans JP の太字で、字間を少し空ける（本体に刷られた銘板くらいの控えめさ）。 */
 .brand-name {
   font-family: var(--wordmark);
-  font-size: 18px;
+  font-size: 17px;
   line-height: 24px;
   font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .brand-sub {

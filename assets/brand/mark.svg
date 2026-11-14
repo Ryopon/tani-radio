@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- わくてく たにらじお！のロゴマーク。V字の稜線（谷）と、選局の目盛り、赤い針。 -->
+  <rect x="2" y="2" width="44" height="44" rx="11" fill="none" stroke="#1d1f20" stroke-width="3"/>
+  <path d="M10 14 L24 28 L38 14" fill="none" stroke="#1d1f20" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10 35 H38" stroke="#1d1f20" stroke-width="3" stroke-linecap="round"/>
+  <path d="M15 35 v-3 M20 35 v-3 M28 35 v-3 M33 35 v-3" stroke="#1d1f20" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 22 V40" stroke="#d63a2c" stroke-width="3" stroke-linecap="round"/>
+</svg>

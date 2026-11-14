@@ -1,11 +1,11 @@
 import { mountPlayer, type Player } from '../engine/player';
 import type { Episode } from '../engine/types';
-import { EASE, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
+import { EASE, SHOW_NAME, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
 import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
 
 const SUPPORTED_SCHEMA = 1;
-const SITE_TITLE = '谷ラジオ';
+const SITE_TITLE = SHOW_NAME;
 /** 画面の右端からメニューを開くスワイプ。始まりの帯の幅と、開くのに要る距離（px）。 */
 const EDGE_WIDTH = 22;
 const EDGE_OPEN = 60;
@@ -144,7 +144,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
 
   // この番組について
   aboutSheet.body.append(
-    h('p', 'sheet-text', '毎朝8時ごろに届く、約10分のラジオ番組です。人間のりょぽんと、しゃべらないうさぎのむいちゃんがお届けします。二人はつつくと反応します。'),
+    h('p', 'sheet-text', `「${SHOW_NAME}」は、毎朝8時ごろに届く約10分のラジオ番組です。人間のりょぽんと、しゃべらないうさぎのむいちゃんが、わくわくするテクノロジーの話題をお届けします。二人はつつくと反応します。`),
   );
   const corners = h('dl', 'corners');
   for (const [name, text] of [
@@ -196,7 +196,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   const menuInner = h('div', 'menu-inner');
   const brand = h('div', 'brand');
   const brandText = h('div');
-  brandText.append(h('p', 'brand-name', '谷ラジオ'), h('p', 'brand-sub', '毎朝8時ごろ・約10分'));
+  brandText.append(h('p', 'brand-name', SHOW_NAME), h('p', 'brand-sub', '毎朝8時ごろ・約10分'));
   brand.append(logo(), brandText);
   const latestSlot = h('div', 'menu-latest');
   latestSlot.hidden = true;

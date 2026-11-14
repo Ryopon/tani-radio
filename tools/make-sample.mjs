@@ -301,7 +301,7 @@ write(
 
 const script = [
   { chapter: { id: 'op', title: 'オープニング' } },
-  { who: 'ryopon', text: 'おはようございます。谷ラジオ、サンプル放送です。', face: 'smile', pose: 'wave' },
+  { who: 'ryopon', text: 'おはようございます。わくてく たにらじお！ サンプル放送です。', face: 'smile', pose: 'wave' },
   { who: 'mui', text: '（おはよう！）', face: 'smile', pose: 'hop', emote: 'note' },
   { who: 'ryopon', text: 'この回は、再生エンジンの動作確認用に作ったものです。' },
 

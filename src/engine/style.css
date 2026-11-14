@@ -15,7 +15,6 @@
   --hair: #e3e4e2;
   --red: #d63a2c;
   --track: #d9dad7;
-  --logo-ink: #ffffff;
 
   --purple-soft: #e2d9fb;
   --purple-ink: #4a3a86;
@@ -52,7 +51,6 @@
     --text-2: #a2a6a5;
     --hair: #303234;
     --red: #ef5a4b;
-    --logo-ink: #1d1f20;
     color-scheme: dark;
   }
 }

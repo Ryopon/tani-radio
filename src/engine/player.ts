@@ -1,6 +1,6 @@
 import { muiText, Stage } from './stage';
 import type { Episode, SubtitleSeg } from './types';
-import { BOUNCE, EASE, dayLabel, externalLink, formatTime, h, icon, iconButton, makeSheet, safeUrl, still } from './ui';
+import { BOUNCE, EASE, SHOW_NAME, dayLabel, externalLink, formatTime, h, icon, iconButton, makeSheet, safeUrl, still } from './ui';
 
 /** 番組の画面を置く側（サイトの殻）とのつなぎ。 */
 export interface PlayerHost {
@@ -382,7 +382,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
 
   // ロック画面や通知からの操作
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: episode.title, artist: '谷ラジオ', album: episode.date });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: episode.title, artist: SHOW_NAME, album: episode.number ? `第${episode.number}回・${day}` : day });
     const handlers: [MediaSessionAction, () => void][] = [
       ['play', () => void audio.play().catch(() => {})],
       ['pause', () => audio.pause()],

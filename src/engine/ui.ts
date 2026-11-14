@@ -26,9 +26,19 @@ const ICONS = {
 } as const;
 export type IconName = keyof typeof ICONS;
 
-/** ロゴのマーク。角丸の札に、電波の弧。 */
+/** 番組の正式名称。 */
+export const SHOW_NAME = 'わくてく たにらじお！';
+
+/**
+ * ロゴのマーク。V字の稜線（谷）と、選局の目盛り、赤い針。ブランドガイドの形をそのまま使う。
+ * 線は文字の色（currentColor）、針は --needle（なければ赤）。小さな版（ファビコン）は public/favicon.svg。
+ */
 const LOGO =
-  '<rect width="32" height="32" rx="9" fill="currentColor"/><g fill="none" stroke="var(--logo-ink)" stroke-width="2.2" stroke-linecap="round"><path d="M11 13.5a7 7 0 0 1 10 0"/><path d="M7.6 10.2a12 12 0 0 1 16.8 0"/></g><circle cx="16" cy="19" r="2.6" fill="var(--logo-ink)"/><path d="M16 21.6V25" stroke="var(--logo-ink)" stroke-width="2.2" stroke-linecap="round"/>';
+  '<rect x="2" y="2" width="44" height="44" rx="11" fill="none" stroke="currentColor" stroke-width="3"/>' +
+  '<path d="M10 14 L24 28 L38 14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<path d="M10 35 H38" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' +
+  '<path d="M15 35 v-3 M20 35 v-3 M28 35 v-3 M33 35 v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+  '<path d="M24 22 V40" style="stroke: var(--needle, #d63a2c)" stroke-width="3" stroke-linecap="round"/>';
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -53,7 +63,7 @@ function svg(inner: string, viewBox: string, className: string): SVGSVGElement {
 }
 
 export const icon = (name: IconName): SVGSVGElement => svg(ICONS[name], '0 0 24 24', 'icon');
-export const logo = (): SVGSVGElement => svg(LOGO, '0 0 32 32', 'logo');
+export const logo = (): SVGSVGElement => svg(LOGO, '0 0 48 48', 'logo');
 
 export function iconButton(name: IconName, label: string, className = ''): HTMLButtonElement {
   const button = h('button', `btn ${className}`.trim(), '', { type: 'button', 'aria-label': label, title: label });

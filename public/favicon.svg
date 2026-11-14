@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- 16px で潰れないよう、目盛りを省いて線を太くした版。ダークのタブでは線を明るくする。 -->
+  <style>
+    .ink { stroke: #1d1f20; }
+    .needle { stroke: #d63a2c; }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #e8e9e6; }
+      .needle { stroke: #ff6b5a; }
+    }
+  </style>
+  <rect class="ink" x="3" y="3" width="42" height="42" rx="11" fill="none" stroke-width="4.5"/>
+  <path class="ink" d="M11 14 L24 27 L37 14" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="ink" d="M11 36 H37" stroke-width="4.5" stroke-linecap="round"/>
+  <path class="needle" d="M24 21 V40" stroke-width="4.5" stroke-linecap="round"/>
+</svg>
