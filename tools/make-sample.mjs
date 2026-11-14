@@ -352,8 +352,9 @@ const loadMusic = (name) => {
   if (!ffmpeg || !existsSync(file) || !existsSync(info)) return null;
   return { audio: decodeFile(file), ...JSON.parse(readFileSync(info, 'utf8')) };
 };
-const generated = { theme: loadMusic('theme'), news: loadMusic('news'), trivia: loadMusic('trivia') };
-const musicFor = { op: 'theme', news: 'news', trivia: 'trivia', ed: 'theme' };
+// コーナーごとに流す曲（tools/make-bgm.mjs の CUES の名前）。
+const musicFor = { op: 'theme', news: 'morning1', trivia: 'trivia', ed: 'theme' };
+const generated = Object.fromEntries([...new Set(Object.values(musicFor))].map((name) => [name, loadMusic(name)]));
 
 const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
 const chapters = [];
@@ -428,16 +429,17 @@ for (const who of ['ryopon', 'mui']) {
 // テーマ曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
 // テーマ曲はイントロから、コーナーの曲はループの頭から鳴らす。
 // 声の下では、どの曲も声よりおよそ15dB小さくなる。
-const BED_GAIN = { theme: 1.3, news: 0.45, trivia: 0.45 };
-const BED_DUCK = { theme: 0.15, news: 0.4, trivia: 0.4 };
+const BED_GAIN = { theme: 1.3, corner: 0.45 };
+const BED_DUCK = { theme: 0.15, corner: 0.4 };
 const placeholderLoop = (notes) => {
   const audio = placeholderMusic(12, notes);
   return { audio, loopStart: 0, loopEnd: audio[0].length / RATE };
 };
-const placeholderNotes = { theme: undefined, news: [220.0, 277.2, 329.6, 277.2], trivia: [392.0, 493.9, 587.3, 493.9] };
+const placeholderNotes = { theme: undefined, morning1: [220.0, 277.2, 329.6, 277.2], trivia: [392.0, 493.9, 587.3, 493.9] };
 const music = beds.map((bed) => {
   const source = generated[bed.name] ?? placeholderLoop(placeholderNotes[bed.name]);
-  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, bed.name === 'theme'), gain: BED_GAIN[bed.name], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[bed.name] };
+  const role = bed.name === 'theme' ? 'theme' : 'corner';
+  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, bed.name === 'theme'), gain: BED_GAIN[role], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[role] };
 });
 
 const audio = mix({ duration, voices, music });

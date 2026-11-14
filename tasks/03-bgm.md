@@ -52,14 +52,14 @@
 
 ## 仮の曲一式（2026-11-14）
 
-YuE2で番組用の曲を作り、サンプル回に当て込んだ。`node tools/make-bgm.mjs` で ComfyUI に生成させ、`node tools/bgm-loop.mjs` でループにする。どちらも `local/bgm/` に書き出す（リポジトリには入れない）。曲の種類とタグは `tools/make-bgm.mjs` の `CUES` にある。試聴ページは `local/bgm/index.html`（開発サーバーでは `/local/bgm/index.html`）。
+YuE2で番組用の曲を作り、サンプル回に当て込んだ。`node tools/make-bgm.mjs` で ComfyUI に生成させ、`node tools/bgm-loop.mjs` でループにする。どちらも `local/bgm/` に書き出す（リポジトリには入れない）。曲の種類とタグは `tools/make-bgm.mjs` の `CUES` に、どのコーナーに当てるかは `tools/make-sample.mjs` の `musicFor` にある。試聴ページは `local/bgm/index.html`（開発サーバーでは `/local/bgm/index.html`）。
 
 | 名前 | 使う場所 | 長さ |
 |---|---|---|
 | `theme` | OP（最初のセリフまで単独で流し、そのあと声の下に）とED（最後のセリフのあと、フェードアウトまで）。イントロから鳴らす | 40秒 |
-| `news` | ニュースの下 | 60秒 |
+| `news` | ニュースの下（2026-11-14 に `morning1` へ差し替えて試聴中） | 60秒 |
 | `trivia` | 雑学コーナーの下 | 60秒 |
-| `morning1`〜`morning3` | 朝のlo-fiの候補（エレピ、ギター、ピアノ）。まだどこにも当てていない | 60秒 |
+| `morning1`〜`morning3` | 朝のlo-fiの候補（エレピ、ギター、ピアノ）。`morning1` をニュースの下に当てている | 60秒 |
 
 - 歌は入れない。タグに `instrumental, no vocals` を入れ、歌詞は区切り（`[intro]` `[instrumental]` `[outro]`）だけにした。
 - ジングルは使いどころが決まらないので、いったんやめた。コーナーの切り替えは、前の曲を下げながら次の曲を入れ、セリフの前に2秒だけ曲を聞かせる。
