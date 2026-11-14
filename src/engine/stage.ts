@@ -1,5 +1,5 @@
 import { ProceduralBackground, type Shadow } from './background';
-import { Character } from './character';
+import { Character, preload } from './character';
 import { activeAt, type Seg } from './timeline';
 import type { Episode, Who } from './types';
 
@@ -12,6 +12,33 @@ const POINTER_HOLD = 4000;
 const CARD_GLANCE = 2.5;
 
 type EmoteSeg = Seg & { who: Who; symbol: string };
+
+/** 記号の画像がないときに出す文字。一覧にない記号名は、そのまま文字で出す。 */
+const EMOTE_GLYPHS: Record<string, string> = {
+  exclaim: '！',
+  question: '？',
+  sweat: '💦',
+  sparkle: '✨',
+  heart: '♥',
+  gloom: '〰',
+  idea: '💡',
+  note: '♪',
+};
+
+/** 記号名 → 画像の URL。素材がなければ空。 */
+async function loadEmotes(episode: Episode, base: URL): Promise<Map<string, string>> {
+  const images = new Map<string, string>();
+  if (!episode.emotes) return images;
+  const dir = new URL(episode.emotes, base);
+  try {
+    const list = (await (await fetch(new URL('emotes.json', dir))).json()) as Record<string, string>;
+    for (const [name, image] of Object.entries(list)) images.set(name, new URL(image, dir).href);
+  } catch {
+    return images; // 素材が読めなくても、文字で出せば番組は続けられる。
+  }
+  await Promise.all([...images.values()].map(preload));
+  return images;
+}
 
 /** 舞台。1000×1000 の固定座標で組み、表示サイズに合わせて拡縮する。 */
 export class Stage {
@@ -33,14 +60,18 @@ export class Stage {
   private readonly shownEmote: Partial<Record<Who, EmoteSeg>> = {};
 
   static async create(episode: Episode, base: URL): Promise<Stage> {
-    const [ryopon, mui] = await Promise.all(WHOS.map((who) => Character.load(new URL(episode.characters[who], base))));
-    return new Stage(episode, base, { ryopon, mui });
+    const [[ryopon, mui], emotes] = await Promise.all([
+      Promise.all(WHOS.map((who) => Character.load(new URL(episode.characters[who], base)))),
+      loadEmotes(episode, base),
+    ]);
+    return new Stage(episode, base, { ryopon, mui }, emotes);
   }
 
   private constructor(
     private readonly episode: Episode,
     private readonly base: URL,
     private readonly chars: Record<Who, Character>,
+    private readonly emoteImages: Map<string, string>,
   ) {
     this.el.className = 'stage';
     const inner = this.inner;
@@ -65,8 +96,8 @@ export class Stage {
 
       const emote = document.createElement('div');
       emote.className = 'emote';
-      emote.style.left = `${char.box.left + char.box.width * 0.78}px`;
-      emote.style.top = `${char.box.top - 30}px`;
+      emote.style.left = `${char.emoteAt[0]}px`;
+      emote.style.top = `${char.emoteAt[1]}px`;
       this.emoteEls[who] = emote;
       this.emoteTracks[who] = (episode.tracks.emote ?? []).filter((seg) => seg.who === who);
       inner.append(emote);
@@ -158,7 +189,16 @@ export class Stage {
       const el = this.emoteEls[who];
       el.classList.remove('show');
       if (seg) {
-        el.textContent = seg.symbol;
+        const image = this.emoteImages.get(seg.symbol);
+        if (image) {
+          const img = document.createElement('img');
+          img.src = image;
+          img.alt = '';
+          img.draggable = false;
+          el.replaceChildren(img);
+        } else {
+          el.textContent = EMOTE_GLYPHS[seg.symbol] ?? seg.symbol;
+        }
         void el.offsetWidth; // アニメーションを最初からやり直す
         el.classList.add('show');
       }

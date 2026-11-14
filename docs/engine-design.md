@@ -39,6 +39,7 @@ Workerは、R2から配信するときにRangeリクエスト（音声の途中�
     "ryopon": "/chars/11aa22bb/ryopon/",
     "mui": "/chars/11aa22bb/mui/"
   },
+  "emotes": "/chars/11aa22bb/emotes/",
   "chapters": [
     { "id": "op", "title": "オープニング", "start": 0 },
     {
@@ -56,7 +57,7 @@ Workerは、R2から配信するときにRangeリクエスト（音声の途中�
     "ryoponPose":  [ { "start": 0.0, "end": 4.0, "pose": "wave" } ],
     "muiFace":     [ { "start": 3.4, "end": 6.0, "face": "surprise" } ],
     "muiPose":     [ { "start": 3.4, "end": 6.0, "pose": "earsUp" } ],
-    "emote":       [ { "start": 3.4, "end": 5.0, "who": "mui", "symbol": "!" } ],
+    "emote":       [ { "start": 3.4, "end": 5.0, "who": "mui", "symbol": "exclaim" } ],
     "scene":       [ { "start": 0.0, "end": 612.4, "background": "img/bg.png", "procedural": { "kind": "valley", "season": "autumn", "time": "morning", "weather": "clear" } } ],
     "card":        [ { "start": 31.0, "end": 95.5, "kind": "news", "title": "…", "body": "…", "image": null, "source": { "name": "媒体名", "url": "https://…" } } ],
     "prop":        [ { "start": 40.0, "end": 95.5, "id": "robot", "image": "img/robot.png", "x": 0.7, "y": 0.6, "onTap": "wobble", "note": "タップで出る一言" } ],
@@ -118,7 +119,11 @@ Workerは、R2から配信するときにRangeリクエスト（音声の途中�
   - **視線**: 各パーツに奥行き（`depth`）を持たせ、見る先の方向へ奥行きに比例してずらす。顔のパーツほど大きく動くので、顔が向いたように見える。見る先の優先順は、動かしたばかりのポインタ（4秒間）、出たばかりのカード（2.5秒間）、しゃべっている相手。どれもなければ正面を向いて、ゆっくり首を振る。
   - OSの「視差効果を減らす」設定では、呼吸、視線、揺れを止める。
 - **切り替えの動き**: 表情やポーズが変わる瞬間に、小さく弾む動きを付ける。
-- **つつき**: キャラクターをタップすると、反応の動きと音がランダムに出る。反応は表情の上書きか、目と口まで描き込んだ一枚絵（`poke.reactions`）。一枚絵のあいだはほかのレイヤーを隠す。番組の進行には影響せず、終わると台本の状態に戻る。
+- **つつき**: キャラクターをタップすると、足元を基準に一瞬つぶれてから縦にぴょこっと伸び、少しの間だけつつき用の表情（「＞＜」など、`poke.faces`）になる。反応音も出す。番組の進行には影響せず、終わると台本の状態に戻る。
+
+### 記号演出
+
+台本の `emote` トラックで、キャラクターの頭の横に「！」「？」などの記号を出す。台本では記号名（`exclaim` など。一覧は [タスク04](../tasks/04-poses.md)）で指定する。素材はキャラクター共通で、`episode.json` の `emotes` のフォルダに `emotes.json`（記号名 → 画像）と画像を置く。画像がない記号は文字で出す。出す位置はリグの `emote`（キャンバスに対する割合）で決める。
 
 視線、まばたき、口パクの保ち方、体だけの呼吸、遅れて揺れるパーツは [myradio](https://github.com/monoradio102/myradio)（monoradio102、MIT License）の動かし方を参考にして、このエンジン用に書いた。
 

@@ -58,7 +58,8 @@ function toTransform(pose: LayerPose | undefined): string {
   return parts.join(' ');
 }
 
-function preload(url: string): Promise<void> {
+/** 画像を先に読んでおく。読めなくても止めない。 */
+export function preload(url: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = img.onerror = () => resolve();
@@ -73,6 +74,8 @@ export class Character {
   readonly box: { left: number; top: number; width: number; height: number };
   /** 顔の中心（舞台座標）。視線の起点で、相手がこちらを見るときの的にもなる。 */
   readonly faceCenter: readonly [number, number];
+  /** 記号演出を出す位置（舞台座標、記号の中心）。 */
+  readonly emoteAt: readonly [number, number];
   onPoke?: () => void;
 
   private readonly poseRoot = document.createElement('div');
@@ -95,9 +98,6 @@ export class Character {
   private kick = 0;
   private pokeUntil = 0;
   private pokeFace = '';
-  /** つつきの一枚絵。出ているあいだは、ほかのレイヤーを隠す。 */
-  private readonly reaction = document.createElement('img');
-  private pokeImage = '';
 
   static async load(base: URL): Promise<Character> {
     const rig = (await (await fetch(new URL('rig.json', base))).json()) as Rig;
@@ -108,7 +108,6 @@ export class Character {
     if (rig.talk) images.add(rig.talk.half).add(rig.talk.open);
     if (rig.blink) images.add(rig.blink.image);
     if (rig.blink?.half) images.add(rig.blink.half);
-    for (const image of rig.poke?.reactions ?? []) images.add(image);
     await Promise.all([...images].map((image) => preload(new URL(image, base).href)));
     return new Character(rig, base);
   }
@@ -122,6 +121,8 @@ export class Character {
     this.box = { left: rig.stage.cx - width / 2, top: rig.stage.bottom - rig.stage.height, width, height: rig.stage.height };
     const origin = rig.look?.origin ?? [0.5, 0.35];
     this.faceCenter = [this.box.left + this.box.width * origin[0], this.box.top + this.box.height * origin[1]];
+    const emote = rig.emote ?? [0.85, 0.02];
+    this.emoteAt = [this.box.left + this.box.width * emote[0], this.box.top + this.box.height * emote[1]];
 
     this.el.className = 'char';
     Object.assign(this.el.style, {
@@ -163,11 +164,6 @@ export class Character {
       });
       this.bump.append(img);
     }
-    this.reaction.className = 'char-layer';
-    this.reaction.alt = '';
-    this.reaction.draggable = false;
-    this.reaction.hidden = true;
-    this.bump.append(this.reaction);
     this.poseRoot.append(this.bump);
     breath.append(this.poseRoot);
     native.append(breath);
@@ -176,22 +172,23 @@ export class Character {
     this.el.addEventListener('click', () => this.poke());
   }
 
-  /** つつかれたときの反応。番組の状態は変えず、少しの間だけ表情を上書きする。 */
+  /** つつかれたときの反応。ぴょこっと伸びて、少しの間だけ表情を上書きする。番組の状態は変えない。 */
   poke(): void {
-    const { faces = [], reactions = [], duration = 800 } = this.rig.poke ?? {};
-    const choices = [...faces.map((face) => ({ face, image: '' })), ...reactions.map((image) => ({ face: '', image }))];
-    if (choices.length > 0) {
-      // 続けてつついたときは、なるべく前回と違う反応にする。
-      const fresh = choices.filter((c) => c.face !== this.pokeFace || c.image !== this.pokeImage);
-      const pool = fresh.length > 0 ? fresh : choices;
-      const pick = pool[Math.floor(Math.random() * pool.length)];
-      this.pokeFace = pick.face;
-      this.pokeImage = pick.image;
+    const { faces = [], duration = 800 } = this.rig.poke ?? {};
+    if (faces.length > 0) {
+      this.pokeFace = faces[Math.floor(Math.random() * faces.length)];
       this.pokeUntil = performance.now() + duration;
     }
+    // 足元を基準に、一瞬つぶれてから縦に伸び、行き過ぎて戻る。
     this.bump.animate(
-      [{ transform: 'translateY(0)' }, { transform: 'translateY(-7%) scale(1.03, 0.97)' }, { transform: 'translateY(0)' }],
-      { duration: 380, easing: 'ease-out' },
+      [
+        { transform: 'scale(1, 1)' },
+        { transform: 'scale(1.1, 0.88)', offset: 0.18 },
+        { transform: 'scale(0.9, 1.16)', offset: 0.45 },
+        { transform: 'scale(1.04, 0.97)', offset: 0.72 },
+        { transform: 'scale(1, 1)' },
+      ],
+      { duration: 560, easing: 'ease-out' },
     );
     this.kick = 1;
     this.onPoke?.();
@@ -199,9 +196,7 @@ export class Character {
 
   render(state: CharacterState, now: number): void {
     const rig = this.rig;
-    const poking = now < this.pokeUntil;
-    const reaction = poking ? this.pokeImage : '';
-    const face = poking && this.pokeFace ? this.pokeFace : state.face;
+    const face = now < this.pokeUntil ? this.pokeFace : state.face;
     const pose = rig.poses[state.pose] ?? {};
     const elapsed = this.lastNow ? Math.min(now - this.lastNow, 100) : 0;
     this.lastNow = now;
@@ -229,25 +224,17 @@ export class Character {
       else if (since < 120) eyelid = 'closed';
     }
 
-    // 表情かポーズが変わった瞬間は、揺れるパーツにも弱い弾みを与える。
-    const changed = !!this.lastFace && (face !== this.lastFace || state.pose !== this.lastPose);
+    // 台本の表情かポーズが変わった瞬間は、揺れるパーツにも弱い弾みを与える。
+    // つつきの表情の出入りは数えない（つつきの伸びを、切り替えの弾みで打ち消さないため）。
+    const changed = !!this.lastFace && (state.face !== this.lastFace || state.pose !== this.lastPose);
     if (changed) this.kick = Math.max(this.kick, 0.5);
     this.renderMotion(state.lookAt, pose, now, elapsed);
 
-    const key = `${face}|${state.pose}|${mouth}|${eyelid}|${reaction}`;
+    const key = `${face}|${state.pose}|${mouth}|${eyelid}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const faceImages = rig.faces[face] ?? rig.faces.neutral ?? {};
-
-    // 一枚絵の反応: ほかのレイヤーを隠して、一枚絵だけを出す。
-    const reactionUrl = reaction ? new URL(reaction, this.base).href : '';
-    if (this.reaction.dataset.url !== reactionUrl) {
-      this.reaction.dataset.url = reactionUrl;
-      if (reactionUrl) this.reaction.src = reactionUrl;
-      this.reaction.hidden = !reactionUrl;
-      for (const img of this.layers.values()) img.style.visibility = reactionUrl ? 'hidden' : '';
-    }
 
     for (const layer of rig.layers) {
       let image = pose[layer.id]?.image ?? faceImages[layer.id] ?? layer.image;
@@ -274,7 +261,7 @@ export class Character {
         easing: 'ease-out',
       });
     }
-    this.lastFace = face;
+    this.lastFace = state.face;
     this.lastPose = state.pose;
   }
 

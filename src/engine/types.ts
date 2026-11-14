@@ -57,6 +57,7 @@ export interface Tracks {
   ryoponPose?: (Seg & { pose: string })[];
   muiFace?: (Seg & { face: string })[];
   muiPose?: (Seg & { pose: string })[];
+  /** 記号演出。symbol は記号名（exclaim、question など。一覧は tasks/04-poses.md）。 */
   emote?: (Seg & { who: Who; symbol: string })[];
   scene?: SceneSeg[];
   card?: CardSeg[];
@@ -69,6 +70,8 @@ export interface Episode {
   duration: number;
   audio: string;
   characters: Record<Who, string>;
+  /** 記号演出の素材のフォルダ。emotes.json（記号名 → 画像）を置く。なければ記号を文字で出す。 */
+  emotes?: string;
   chapters: Chapter[];
   tracks: Tracks;
   sources?: { title: string; name: string; url: string }[];
@@ -114,9 +117,10 @@ export interface Rig {
   /** ポーズ名 → レイヤーID（全体は "_root"）→ 変形 */
   poses: Record<string, Record<string, LayerPose>>;
   /**
-   * つつかれたときの反応。faces は表情の上書き、reactions は一枚絵（目と口も描き込んだ、キャンバス全体の画像）。
-   * 両方を合わせた中から毎回ランダムに1つ選ぶ。一枚絵のあいだは、ほかのレイヤーを隠し、まばたきと口パクも止める。
-   * duration は反応を見せるミリ秒（省略すると 800）。
+   * つつかれたときの反応。足元を基準にぴょこっと伸び、faces からランダムに選んだ表情を duration ミリ秒（省略すると 800）だけ出す。
+   * 表情の画像は faces に、ほかの表情と同じ形で入れる。
    */
-  poke?: { faces?: string[]; reactions?: string[]; duration?: number };
+  poke?: { faces?: string[]; duration?: number };
+  /** 記号演出を出す位置（記号の中心、キャンバスに対する割合）。省略すると [0.85, 0.02]。 */
+  emote?: [number, number];
 }

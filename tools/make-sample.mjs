@@ -5,6 +5,7 @@
 // キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
 // --layered を付けると、体・頭・腕・耳まで分けた形で作る（段階2以降の動きの確認用）。
 // assets/characters/<名前>/rig.json があるキャラクターは、仮素材の代わりにそのフォルダをそのまま使う。
+// 記号演出も同じで、assets/characters/emotes/emotes.json があればそちらを使う。
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public', '_sample');
 const layered = process.argv.includes('--layered');
 rmSync(join(out, 'chars'), { recursive: true, force: true });
+rmSync(join(out, 'emotes'), { recursive: true, force: true });
 const write = (path, data) => {
   const file = join(out, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -37,6 +39,8 @@ function eyes(left, right, y, s) {
     jito: both((x) => `<path d="M${x - s * 1.7} ${y - s * 0.3} H${x + s * 1.7}" ${LINE}/><path d="M${x - s * 1.1} ${y} A${s * 1.1} ${s * 1.1} 0 0 0 ${x + s * 1.1} ${y} Z" fill="${INK}"/>`),
     blink: both((x) => `<path d="M${x - s * 1.5} ${y} H${x + s * 1.5}" ${LINE}/>`),
     half: both((x) => `<ellipse cx="${x}" cy="${y + s * 0.3}" rx="${s * 1.2}" ry="${s * 0.45}" fill="${INK}"/>`),
+    // つつかれたときの「＞＜」。
+    poke: `<path d="M${left - s * 1.3} ${y - s * 1.2} L${left + s * 1.3} ${y} L${left - s * 1.3} ${y + s * 1.2}" ${LINE} stroke-linejoin="round"/><path d="M${right + s * 1.3} ${y - s * 1.2} L${right - s * 1.3} ${y} L${right + s * 1.3} ${y + s * 1.2}" ${LINE} stroke-linejoin="round"/>`,
   };
 }
 
@@ -50,17 +54,20 @@ function mouths(x, y, s) {
     jito: `<path d="M${x - s} ${y + s * 0.3} Q${x} ${y - s * 0.5} ${x + s} ${y + s * 0.3}" ${LINE}/>`,
     half: `<ellipse cx="${x}" cy="${y}" rx="${s}" ry="${s * 0.5}" fill="${INK}"/>`,
     open: `<ellipse cx="${x}" cy="${y}" rx="${s * 1.1}" ry="${s * 1.1}" fill="${INK}"/>`,
+    poke: `<path d="M${x - s * 0.8} ${y - s * 0.2} Q${x} ${y + s * 1.2} ${x + s * 0.8} ${y - s * 0.2} Z" fill="${INK}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`,
   };
 }
 
 const FACES = ['neutral', 'smile', 'surprise', 'cry', 'void', 'jito'];
+/** つつかれたときだけ出す表情。立ち絵は無表情のものを使う。 */
+const POKE_FACE = 'poke';
 
 /**
  * 段階1の形。感情ごとの立ち絵（目と口は描かない）に、感情ごとの目と口を重ねる。
  * まばたきの目と口パクの口は全感情で共通なので、顔の位置と大きさは全感情でそろえる。
- * つつくと、目と口まで描き込んだ一枚絵に切り替わる。
+ * つつくと、足元からぴょこっと伸びて「＞＜」の顔になる。
  */
-function writeStandCharacter(name, { width, height, stage, look, faces, stand, eyeSet, mouthSet, talk, blinkFaces, reactions }) {
+function writeStandCharacter(name, { width, height, stage, look, faces, stand, eyeSet, mouthSet, talk, blinkFaces }) {
   const dir = `chars/${name}/`;
   for (const face of faces) {
     write(`${dir}stand_${face}.svg`, svg(width, height, stand(face)));
@@ -73,7 +80,8 @@ function writeStandCharacter(name, { width, height, stage, look, faces, stand, e
     write(`${dir}mouth_half.svg`, svg(width, height, mouthSet.half));
     write(`${dir}mouth_open.svg`, svg(width, height, mouthSet.open));
   }
-  for (const [key, inner] of Object.entries(reactions)) write(`${dir}react_${key}.svg`, svg(width, height, inner));
+  write(`${dir}eyes_${POKE_FACE}.svg`, svg(width, height, eyeSet[POKE_FACE]));
+  write(`${dir}mouth_${POKE_FACE}.svg`, svg(width, height, mouthSet[POKE_FACE]));
 
   const rig = {
     width,
@@ -86,11 +94,14 @@ function writeStandCharacter(name, { width, height, stage, look, faces, stand, e
       { id: 'eyes', depth: 1 },
       { id: 'mouth', depth: 0.9 },
     ],
-    faces: Object.fromEntries(faces.map((f) => [f, { stand: `stand_${f}.svg`, eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
+    faces: {
+      ...Object.fromEntries(faces.map((f) => [f, { stand: `stand_${f}.svg`, eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
+      [POKE_FACE]: { stand: 'stand_neutral.svg', eyes: `eyes_${POKE_FACE}.svg`, mouth: `mouth_${POKE_FACE}.svg` },
+    },
     talk: talk ? { layer: 'mouth', half: 'mouth_half.svg', open: 'mouth_open.svg' } : undefined,
     blink: { layer: 'eyes', image: 'eyes_blink.svg', half: 'eyes_half.svg', faces: blinkFaces },
     poses: {},
-    poke: { reactions: Object.keys(reactions).map((key) => `react_${key}.svg`), duration: 900 },
+    poke: { faces: [POKE_FACE] },
   };
   write(`${dir}rig.json`, JSON.stringify(rig, null, 2));
 }
@@ -117,11 +128,11 @@ function writeCharacter(name, { width, height, stage, look, breath, baseLayers, 
     look,
     breath,
     layers,
-    faces: Object.fromEntries(FACES.map((f) => [f, { eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
+    faces: Object.fromEntries([...FACES, POKE_FACE].map((f) => [f, { eyes: `eyes_${f}.svg`, mouth: `mouth_${f}.svg` }])),
     talk: talk ? { layer: 'mouth', half: 'mouth_half.svg', open: 'mouth_open.svg' } : undefined,
     blink: { layer: 'eyes', image: 'eyes_blink.svg', half: 'eyes_half.svg', faces: ['neutral', 'surprise', 'jito'] },
     poses,
-    poke: { faces: ['surprise', 'smile'] },
+    poke: { faces: [POKE_FACE] },
   };
   write(`${dir}rig.json`, JSON.stringify(rig, null, 2));
 }
@@ -154,7 +165,6 @@ const MUI = {
   eyeSet: eyes(115, 205, 190, 9),
   mouthSet: mouths(160, 222, 10),
 };
-const BLUSH = (cx, cy, r) => `<ellipse cx="${cx}" cy="${cy}" rx="${r * 1.4}" ry="${r * 0.8}" fill="#f29aa8" opacity="0.75"/>`;
 
 if (!layered) {
   // 感情ごとに腕の位置だけ変える。顔の位置と大きさは変えない（まばたきと口パクの絵を共通にするため）。
@@ -166,12 +176,6 @@ if (!layered) {
     stand: ryoponStand,
     talk: true,
     blinkFaces: ['neutral', 'surprise'],
-    reactions: {
-      // 跳び上がって驚く。
-      jump: `<g transform="translate(0 -30)">${RYOPON.body}${RYOPON.head}${RYOPON.arm(-160)}${RYOPON.eyeSet.surprise}${RYOPON.mouthSet.surprise}</g>`,
-      // 照れて頭をかく。
-      shy: `${RYOPON.body}${RYOPON.head}${RYOPON.arm(-175)}${RYOPON.eyeSet.smile}${RYOPON.mouthSet.smile}${BLUSH(140, 235, 16)}${BLUSH(260, 235, 16)}`,
-    },
   });
 
   // 感情ごとに耳の形を変える。驚きはぴんと立ち、泣き・虚無は垂れ、ジト目は外へ倒れる。
@@ -189,12 +193,6 @@ if (!layered) {
     stand: muiStand,
     talk: false,
     blinkFaces: ['neutral', 'surprise', 'jito'],
-    reactions: {
-      // ぴょんと跳ねる。
-      hop: `<g transform="translate(0 -36)">${muiStand('surprise')}${MUI.eyeSet.smile}${MUI.mouthSet.open}</g>`,
-      // つぶれてぎゅっと目をつむる。
-      squish: `<g transform="translate(160 310) scale(1.12 0.82) translate(-160 -310)">${muiStand('cry')}${MUI.eyeSet.blink}${MUI.mouthSet.jito}</g>`,
-    },
   });
 } else {
   writeCharacter('ryopon', {
@@ -241,13 +239,33 @@ if (!layered) {
   });
 }
 
+// ---------- 仮の記号演出 ----------
+
+// 記号はキャラクター共通。台本では記号名で指定し、emotes.json で記号名から画像を引く。
+// 白い縁取りを付けて、どんな背景の上でも読めるようにする。
+const EDGE = `stroke="#fff" stroke-width="14" stroke-linejoin="round" paint-order="stroke"`;
+const glyph = (text, color) =>
+  `<text x="100" y="150" text-anchor="middle" font-family="sans-serif" font-size="150" font-weight="800" fill="${color}" ${EDGE}>${text}</text>`;
+const EMOTES = {
+  exclaim: glyph('!', '#e0683a'),
+  question: glyph('?', '#4f8fd1'),
+  sweat: `<path d="M100 30 C130 85 150 110 150 135 A50 50 0 0 1 50 135 C50 110 70 85 100 30Z" fill="#7cc4ef" ${EDGE}/><ellipse cx="82" cy="130" rx="9" ry="16" fill="#fff" opacity="0.8"/>`,
+  sparkle: `<path d="M100 20 Q112 88 180 100 Q112 112 100 180 Q88 112 20 100 Q88 88 100 20Z" fill="#f4c542" ${EDGE}/>`,
+  heart: `<path d="M100 170 C40 125 25 95 25 70 A38 38 0 0 1 100 55 A38 38 0 0 1 175 70 C175 95 160 125 100 170Z" fill="#ef6f8a" ${EDGE}/>`,
+  gloom: `<path d="M40 120 C20 120 20 85 45 85 C45 55 85 50 95 70 C105 45 150 50 150 80 C180 80 180 120 155 120Z" fill="#9aa0a8" ${EDGE}/><path d="M60 100 q12 -14 24 0 t24 0 t24 0" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>`,
+  idea: `<circle cx="100" cy="85" r="52" fill="#ffe27a" ${EDGE}/><rect x="78" y="132" width="44" height="34" rx="8" fill="#9aa0a8" ${EDGE}/>`,
+  note: glyph('♪', '#5bb37a'),
+};
+for (const [name, inner] of Object.entries(EMOTES)) write(`emotes/${name}.svg`, svg(200, 200, inner));
+write('emotes/emotes.json', JSON.stringify(Object.fromEntries(Object.keys(EMOTES).map((name) => [name, `${name}.svg`])), null, 2));
+
 // 本人が描いた素材があれば、仮素材の代わりにそれを使う。
-for (const who of ['ryopon', 'mui']) {
-  const real = join(root, 'assets', 'characters', who);
-  if (!existsSync(join(real, 'rig.json'))) continue;
-  rmSync(join(out, 'chars', who), { recursive: true, force: true });
-  cpSync(real, join(out, 'chars', who), { recursive: true });
-  console.log(`chars/${who}: assets/characters/${who} の素材を使います`);
+for (const [dir, from] of [['chars/ryopon', 'ryopon/rig.json'], ['chars/mui', 'mui/rig.json'], ['emotes', 'emotes/emotes.json']]) {
+  const real = join(root, 'assets', 'characters', dirname(from));
+  if (!existsSync(join(root, 'assets', 'characters', from))) continue;
+  rmSync(join(out, dir), { recursive: true, force: true });
+  cpSync(real, join(out, dir), { recursive: true });
+  console.log(`${dir}: assets/characters/${dirname(from)} の素材を使います`);
 }
 
 // 背景は舞台（1000×1000）より広い 2800×2800 で描く。舞台の左上が (900, 400) に来る。
@@ -276,30 +294,30 @@ ${cloud(760, 660, 1)}${cloud(2060, 780, 0.8)}${cloud(1200, 200, 1.1)}${cloud(240
 const script = [
   { chapter: { id: 'op', title: 'オープニング' } },
   { who: 'ryopon', text: 'おはようございます。谷ラジオ、サンプル放送です。', face: 'smile', pose: 'wave' },
-  { who: 'mui', text: '（おはよう！）', face: 'smile', pose: 'hop', emote: '♪' },
+  { who: 'mui', text: '（おはよう！）', face: 'smile', pose: 'hop', emote: 'note' },
   { who: 'ryopon', text: 'この回は、再生エンジンの動作確認用に作ったものです。' },
 
   { chapter: { id: 'news', title: 'ニュース' } },
   { item: 'サンプルニュース その1', card: { title: '字幕と目次が音声に合わせて動く', body: '画面の状態は、音声の再生位置から毎フレーム計算しています。' } },
   { who: 'ryopon', text: '最初のニュースです。字幕と目次が、音声に合わせて動きます。', pose: 'point' },
-  { who: 'mui', text: '（いいね！）', face: 'smile', pose: 'earsUp', emote: '！' },
+  { who: 'mui', text: '（いいね！）', face: 'smile', pose: 'earsUp', emote: 'exclaim' },
   { who: 'ryopon', text: '目次をタップすると、その場所へジャンプできます。' },
   { item: 'サンプルニュース その2', card: { title: 'キャラクターをつつける', body: 'つつくと反応します。番組の進行には影響しません。' } },
-  { who: 'ryopon', text: '次のニュースです。キャラクターをつつくと、反応します。' },
-  { who: 'mui', text: '（つついてみて）', pose: 'lean' },
-  { who: 'ryopon', text: 'つついても、番組の進行は変わりません。', face: 'smile' },
+  { who: 'ryopon', text: '次のニュースです。キャラクターをつつくと、反応します。', emote: 'idea' },
+  { who: 'mui', text: '（つついてみて）', pose: 'lean', emote: 'heart' },
+  { who: 'ryopon', text: 'つついても、番組の進行は変わりません。', face: 'smile', emote: 'sparkle' },
 
   { chapter: { id: 'trivia', title: '知らないことを知ろう' } },
   { who: 'ryopon', text: '続いて、知らないことを知ろうのコーナーです。', pose: 'handToMouth' },
   { who: 'ryopon', text: 'うさぎの耳は、音を聞くだけでなく、体温の調節にも使われています。' },
-  { who: 'mui', text: '（そうなの？）', face: 'surprise', pose: 'earsUp', emote: '？' },
-  { who: 'ryopon', text: 'ちょっと適当に言いました。', face: 'void' },
-  { who: 'mui', text: '（……）', face: 'jito', pose: 'turnAway' },
+  { who: 'mui', text: '（そうなの？）', face: 'surprise', pose: 'earsUp', emote: 'question' },
+  { who: 'ryopon', text: 'ちょっと適当に言いました。', face: 'void', emote: 'sweat' },
+  { who: 'mui', text: '（……）', face: 'jito', pose: 'turnAway', emote: 'gloom' },
   { who: 'ryopon', text: 'すみません、これは本当の話です。', face: 'cry' },
 
   { chapter: { id: 'ed', title: 'エンディング' } },
   { who: 'ryopon', text: '以上、サンプル放送でした。また明日。', face: 'smile', pose: 'wave' },
-  { who: 'mui', text: '（またね！）', face: 'smile', pose: 'hop', emote: '♪' },
+  { who: 'mui', text: '（またね！）', face: 'smile', pose: 'hop', emote: 'note' },
 ];
 
 // ---------- 時刻の割り当てと仮音声の合成 ----------
@@ -414,6 +432,7 @@ write(
       duration,
       audio: 'audio.wav',
       characters: { ryopon: 'chars/ryopon/', mui: 'chars/mui/' },
+      emotes: 'emotes/',
       chapters,
       tracks,
       sources: [{ title: 'サンプルの出典', name: 'サンプル', url: 'https://example.com/' }],
