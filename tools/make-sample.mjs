@@ -428,8 +428,8 @@ for (const who of ['ryopon', 'mui']) {
 
 // テーマ曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
 // テーマ曲はイントロから、コーナーの曲はループの頭から鳴らす。
-// 声の下では、どの曲も声よりおよそ15dB小さくなる。
-const BED_GAIN = { theme: 1.3, corner: 0.45 };
+// 声の下では、どの曲も声よりおよそ21dB小さくなる（2026-11-14、うるさいので半分に下げた）。
+const BED_GAIN = { theme: 0.65, corner: 0.225 };
 const BED_DUCK = { theme: 0.15, corner: 0.4 };
 const placeholderLoop = (notes) => {
   const audio = placeholderMusic(12, notes);
