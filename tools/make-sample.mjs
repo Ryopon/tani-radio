@@ -340,8 +340,8 @@ const script = [
 
 const GAP = 0.3; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
 const MUI_LINE = 1.1;
-const INTRO = 4.5; // 最初のセリフまで、テーマ曲だけが流れる時間
-const OUTRO = 7; // 最後のセリフのあと、テーマ曲を流す時間
+const INTRO = 4.5; // 最初のセリフまで、OPの曲だけが流れる時間
+const OUTRO = 7; // 最後のセリフのあと、EDの曲を流す時間
 const BUMPER = 2; // コーナーの頭で、セリフの前に曲だけを聞かせる時間
 const round = (n) => Math.round(n * 1000) / 1000;
 
@@ -352,8 +352,9 @@ const loadMusic = (name) => {
   if (!ffmpeg || !existsSync(file) || !existsSync(info)) return null;
   return { audio: decodeFile(file), ...JSON.parse(readFileSync(info, 'utf8')) };
 };
-// コーナーごとに流す曲（tools/make-bgm.mjs の CUES の名前）。
-const musicFor = { op: 'theme', news: 'morning1', trivia: 'trivia', ed: 'theme' };
+// コーナーごとに流す曲（tools/make-bgm.mjs の CUES の名前）。全体を朝のlo-fiでそろえる。
+const musicFor = { op: 'morning2', news: 'morning1', trivia: 'morning3', ed: 'morning2' };
+const OPENING = new Set(['op', 'ed']); // イントロから鳴らし、話していないときは大きめに流す章
 const generated = Object.fromEntries([...new Set(Object.values(musicFor))].map((name) => [name, loadMusic(name)]));
 
 const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
@@ -376,7 +377,7 @@ for (const entry of script) {
       beds[beds.length - 1].end = t + 0.8;
       t += BUMPER;
     }
-    beds.push({ name: musicFor[entry.chapter.id], start: first ? 0 : chapterStart - 0.2, end: 0 });
+    beds.push({ chapter: entry.chapter.id, name: musicFor[entry.chapter.id], start: first ? 0 : chapterStart - 0.2, end: 0 });
     continue;
   }
   if (entry.item) {
@@ -426,20 +427,20 @@ for (const who of ['ryopon', 'mui']) {
   });
 }
 
-// テーマ曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
-// テーマ曲はイントロから、コーナーの曲はループの頭から鳴らす。
+// OPとEDの曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
+// OPとEDの曲はイントロから、コーナーの曲はループの頭から鳴らす。
 // 声の下では、どの曲も声よりおよそ21dB小さくなる（2026-11-14、うるさいので半分に下げた）。
-const BED_GAIN = { theme: 0.65, corner: 0.225 };
+const BED_GAIN = { theme: 0.46, corner: 0.225 }; // theme は OP と ED。morning2 はイントロが大きいので、半分に下げたときと同じ聞こえ方になるよう少し下げた
 const BED_DUCK = { theme: 0.15, corner: 0.4 };
 const placeholderLoop = (notes) => {
   const audio = placeholderMusic(12, notes);
   return { audio, loopStart: 0, loopEnd: audio[0].length / RATE };
 };
-const placeholderNotes = { theme: undefined, morning1: [220.0, 277.2, 329.6, 277.2], trivia: [392.0, 493.9, 587.3, 493.9] };
+const placeholderNotes = { morning2: undefined, morning1: [220.0, 277.2, 329.6, 277.2], morning3: [392.0, 493.9, 587.3, 493.9] };
 const music = beds.map((bed) => {
   const source = generated[bed.name] ?? placeholderLoop(placeholderNotes[bed.name]);
-  const role = bed.name === 'theme' ? 'theme' : 'corner';
-  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, bed.name === 'theme'), gain: BED_GAIN[role], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[role] };
+  const role = OPENING.has(bed.chapter) ? 'theme' : 'corner';
+  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, role === 'theme'), gain: BED_GAIN[role], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[role] };
 });
 
 const audio = mix({ duration, voices, music });
