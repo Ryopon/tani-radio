@@ -164,11 +164,21 @@ export class Stage {
     this.noiseWrap.append(this.noise);
     this.el.append(this.noiseWrap);
 
-    const track = (event: PointerEvent): void => {
-      this.pointer = { x: event.clientX, y: event.clientY, at: performance.now() };
-    };
-    document.addEventListener('pointermove', track, { passive: true });
-    document.addEventListener('pointerdown', track, { passive: true });
+    document.addEventListener('pointermove', this.track, { passive: true });
+    document.addEventListener('pointerdown', this.track, { passive: true });
+  }
+
+  private readonly track = (event: PointerEvent): void => {
+    this.pointer = { x: event.clientX, y: event.clientY, at: performance.now() };
+  };
+
+  /** 片付ける。WebGL の描画も手放す（同時に持てる数に限りがあるため）。 */
+  destroy(): void {
+    document.removeEventListener('pointermove', this.track);
+    document.removeEventListener('pointerdown', this.track);
+    if (this.tuning) cancelAnimationFrame(this.tuning);
+    this.procedural?.destroy();
+    this.el.remove();
   }
 
   /** 画面の幅と、操作盤の上端（どちらも CSS ピクセル）に合わせて舞台を置く。 */

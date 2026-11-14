@@ -1,0 +1,528 @@
+/*
+ * サイトの殻（アーカイブとサイドメニュー）。決まりは docs/ui-design.md を正とする。
+ * 色、ガラス、ボタン、下から出る面は src/engine/style.css のものを使う。
+ */
+
+.site {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ---------- アーカイブ ---------- */
+
+.archive {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  color: var(--text);
+  --head-h: calc(var(--top) + 72px);
+}
+
+.archive-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.archive-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--head-h) + 4px) 14px calc(var(--bottom) + 96px);
+  scrollbar-width: none;
+}
+
+.archive-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* 見出し。スクロールしても上に重ねたまま出す（すりガラス）。 */
+.archive-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(var(--top) + 10px) 12px 10px 16px;
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--hair);
+}
+
+.archive-head .logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--text);
+}
+
+.archive-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.archive-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+.archive-range {
+  min-height: 16px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.month-heading {
+  margin: 18px 6px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 12px 10px 10px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 160ms var(--ease);
+}
+
+.card:active {
+  transform: scale(0.98);
+}
+
+.thumb,
+.collage-cell,
+.latest-thumb {
+  display: block;
+  overflow: hidden;
+  background: var(--hair);
+}
+
+.thumb {
+  width: 104px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+}
+
+.thumb img,
+.collage-cell img,
+.latest-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.card-new {
+  font-family: var(--ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+}
+
+.card-duration {
+  align-self: end;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+/* 聞きかけの回は、カードの下端に赤い進捗の線。 */
+.card-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--red);
+}
+
+.rest {
+  padding: 2px 12px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.archive-empty {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--text-2);
+}
+
+/* 月別 */
+.month-card {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.collage {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  aspect-ratio: 16 / 10;
+}
+
+.collage-cell:first-child {
+  grid-row: span 2;
+}
+
+.month-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px 14px;
+}
+
+.month-label b {
+  font-size: 20px;
+}
+
+.month-label span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* 下に浮くガラスの部品 */
+.archive-tools,
+.archive-search {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--bottom) + 14px);
+  z-index: 2;
+}
+
+.archive-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.archive .glass {
+  --glass: color-mix(in srgb, var(--card) 62%, transparent);
+  --glass-edge: color-mix(in srgb, var(--card) 75%, transparent);
+}
+
+.segmented {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  border-radius: 99px;
+}
+
+.segmented button {
+  position: relative;
+  z-index: 1;
+  padding: 11px 24px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  transition: transform 320ms var(--bounce);
+}
+
+.segmented[data-view='all'] .segmented-thumb {
+  transform: translateX(100%);
+}
+
+.btn-round {
+  width: 50px;
+  height: 50px;
+}
+
+.archive .btn-glass {
+  background: color-mix(in srgb, var(--card) 62%, transparent);
+  border-color: color-mix(in srgb, var(--card) 80%, transparent);
+  color: var(--text);
+}
+
+.archive-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0 5px 0 18px;
+  border-radius: 99px;
+}
+
+.archive-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  outline: none;
+}
+
+.archive-search .btn-round {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu[open],
+  .menu.closing,
+  .menu::backdrop,
+  .card,
+  .segmented-thumb {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- サイドメニュー ---------- */
+
+.menu {
+  width: 82vw;
+  max-width: 380px;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 28px 0 0 28px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.14);
+}
+
+.menu[open] {
+  animation: menu-in 0.32s var(--ease) both;
+}
+
+.menu.closing {
+  animation: menu-out 0.26s var(--ease) both;
+}
+
+@keyframes menu-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes menu-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.menu-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--top) + 24px) 16px calc(var(--bottom) + 20px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: var(--text);
+}
+
+.brand-name {
+  font-family: var(--wordmark);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.brand-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+.menu-label {
+  margin: 0 4px 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.latest {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+
+.latest-thumb {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: var(--hair);
+  overflow: hidden;
+}
+
+.latest-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.latest-text {
+  min-width: 0;
+}
+
+.latest-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.badge-new {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--red);
+  color: #fff;
+  font-family: var(--ui);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 700;
+}
+
+.latest-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.menu-group {
+  display: grid;
+  border-radius: 16px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.menu-item + .menu-item {
+  border-top: 1px solid var(--hair);
+}
+
+.menu-item:active {
+  background: var(--hair);
+}
+
+.menu-item .icon {
+  color: var(--text-2);
+}
+
+.menu-foot {
+  margin-top: auto;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-2);
+}
+

@@ -1,5 +1,5 @@
 // 開発用のサンプル回を public/_sample/ に生成する。
-// 仮のキャラクター素材（SVG）、仮の音声（合成した電子音）、episode.json を作る。
+// 仮のキャラクター素材（SVG）、仮の音声（合成した電子音）、回の一覧（episodes.json）と各回（ep/<日付>/episode.json）を作る。
 // 本物の素材や音声ができるまでの代用で、生成物はリポジトリに入れない。
 //
 // キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
@@ -383,7 +383,7 @@ tracks.scene.push({
   start: 0,
   end: duration,
   background: 'img/bg.svg',
-  procedural: { kind: 'valley', season: 'autumn', time: 'morning', weather: 'clear' },
+  procedural: { kind: 'valley', time: 'morning', weather: 'clear' },
 });
 
 // 表情とポーズは、同じ話者の次のセリフが始まるまで保つ（最長でセリフ終了の6秒後まで）。
@@ -430,26 +430,69 @@ wav.writeUInt32LE(samples.length * 2, 40);
 samples.forEach((v, i) => wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
 write('audio.wav', wav);
 
-write(
-  'episode.json',
-  JSON.stringify(
-    {
-      schema: 1,
-      date: '2026-01-01',
-      number: 1,
-      title: 'サンプル放送（動作確認用）',
-      duration,
-      audio: 'audio.wav',
-      characters: { ryopon: 'chars/ryopon/', mui: 'chars/mui/' },
-      emotes: 'emotes/',
-      chapters,
-      tracks,
-      sources: [{ title: 'サンプルの出典', name: 'サンプル', url: 'https://example.com/' }],
-      credits: ['仮の音声と素材は tools/make-sample.mjs で生成'],
-    },
-    null,
-    1,
-  ),
-);
+// ---------- 回の一覧と各回 ----------
+// 同じ音声と素材を使い回して、タイトル・日付・天気だけ違う回を並べる。アーカイブの確認用。
+// 一覧は episodes.json、各回は ep/<日付>/episode.json（音声と素材は2つ上のフォルダを指す）。
+rmSync(join(out, 'ep'), { recursive: true, force: true });
+rmSync(join(out, 'episode.json'), { force: true });
+const EPISODES = [
+  ['月の裏側から初の生中継', 'clear'],
+  ['月が消えた？ 月食のしくみ', 'clear'],
+  ['段ボールの自転車と、カラスの記憶力', 'cloudy'],
+  ['雨音を集める研究と、傘の歴史', 'rain'],
+  ['世界一細い糸と、クモの話', 'clear'],
+  ['霜の結晶と、冬眠する動物', 'cloudy'],
+  ['古い地図をAIで読む話', 'cloudy'],
+  ['ハチの数学と、六角形の理由', 'clear'],
+  null,
+  ['勤労感謝の日に、ロボットの働き方', 'clear'],
+  ['宇宙のごみ掃除と、ほうきの歴史', 'rain'],
+  ['深海の光る生き物', 'cloudy'],
+  ['紙飛行機の世界記録', 'clear'],
+  ['チョウの羽の色は、色じゃない？', 'clear'],
+  ['音で冷やす冷蔵庫', 'cloudy'],
+  null,
+  ['月末なので、暦の話', 'cloudy'],
+  ['12月の星座と、望遠鏡のレンズ', 'snow'],
+  ['しゃべる植物？ 植物の音を聞く研究', 'clear'],
+  ['雪国の発電と、つららの形', 'snow'],
+];
+const up = (path) => `../../${path}`;
+const list = [];
+let number = 0;
+EPISODES.forEach((item, i) => {
+  const day = new Date(Date.UTC(2026, 10, 14 + i));
+  const date = day.toISOString().slice(0, 10);
+  if (!item) {
+    list.push({ date }); // 休止の日
+    return;
+  }
+  number += 1;
+  const [title, weather] = item;
+  const scene = { kind: 'valley', time: 'morning', weather };
+  list.push({ date, number, title, duration, public: true, scene });
+  write(
+    `ep/${date}/episode.json`,
+    JSON.stringify(
+      {
+        schema: 1,
+        date,
+        number,
+        title,
+        duration,
+        audio: up('audio.wav'),
+        characters: { ryopon: up('chars/ryopon/'), mui: up('chars/mui/') },
+        emotes: up('emotes/'),
+        chapters,
+        tracks: { ...tracks, scene: tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
+        sources: [{ title: 'サンプルの出典', name: 'サンプル', url: 'https://example.com/' }],
+        credits: ['仮の音声と素材は tools/make-sample.mjs で生成'],
+      },
+      null,
+      1,
+    ),
+  );
+});
+write('episodes.json', JSON.stringify(list, null, 1));
 
-console.log(`サンプル回を生成しました: ${out}（${duration}秒）`);
+console.log(`サンプル回を生成しました: ${out}（${number}回、各${duration}秒）`);

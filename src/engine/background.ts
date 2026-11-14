@@ -11,7 +11,7 @@ const PARALLAX_EASE = 0.35;
 const SEASONS: Record<Season, number> = { spring: 0, summer: 1, autumn: 2, winter: 3 };
 const TIMES: Record<NonNullable<SceneSpec['time']>, number> = { morning: 0, noon: 0.5, evening: 1 };
 const WEATHERS: Record<NonNullable<SceneSpec['weather']>, number> = { clear: 0, cloudy: 1, rain: 2, snow: 3 };
-const UNIFORMS = ['uRes', 'uStage', 'uTime', 'uDay', 'uSeason', 'uWeather', 'uMotion', 'uPar', 'uShadow'] as const;
+const UNIFORMS = ['uRes', 'uStage', 'uTime', 'uDay', 'uSeason', 'uWeather', 'uMotion', 'uPar', 'uShadow', 'uView'] as const;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -72,11 +72,44 @@ export class ProceduralBackground {
       event.preventDefault();
       this.lost = true;
     });
-    const track = (event: PointerEvent): void => {
-      this.pointer[0] = (event.clientX / innerWidth - 0.5) * 2;
-      this.pointer[1] = (event.clientY / innerHeight - 0.5) * 2;
-    };
-    document.addEventListener('pointermove', track, { passive: true });
+    document.addEventListener('pointermove', this.track, { passive: true });
+  }
+
+  private readonly track = (event: PointerEvent): void => {
+    this.pointer[0] = (event.clientX / innerWidth - 0.5) * 2;
+    this.pointer[1] = (event.clientY / innerHeight - 0.5) * 2;
+  };
+
+  /** 片付けて、WebGL の描画を手放す。 */
+  destroy(): void {
+    document.removeEventListener('pointermove', this.track);
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.lost = true;
+  }
+
+  /**
+   * 窓の外の景色だけを、width×height の静止画に描いて data URL で返す。アーカイブのサムネイルに使う。
+   * 線のゆれと粒の動きは止める。
+   */
+  snapshot(spec: SceneSpec, date: string, width: number, height: number): string {
+    const gl = this.gl;
+    const u = this.uniforms;
+    this.el.width = width;
+    this.el.height = height;
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(u.uRes, width, height);
+    gl.uniform3f(u.uStage, 0, 0, width);
+    gl.uniform1f(u.uTime, 0);
+    gl.uniform1f(u.uDay, TIMES[spec.time ?? 'morning']);
+    gl.uniform1f(u.uSeason, SEASONS[spec.season ?? seasonOf(date)]);
+    gl.uniform1f(u.uWeather, WEATHERS[spec.weather ?? 'clear']);
+    gl.uniform1f(u.uMotion, 0);
+    gl.uniform2f(u.uPar, 0, 0);
+    gl.uniform3fv(u.uShadow, new Float32Array(6));
+    gl.uniform1f(u.uView, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.lastKey = '';
+    return this.el.toDataURL('image/jpeg', 0.85);
   }
 
   /** 描く場面。season を省くと date の季節にする。 */
@@ -127,6 +160,7 @@ export class ProceduralBackground {
     gl.uniform1f(u.uMotion, still ? 0 : 1);
     gl.uniform2f(u.uPar, this.parallax[0], this.parallax[1]);
     gl.uniform3fv(u.uShadow, shadow);
+    gl.uniform1f(u.uView, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

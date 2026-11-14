@@ -7,12 +7,13 @@
     <title>谷ラジオ</title>
   </head>
   <!--
-    data-episode: その回のフォルダ。開発中はサンプル回を読む。
-    data-archive: アーカイブのURL。省くと、見出しの∨と下へのスライドを出さない。
-    data-episodes: 全回の一覧（/episodes.json）のURL。省くと、メニューの「最新の回」を出さず、終わりの「次の回」は「新しい回はまだありません」になる。
+    / はアーカイブ、/ep/<日付>/ はその回。どちらもこのページで開く。
+    data-episodes: 全回の一覧（/episodes.json）のURL。本番は省く。
+    data-episode-base: 各回のフォルダの親（その下の <日付>/episode.json を読む）。本番は省く（/ep/）。
+    開発中は npm run sample で作るサンプルの回を読む。
   -->
-  <body data-episode="/_sample/">
+  <body data-episodes="/_sample/episodes.json" data-episode-base="/_sample/ep/">
     <div id="app"></div>
-    <script type="module" src="/src/engine/main.ts"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -21,6 +21,7 @@ uniform float uWeather; // 0 晴れ, 1 くもり, 2 雨, 3 雪
 uniform float uMotion;  // 0 で線のゆれを止める
 uniform vec2 uPar;      // 視差（-1〜1）
 uniform vec3 uShadow[2];// キャラクターの足元の影（舞台座標の x, y, 横半径）
+uniform float uView;    // 1 なら室内を描かず、窓の外の景色だけを画面いっぱいに描く（サムネイル）
 
 vec3 col;
 float AA;
@@ -267,6 +268,19 @@ void main() {
   AA = px * .8;
   palette();
   float wGray = uWeather > .5 ? (uWeather > 2.5 ? .45 : (uWeather > 1.5 ? .75 : .6)) : 0.;
+
+  if (uView > .5) {
+    // 窓に映す範囲を横幅に合わせ、上下の中央をそろえて描く。
+    float k = VIEW_W / uRes.x;
+    float viewH = VIEW_W * (WIN_MAX.y - WIN_MIN.y - WIN_FRAME * 2.) / (WIN_MAX.x - WIN_MIN.x - WIN_FRAME * 2.);
+    vec2 q = vec2(VIEW_MIN.x + sp.x * k, VIEW_MIN.y + (viewH - uRes.y * k) * .5 + sp.y * k);
+    AA = k * .8;
+    valley(q, wGray);
+    col = mix(col, col * vec3(1., .88, .84), smoothstep(.6, 1., uDay) * .35);
+    col = mix(col, vec3(dot(col, vec3(.3, .59, .11))), wGray * .25);
+    gl_FragColor = vec4(col, 1.);
+    return;
+  }
 
   // 壁。上ほどわずかに明るい2段。
   vec3 wallC = C(236., 233., 227.);

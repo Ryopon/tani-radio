@@ -1,0 +1,559 @@
+import { muiText, Stage } from './stage';
+import type { Episode, SubtitleSeg } from './types';
+import { BOUNCE, EASE, dayLabel, externalLink, formatTime, h, icon, iconButton, makeSheet, safeUrl, still } from './ui';
+
+/** 番組の画面を置く側（サイトの殻）とのつなぎ。 */
+export interface PlayerHost {
+  /** 再生に使う音声要素。押した操作の中で鳴らせる状態にしてから渡すと、そのまま再生を始められる。 */
+  audio: HTMLAudioElement;
+  /** 開いてすぐ再生を始めるか。URLを直接開いたときは押す操作がないので false。 */
+  autoplay: boolean;
+  openMenu(): void;
+  /** アーカイブへ戻る。見出しの∨から呼ぶ。 */
+  close(): void;
+  openLetter(episode: Episode): void;
+  openLegal(episode: Episode): void;
+  /** 番組の終わりの「次の回」。 */
+  next(): void;
+}
+
+export interface Player {
+  readonly el: HTMLElement;
+  readonly episode: Episode;
+  /** 選局の砂嵐を出す。 */
+  tune(duration: number, strength: number): void;
+  destroy(): void;
+}
+
+/** 番組表の行と、前後の話題への移動の単位。 */
+interface Topic {
+  chapter: number;
+  /** コーナー内の話題の番号。コーナーの頭（最初の話題より前の部分、または話題のないコーナー）なら -1。 */
+  item: number;
+  start: number;
+  title: string;
+}
+
+/** 話題の帯とバーに出すコーナーの短い名前。台本の short がなければ id で引き、なければ title。 */
+const SHORT: Record<string, string> = { op: 'OP', news: 'ニュース', trivia: '雑学', otayori: 'おたより', ed: 'ED' };
+const SPEAKER = { ryopon: 'りょぽん', mui: 'むい' } as const;
+const RATES = [1, 1.5, 2];
+/** 会話枠に1字ずつ出す間隔（秒、再生位置で数えるので、再生速度に合わせて速まる）。 */
+const TYPE_STEP = 0.038;
+/** 前の話題のボタンで、いまの話題の頭へ戻るか前の話題へ行くかの境目（秒）。 */
+const RESTART_WINDOW = 1.5;
+/** 聞き終えたとみなす割合。 */
+export const FINISHED = 0.97;
+
+/** 聞いた位置の保存先。アーカイブの進捗の線も同じ値を読む。 */
+export const positionKey = (date: string): string => `tani-radio:position:${date}`;
+
+/** t の時点までに始まった最後の区間。台詞の合間でも、直前の台詞を出したままにするのに使う。 */
+function lastStarted<T extends { start: number }>(segs: readonly T[] | undefined, t: number): T | undefined {
+  if (!segs) return undefined;
+  let found: T | undefined;
+  for (const seg of segs) {
+    if (seg.start > t) break;
+    found = seg;
+  }
+  return found;
+}
+
+/** 1回分の番組の画面を作る。el を置く場所は呼ぶ側が決め、閉じるときは destroy を呼ぶ。 */
+export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost): Promise<Player> {
+  const duration = episode.duration;
+  const audio = host.audio;
+  audio.pause();
+  audio.src = new URL(episode.audio, base).href;
+  audio.playbackRate = 1;
+  const stage = await Stage.create(episode, base);
+  const day = dayLabel(episode.date);
+  const cleanups: (() => void)[] = [() => stage.destroy()];
+
+  const chapters = episode.chapters;
+  const shortName = (i: number): string => chapters[i].short ?? SHORT[chapters[i].id] ?? chapters[i].title;
+  /** コーナー i の区間。最初のコーナーは0秒から数える。 */
+  const span = (i: number): [number, number] => [i === 0 ? 0 : chapters[i].start, chapters[i + 1]?.start ?? duration];
+
+  const topics: Topic[] = chapters.flatMap((chapter, c) => {
+    const items = chapter.items ?? [];
+    const list: Topic[] = [];
+    if (items.length === 0 || items[0].start > chapter.start + 0.05) {
+      list.push({ chapter: c, item: -1, start: chapter.start, title: chapter.title });
+    }
+    items.forEach((item, i) => list.push({ chapter: c, item: i, start: item.start, title: item.title }));
+    return list;
+  });
+  const topicAt = (t: number): number => {
+    let found = 0;
+    topics.forEach((topic, i) => {
+      if (topic.start <= t + 0.01) found = i;
+    });
+    return found;
+  };
+
+  // ---------- 続きから再生（保存できない環境では何もしない） ----------
+  const loadPosition = (): number => {
+    try {
+      const saved = Number(localStorage.getItem(positionKey(episode.date)));
+      return saved > 5 && saved < duration * FINISHED ? saved : 0;
+    } catch {
+      return 0;
+    }
+  };
+  let lastSaved = 0;
+  const savePosition = (t: number): void => {
+    lastSaved = t;
+    try {
+      localStorage.setItem(positionKey(episode.date), String(Math.floor(t)));
+    } catch {
+      /* 保存できなくても再生は続ける */
+    }
+  };
+
+  // ---------- 見出し ----------
+  const head = h('header', 'head glass');
+  const headText = h('div', 'head-text');
+  headText.append(h('p', 'head-title', episode.title), h('p', 'head-meta', episode.number ? `第${episode.number}回・${day}` : day));
+  const menuButton = iconButton('menu', 'メニュー', 'btn-glass');
+  menuButton.addEventListener('click', () => host.openMenu());
+  const down = iconButton('down', 'アーカイブへ戻る', 'btn-glass');
+  down.addEventListener('click', () => host.close());
+  const headKeys = h('div', 'head-keys');
+  headKeys.append(menuButton, down);
+  head.append(headText, headKeys);
+
+  // ---------- 会話枠 ----------
+  const say = h('div', 'say');
+  const sayTag = h('span', 'say-tag');
+  const sayText = h('p', 'say-text');
+  const sayShown = h('span');
+  const sayRest = h('span', 'say-rest');
+  sayText.append(sayShown, sayRest);
+  const sayNext = h('span', 'say-next', '▼', { 'aria-hidden': 'true' });
+  const sayLive = h('p', 'visually-hidden', '', { 'aria-live': 'polite' });
+  say.append(sayTag, sayText, sayNext, sayLive);
+
+  // ---------- いまの話題の帯 ----------
+  const topicBand = h('button', 'topic', '', { type: 'button', 'aria-label': '番組表を開く' });
+  const topicTag = h('span', 'topic-tag');
+  const topicTitle = h('span', 'topic-title');
+  const topicText = h('span', 'topic-text');
+  topicText.append(topicTag, topicTitle);
+  topicBand.append(topicText, icon('list'));
+
+  // ---------- 進み具合のバー ----------
+  const bar = h('div', 'bar', '', { role: 'slider', tabindex: '0', 'aria-label': '再生位置', 'aria-valuemin': '0', 'aria-valuemax': String(Math.round(duration)) });
+  const segs = h('div', 'bar-segs');
+  const labels = h('div', 'bar-labels', '', { 'aria-hidden': 'true' });
+  const segEls = chapters.map((chapter, i) => {
+    const [from, to] = span(i);
+    const seg = h('div', 'seg');
+    seg.style.flexGrow = String(Math.max(to - from, 0.001));
+    const fill = h('div', 'seg-fill');
+    seg.append(fill);
+    for (const item of chapter.items ?? []) {
+      if (item.start <= from + 0.05) continue;
+      const tick = h('i', 'seg-tick');
+      tick.style.left = `${((item.start - from) / (to - from)) * 100}%`;
+      seg.append(tick);
+    }
+    segs.append(seg);
+    const label = h('span', 'bar-label', shortName(i));
+    label.style.flexGrow = seg.style.flexGrow;
+    labels.append(label);
+    return { seg, fill, label };
+  });
+  const knob = h('div', 'bar-knob');
+  segs.append(knob);
+  bar.append(segs);
+
+  /** バーの区切りの位置（px）。描き直しのたびに測らないよう、大きさが変わったときだけ測る。 */
+  let geometry: { left: number; width: number }[] = [];
+  const measure = (): void => {
+    geometry = segEls.map(({ seg }) => ({ left: seg.offsetLeft, width: seg.offsetWidth }));
+  };
+  const xOf = (t: number): number => {
+    const i = chapters.findIndex((_, c) => t < span(c)[1]);
+    const c = i < 0 ? chapters.length - 1 : i;
+    const [from, to] = span(c);
+    const g = geometry[c];
+    if (!g) return 0;
+    return g.left + Math.min(Math.max((t - from) / (to - from), 0), 1) * g.width;
+  };
+  const timeOf = (x: number): number => {
+    for (let c = 0; c < chapters.length; c++) {
+      const g = geometry[c];
+      const [from, to] = span(c);
+      if (x < g.left + g.width || c === chapters.length - 1) {
+        // 端の2pxは端そのものとみなす（最後まで送れるように）。
+        const p = (x - g.left) / g.width;
+        return from + (p * g.width >= g.width - 2 ? 1 : Math.max(p, 0)) * (to - from);
+      }
+    }
+    return 0;
+  };
+
+  // ---------- ボタンの段 ----------
+  const keys = h('div', 'keys');
+  const clock = h('div', 'clock');
+  const clockNow = h('span', 'clock-now', '0:00');
+  clock.append(clockNow, h('span', 'clock-total', formatTime(duration)));
+  const prev = iconButton('prev', '前の話題', 'btn-glass btn-step');
+  const play = iconButton('play', '再生', 'btn-play');
+  const next = iconButton('next', '次の話題', 'btn-glass btn-step');
+  const center = h('div', 'keys-center');
+  center.append(prev, play, next);
+  const speed = h('button', 'btn btn-glass btn-speed', '1x', { type: 'button', 'aria-label': '再生速度 1倍', title: '再生速度' });
+  keys.append(clock, center, speed);
+
+  const track = h('div', 'track');
+  track.append(bar, labels);
+  const panel = h('section', 'panel', '', { 'aria-label': '操作盤' });
+  panel.append(say, topicBand, track, keys);
+
+  // ---------- 番組の終わり ----------
+  const ending = h('div', 'ending glass');
+  ending.hidden = true;
+  const endingLetter = h('button', 'btn btn-pill', 'おたより', { type: 'button' });
+  const endingNext = h('button', 'btn btn-pill btn-pill-dark', '次の回', { type: 'button' });
+  endingLetter.addEventListener('click', () => host.openLetter(episode));
+  endingNext.addEventListener('click', () => host.next());
+  const endingKeys = h('div', 'ending-keys');
+  endingKeys.append(endingLetter, endingNext);
+  ending.append(h('p', 'ending-text', 'おしまい。また明日'), endingKeys);
+
+  // ---------- 番組表 ----------
+  const programSheet = makeSheet(`番組表・${day}`);
+  const programRows: HTMLElement[] = [];
+  /** 話題の番号 → 番組表の行。話題の行を省いたコーナーは、コーナーの行が受け持つ。 */
+  const rowOfTopic: HTMLElement[] = [];
+  const programList = h('div', 'prog');
+  const jumpButton = (title: string, start: number, className: string): HTMLButtonElement => {
+    const button = h('button', `prog-row ${className}`, '', { type: 'button' });
+    button.append(h('span', 'prog-title', title), h('span', 'prog-time', formatTime(start)));
+    button.addEventListener('click', () => {
+      programSheet.close();
+      jump(start, 0.12, 0.3);
+      if (audio.paused) void audio.play().catch(() => {});
+    });
+    return button;
+  };
+  chapters.forEach((chapter, c) => {
+    const items = chapter.items ?? [];
+    const chapterRow = jumpButton(chapter.title, chapter.start, 'prog-chapter');
+    programList.append(chapterRow);
+    programRows.push(chapterRow);
+    // コーナーに話題が1つしかなく、始まりが同じなら、話題の行は省く。
+    const folded = items.length === 1 && Math.abs(items[0].start - chapter.start) < 0.05;
+    topics.forEach((topic, i) => {
+      if (topic.chapter === c && (topic.item === -1 || folded)) rowOfTopic[i] = chapterRow;
+    });
+    if (folded) return;
+    items.forEach((item, n) => {
+      const row = jumpButton(item.title, item.start, 'prog-item');
+      const wrap = h('div', 'prog-item-wrap');
+      wrap.append(row);
+      // ニュースの出典は、その話題の行の下に添える。
+      const card = (episode.tracks.card ?? []).find((seg) => Math.abs(seg.start - item.start) < 0.05);
+      const url = card?.source && safeUrl(card.source.url);
+      if (card?.source && url) wrap.append(externalLink(`出典 ${card.source.name}`, url, 'prog-source'));
+      programList.append(wrap);
+      programRows.push(row);
+      const index = topics.findIndex((topic) => topic.chapter === c && topic.item === n);
+      if (index >= 0) rowOfTopic[index] = row;
+    });
+  });
+  const letterFromProgram = h('button', 'btn btn-wide', 'この回におたよりを送る', { type: 'button' });
+  letterFromProgram.addEventListener('click', () => {
+    programSheet.close();
+    host.openLetter(episode);
+  });
+  const programNote = h('p', 'sheet-note', '番組の内容はAIが生成しています。');
+  const legalLink = h('button', 'link', '免責事項とクレジット', { type: 'button' });
+  legalLink.addEventListener('click', () => {
+    programSheet.close();
+    host.openLegal(episode);
+  });
+  programNote.append(legalLink);
+  programSheet.body.append(programList, letterFromProgram, programNote);
+
+  const root = h('div', 'player', '', { role: 'region', 'aria-label': '番組' });
+  root.append(stage.el, head, ending, panel, programSheet.dialog);
+
+  // 舞台は操作盤の上端に合わせて置く。
+  const relayout = (): void => {
+    if (!root.isConnected) return;
+    stage.layout(root.clientWidth, panel.offsetTop);
+    root.style.setProperty('--panel-h', `${panel.offsetHeight}px`);
+    measure();
+  };
+  const observer = new ResizeObserver(relayout);
+  observer.observe(root);
+  observer.observe(panel);
+  cleanups.push(() => observer.disconnect());
+
+  // ---------- 操作 ----------
+  function seekTo(t: number): void {
+    audio.currentTime = Math.min(Math.max(t, 0), duration - 0.05);
+  }
+  /** 話題を移る。選局の砂嵐を出し、バーのつまみを少し行き過ぎて止める。 */
+  function jump(t: number, staticLength: number, staticStrength: number): void {
+    const fromX = xOf(audio.currentTime);
+    seekTo(t);
+    stage.tune(staticLength, staticStrength);
+    if (!still()) {
+      const dx = fromX - xOf(t);
+      knob.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], { duration: 220, easing: BOUNCE });
+    }
+  }
+  const toggle = (): void => {
+    if (audio.paused) void audio.play().catch(() => {});
+    else audio.pause();
+  };
+  const stepTopic = (direction: 1 | -1): void => {
+    const t = audio.currentTime;
+    const i = topicAt(t);
+    if (direction > 0) {
+      if (i + 1 < topics.length) jump(topics[i + 1].start, 0.12, 0.3);
+    } else if (t - topics[i].start >= RESTART_WINDOW) {
+      jump(topics[i].start, 0.12, 0.3);
+    } else {
+      jump(i === 0 ? 0 : topics[i - 1].start, 0.12, 0.3);
+    }
+  };
+  const chapterStep = (direction: 1 | -1): void => {
+    const t = audio.currentTime;
+    const starts = chapters.map((chapter) => chapter.start);
+    const target = direction > 0 ? starts.find((s) => s > t + 0.5) : [...starts].reverse().find((s) => s < t - 2);
+    seekTo(target ?? (direction > 0 ? duration : 0));
+  };
+
+  play.addEventListener('click', toggle);
+  prev.addEventListener('click', () => stepTopic(-1));
+  next.addEventListener('click', () => stepTopic(1));
+  speed.addEventListener('click', () => {
+    const rate = RATES[(RATES.indexOf(audio.playbackRate) + 1) % RATES.length] ?? 1;
+    audio.playbackRate = rate;
+    speed.textContent = `${rate}x`;
+    speed.setAttribute('aria-label', `再生速度 ${rate}倍`);
+  });
+  topicBand.addEventListener('click', () => programSheet.open());
+
+  // バーを押す、なぞる
+  let scrubbing = false;
+  const scrubTo = (event: PointerEvent): void => {
+    const rect = segs.getBoundingClientRect();
+    seekTo(timeOf(event.clientX - rect.left));
+  };
+  bar.addEventListener('pointerdown', (event) => {
+    scrubbing = true;
+    bar.setPointerCapture(event.pointerId);
+    scrubTo(event);
+  });
+  bar.addEventListener('pointermove', (event) => {
+    if (scrubbing) scrubTo(event);
+  });
+  const endScrub = (): void => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    stage.tune(0.1, 0.22);
+  };
+  bar.addEventListener('pointerup', endScrub);
+  bar.addEventListener('pointercancel', endScrub);
+  bar.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      seekTo(audio.currentTime + (event.key === 'ArrowLeft' ? -5 : 5));
+    }
+  });
+
+  const onKey = (event: KeyboardEvent): void => {
+    if ((event.target as HTMLElement).closest('input, textarea, button, a, dialog, [role="slider"]')) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (event.key === ' ') {
+      event.preventDefault();
+      toggle();
+    } else if (event.key === 'ArrowLeft') stepTopic(-1);
+    else if (event.key === 'ArrowRight') stepTopic(1);
+  };
+  document.addEventListener('keydown', onKey);
+  cleanups.push(() => document.removeEventListener('keydown', onKey));
+
+  // ロック画面や通知からの操作
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: episode.title, artist: '谷ラジオ', album: episode.date });
+    const handlers: [MediaSessionAction, () => void][] = [
+      ['play', () => void audio.play().catch(() => {})],
+      ['pause', () => audio.pause()],
+      ['seekbackward', () => seekTo(audio.currentTime - 10)],
+      ['seekforward', () => seekTo(audio.currentTime + 10)],
+      ['previoustrack', () => chapterStep(-1)],
+      ['nexttrack', () => chapterStep(1)],
+    ];
+    for (const [action, handler] of handlers) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        /* 対応していない操作は無視する */
+      }
+    }
+  }
+
+  // つつきの反応音。番組の音声とは別に鳴らす。
+  let audioContext: AudioContext | undefined;
+  stage.onPoke = (who) => {
+    try {
+      audioContext ??= new AudioContext();
+      const ctx = audioContext;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const from = who === 'mui' ? 760 : 420;
+      osc.frequency.setValueAtTime(from, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(from * 1.6, ctx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.2);
+    } catch {
+      /* 音が出せなくても反応の動きは出る */
+    }
+  };
+  cleanups.push(() => void audioContext?.close().catch(() => {}));
+
+  // ---------- 開いたとき ----------
+  // URLの #コーナーID（または #コーナーID-番号）があればそこから、聞きかけならその続きから。
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const hashTopic = topics.find((topic) => (topic.item < 0 ? chapters[topic.chapter].id : `${chapters[topic.chapter].id}-${topic.item + 1}`) === hash);
+  const hashChapter = chapters.find((chapter) => chapter.id === hash);
+  seekTo(hashTopic?.start ?? hashChapter?.start ?? loadPosition());
+  if (host.autoplay) void audio.play().catch(() => {});
+
+  // ---------- 描画ループ: 画面はすべて再生位置から求める ----------
+  let shownLine: SubtitleSeg | undefined | null = null;
+  let shownChars = -1;
+  let shownTopic = -1;
+  let shownChapter = -1;
+  let shownSecond = -1;
+  let shownPaused: boolean | undefined;
+  let shownEnded: boolean | undefined;
+  let shownKnob = -1;
+  let frameId = 0;
+  let laidOut = false;
+
+  const lineText = (line: SubtitleSeg): string => (line.who === 'mui' ? muiText(line.text) : line.text);
+  function renderLine(line: SubtitleSeg | undefined): void {
+    say.className = line ? `say who-${line.who}` : 'say';
+    sayTag.textContent = line ? SPEAKER[line.who] : '';
+    sayTag.hidden = !line;
+    sayLive.textContent = line ? `${SPEAKER[line.who]}「${lineText(line)}」` : '';
+    if (line && !still()) {
+      say.animate([{ scale: '0.97' }, { scale: '1.012', offset: 0.55 }, { scale: '1' }], { duration: 280, easing: BOUNCE });
+    }
+  }
+
+  function frame(): void {
+    frameId = requestAnimationFrame(frame);
+    if (!root.isConnected) return;
+    if (!laidOut) {
+      laidOut = true;
+      relayout();
+    }
+    const t = audio.currentTime;
+    const now = performance.now();
+    stage.render(t, now);
+
+    // 会話枠。台詞の合間も直前の台詞を出したままにして、枠が点滅しないようにする。
+    const line = lastStarted(episode.tracks.subtitle, t);
+    if (line !== shownLine) {
+      shownLine = line;
+      shownChars = -1;
+      renderLine(line);
+    }
+    const text = line ? lineText(line) : '';
+    const chars = still() || !line ? text.length : Math.min(text.length, Math.floor((t - line.start) / TYPE_STEP) + 1);
+    if (chars !== shownChars) {
+      const fresh = shownChars < 0;
+      shownChars = chars;
+      sayShown.textContent = text.slice(0, chars);
+      sayRest.textContent = text.slice(chars);
+      say.classList.toggle('done', !!line && chars >= text.length);
+      // 2行に収まらない台詞だけ、字を小さくして3行で出す。残りの字も見えないまま置いてあるので、最初に測れば足りる。
+      if (fresh) {
+        sayText.classList.remove('long');
+        if (sayText.scrollHeight > sayText.clientHeight + 1) sayText.classList.add('long');
+      }
+    }
+
+    const topicIndex = topicAt(t);
+    if (topicIndex !== shownTopic) {
+      const first = shownTopic < 0;
+      shownTopic = topicIndex;
+      const topic = topics[topicIndex];
+      const items = chapters[topic.chapter].items ?? [];
+      topicTag.textContent = items.length >= 2 && topic.item >= 0 ? `${shortName(topic.chapter)} ${topic.item + 1}/${items.length}` : shortName(topic.chapter);
+      topicTitle.textContent = topic.title;
+      if (!first && !still()) {
+        topicText.animate([{ translate: '28px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 200, easing: EASE });
+      }
+      programRows.forEach((row) => row.removeAttribute('aria-current'));
+      rowOfTopic[topicIndex]?.setAttribute('aria-current', 'true');
+      next.disabled = topicIndex >= topics.length - 1;
+    }
+
+    const chapterIndex = topics[topicIndex].chapter;
+    segEls.forEach(({ seg, fill, label }, c) => {
+      if (c !== chapterIndex && shownChapter === chapterIndex) return; // 変わったときだけ全部を書き直す
+      seg.className = c < chapterIndex ? 'seg done' : c === chapterIndex ? 'seg now' : 'seg';
+      label.classList.toggle('now', c === chapterIndex);
+      if (c === chapterIndex) {
+        const [from, to] = span(c);
+        fill.style.transform = `scaleX(${Math.min(Math.max((t - from) / (to - from), 0), 1).toFixed(4)})`;
+      }
+    });
+    shownChapter = chapterIndex;
+    const x = xOf(t);
+    if (Math.abs(x - shownKnob) > 0.2) {
+      shownKnob = x;
+      knob.style.left = `${x.toFixed(1)}px`;
+    }
+
+    const second = Math.floor(t);
+    if (second !== shownSecond) {
+      shownSecond = second;
+      clockNow.textContent = formatTime(t);
+      bar.setAttribute('aria-valuenow', String(second));
+      bar.setAttribute('aria-valuetext', `${formatTime(t)}、全体 ${formatTime(duration)}`);
+    }
+    if (audio.paused !== shownPaused) {
+      shownPaused = audio.paused;
+      play.replaceChildren(icon(audio.paused ? 'play' : 'pause'));
+      const label = audio.paused ? '再生' : '一時停止';
+      play.setAttribute('aria-label', label);
+      play.title = label;
+    }
+    const ended = audio.ended || t >= duration - 0.25;
+    if (ended !== shownEnded) {
+      shownEnded = ended;
+      ending.hidden = !ended;
+    }
+    if (Math.abs(t - lastSaved) >= 5 || (ended && lastSaved < duration - 1)) savePosition(ended ? duration : t);
+  }
+  frameId = requestAnimationFrame(frame);
+  cleanups.push(() => cancelAnimationFrame(frameId));
+
+  return {
+    el: root,
+    episode,
+    tune: (length, strength) => stage.tune(length, strength),
+    destroy: () => {
+      // 閉じる直前の位置を保存してから止める。
+      if (audio.currentTime > 0) savePosition(audio.currentTime >= duration - 0.25 ? duration : audio.currentTime);
+      audio.pause();
+      for (const cleanup of cleanups) cleanup();
+      if (programSheet.dialog.open) programSheet.dialog.close();
+      root.remove();
+    },
+  };
+}

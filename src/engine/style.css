@@ -41,8 +41,9 @@
   color-scheme: light;
 }
 
-/* ダークはサイトの部品（メニューと下から出る面）だけ。番組の画面の操作盤と会話枠はライトのまま。 */
+/* ダークはサイトの部品（アーカイブ、メニュー、下から出る面）だけ。番組の画面の操作盤と会話枠はライトのまま。 */
 @media (prefers-color-scheme: dark) {
+  .archive,
   .menu,
   .sheet {
     --bg: #161718;
@@ -138,14 +139,21 @@ a {
   stroke-linejoin: round;
 }
 
-/* ---------- 全体 ---------- */
+/* ---------- 番組の画面 ---------- */
 
-.app {
-  position: fixed;
+/* 番組の画面はライトのまま（会話枠と操作盤はダークを用意していない）。 */
+.player {
+  position: absolute;
   inset: 0;
+  z-index: 10;
   overflow: hidden;
-  background: var(--bg);
+  background: #f2f2f0;
+  color: #1d1f20;
   transform-origin: 50% 0;
+}
+
+.player.leaving {
+  pointer-events: none;
 }
 
 /* ---------- 舞台 ---------- */
@@ -1146,193 +1154,13 @@ a {
   color: var(--text-2);
 }
 
-/* ---------- サイドメニュー ---------- */
-
-.menu {
-  width: 82vw;
-  max-width: 380px;
-  height: 100dvh;
-  max-height: none;
-  margin: 0 0 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 28px 0 0 28px;
-  background: var(--bg);
-  color: var(--text);
-  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.14);
-}
-
-.menu[open] {
-  animation: menu-in 0.32s var(--ease) both;
-}
-
-.menu.closing {
-  animation: menu-out 0.26s var(--ease) both;
-}
-
-@keyframes menu-in {
-  from {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes menu-out {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.menu-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  height: 100%;
-  overflow-y: auto;
-  padding: calc(var(--top) + 24px) 16px calc(var(--bottom) + 20px);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 4px;
-}
-
-.logo {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  color: var(--text);
-}
-
-.brand-name {
-  font-family: var(--wordmark);
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: 700;
-}
-
-.brand-sub {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-2);
-}
-
-.menu-label {
-  margin: 0 4px 6px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.latest {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 10px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--card);
-  text-align: left;
-  cursor: pointer;
-}
-
-.latest-thumb {
-  flex: none;
-  width: 96px;
-  aspect-ratio: 16 / 9;
-  border-radius: 10px;
-  background: var(--hair);
-  overflow: hidden;
-}
-
-.latest-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.latest-text {
-  min-width: 0;
-}
-
-.latest-date {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.badge-new {
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--red);
-  color: #fff;
-  font-family: var(--ui);
-  font-size: 10px;
-  line-height: 16px;
-  font-weight: 700;
-}
-
-.latest-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-weight: 600;
-}
-
-.menu-group {
-  display: grid;
-  border-radius: 16px;
-  background: var(--card);
-  overflow: hidden;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 50px;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.menu-item + .menu-item {
-  border-top: 1px solid var(--hair);
-}
-
-.menu-item:active {
-  background: var(--hair);
-}
-
-.menu-item .icon {
-  color: var(--text-2);
-}
-
-.menu-foot {
-  margin-top: auto;
-  padding: 0 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--text-2);
-}
-
 /* ---------- 「視差効果を減らす」設定 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .char-breath.whole,
   .sheet[open],
   .sheet.closing,
-  .menu[open],
-  .menu.closing,
   .sheet::backdrop,
-  .menu::backdrop,
   .ending,
   .bubble.show,
   .say.done .say-next {
