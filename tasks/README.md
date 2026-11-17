@@ -6,7 +6,7 @@
 
 | # | タスク | 種別 | 状態 |
 |---|---|---|---|
-| 01 | [ryoponの声の選定](01-voice-ryopon.md) | 決定 | 進行中 |
+| 01 | [ryoponの声の選定](01-voice-ryopon.md) | 決定 | 進行中（声はもち子さんに確定） |
 | 02 | [muiの効果音](02-mui-sound-effects.md) | 調達 | 未着手 |
 | 03 | [BGMの調達とライセンス確認](03-bgm.md) | 調達 | 進行中 |
 | 04 | [ポーズの選定](04-poses.md) | 決定 | 未着手（必要になるのは05の段階4から） |
@@ -22,8 +22,8 @@
 | 14 | [日替わりの背景と小物](14-backgrounds-and-props.md) | 設計 | 未着手 |
 | 15 | [公開リポジトリとライセンス](15-repository-and-license.md) | 決定 | 完了 |
 | 16 | [Cloudflareアカウントとドメインの設定](16-cloudflare-and-domain.md) | 準備 | 未着手 |
-| 17 | [番組生成ツールの実装](17-episode-generator.md) | 実装 | 未着手 |
-| 18 | [サイト本体](18-site-shell.md) | 実装 | 未着手 |
+| 17 | [番組生成ツールの実装](17-episode-generator.md) | 実装 | 進行中 |
+| 18 | [サイト本体](18-site-shell.md) | 実装 | 進行中 |
 | 19 | [公開前の確認](19-launch-checklist.md) | 確認 | 未着手 |
 | 20 | [ラジオっぽい音質](20-radio-sound.md) | 設計 | 未着手 |
 

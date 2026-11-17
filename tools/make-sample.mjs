@@ -343,6 +343,7 @@ const MUI_LINE = 1.1;
 const INTRO = 4.5; // 最初のセリフまで、OPの曲だけが流れる時間
 const OUTRO = 7; // 最後のセリフのあと、EDの曲を流す時間
 const BUMPER = 2; // コーナーの頭で、セリフの前に曲だけを聞かせる時間
+const XFADE = 1.2; // 章が変わるとき、BGMの音量を移す時間
 const round = (n) => Math.round(n * 1000) / 1000;
 
 const ffmpeg = hasFfmpeg();
@@ -352,16 +353,17 @@ const loadMusic = (name) => {
   if (!ffmpeg || !existsSync(file) || !existsSync(info)) return null;
   return { audio: decodeFile(file), ...JSON.parse(readFileSync(info, 'utf8')) };
 };
-// コーナーごとに流す曲（tools/make-bgm.mjs の CUES の名前）。全体を朝のlo-fiでそろえる。
-const musicFor = { op: 'morning2', news: 'morning1', trivia: 'morning3', ed: 'morning2' };
-const OPENING = new Set(['op', 'ed']); // イントロから鳴らし、話していないときは大きめに流す章
-const generated = Object.fromEntries([...new Set(Object.values(musicFor))].map((name) => [name, loadMusic(name)]));
+// 番組の頭から終わりまで、1曲（tools/make-bgm.mjs の CUES の名前）を途切れさせずに流し続ける。
+// コーナーが変わっても曲は替えず、音量だけを変える。
+const BGM = 'morning1';
+const OPENING = new Set(['op', 'ed']); // 話していないときは大きめに流す章
+const generated = { [BGM]: loadMusic(BGM) };
 
 const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
 const chapters = [];
 const lines = []; // { who, start, end, face, pose }
 const voices = []; // { at, pcm }
-const beds = []; // { name, start, end }
+const beds = []; // { chapter, start, end } 章ごとのBGMの音量の区間
 const voiceUsed = { voicevox: 0, beep: 0 };
 let openCard = null;
 let t = INTRO;
@@ -373,11 +375,11 @@ for (const entry of script) {
     const chapterStart = first ? 0 : t;
     chapters.push({ ...entry.chapter, start: round(chapterStart) });
     if (!first) {
-      // 前のコーナーの曲を下げながら次の曲を入れ、セリフの前に少し曲だけを聞かせる。
-      beds[beds.length - 1].end = t + 0.8;
+      // 同じ曲のまま、前の章の音量から次の章の音量へ XFADE 秒かけて移し、セリフの前に少し曲だけを聞かせる。
+      beds[beds.length - 1].end = t + XFADE / 2;
       t += BUMPER;
     }
-    beds.push({ chapter: entry.chapter.id, name: musicFor[entry.chapter.id], start: first ? 0 : chapterStart - 0.2, end: 0 });
+    beds.push({ chapter: entry.chapter.id, start: first ? 0 : chapterStart - XFADE / 2, end: 0 });
     continue;
   }
   if (entry.item) {
@@ -427,20 +429,23 @@ for (const who of ['ryopon', 'mui']) {
   });
 }
 
-// OPとEDの曲は話していないときに大きく、コーナーの曲は小さく流す。どちらも声の間は下げる。
-// OPとEDの曲はイントロから、コーナーの曲はループの頭から鳴らす。
-// 声の下では、どの曲も声よりおよそ21dB小さくなる（2026-11-14、うるさいので半分に下げた）。
-const BED_GAIN = { theme: 0.46, corner: 0.225 }; // theme は OP と ED。morning2 はイントロが大きいので、半分に下げたときと同じ聞こえ方になるよう少し下げた
+// 曲はイントロから最後まで1本で鳴らし、章ごとに切り出して音量を変える。
+// OPとEDは話していないときに大きく、コーナーは小さく流す。どちらも声の間は下げる。
+// 隣の章の区間は同じ音を XFADE 秒重ねて切り替えるので、曲は途切れず音量だけが移る。
+// 声の下では、どちらも声よりおよそ21dB小さくなる（2026-11-14、うるさいので半分に下げた）。
+const BED_GAIN = { theme: 0.55, corner: 0.225 }; // theme は OP と ED。morning2 を 0.46 で流していたときと同じ大きさになるよう、曲の音量の差で合わせた
 const BED_DUCK = { theme: 0.15, corner: 0.4 };
-const placeholderLoop = (notes) => {
-  const audio = placeholderMusic(12, notes);
+const placeholderLoop = () => {
+  const audio = placeholderMusic(12, [220.0, 277.2, 329.6, 277.2]);
   return { audio, loopStart: 0, loopEnd: audio[0].length / RATE };
 };
-const placeholderNotes = { morning2: undefined, morning1: [220.0, 277.2, 329.6, 277.2], morning3: [392.0, 493.9, 587.3, 493.9] };
-const music = beds.map((bed) => {
-  const source = generated[bed.name] ?? placeholderLoop(placeholderNotes[bed.name]);
+const [bgmLeft, bgmRight] = playLoop(generated[BGM] ?? placeholderLoop(), duration, true);
+const music = beds.map((bed, i) => {
   const role = OPENING.has(bed.chapter) ? 'theme' : 'corner';
-  return { at: bed.start, audio: playLoop(source, bed.end - bed.start, role === 'theme'), gain: BED_GAIN[role], fadeIn: bed.start > 0 ? 1 : 0, fadeOut: bed.end >= duration ? 3 : 1.2, duck: BED_DUCK[role] };
+  const from = Math.max(0, Math.round(bed.start * RATE));
+  const to = Math.min(bgmLeft.length, Math.round(bed.end * RATE));
+  const last = i === beds.length - 1;
+  return { at: from / RATE, audio: [bgmLeft.slice(from, to), bgmRight.slice(from, to)], gain: BED_GAIN[role], fadeIn: i === 0 ? 0 : XFADE, fadeOut: last ? 3 : XFADE, duck: BED_DUCK[role] };
 });
 
 const audio = mix({ duration, voices, music });
