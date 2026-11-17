@@ -144,6 +144,12 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const topicText = h('span', 'topic-text');
   topicText.append(topicTag, topicTitle);
   topicBand.append(topicText, icon('list'));
+  // ニュースの話題のあいだは、帯の右に出典の記事へのリンクを出す（いつでも開けるように）。
+  const topicSource = h('a', 'topic-source', '', { target: '_blank', rel: 'noopener noreferrer' });
+  topicSource.append(h('span', '', '出典'), icon('external'));
+  topicSource.hidden = true;
+  const topicRow = h('div', 'topic-row');
+  topicRow.append(topicBand, topicSource);
 
   // ---------- 進み具合のバー ----------
   const bar = h('div', 'bar', '', { role: 'slider', tabindex: '0', 'aria-label': '再生位置', 'aria-valuemin': '0', 'aria-valuemax': String(Math.round(duration)) });
@@ -213,18 +219,46 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const track = h('div', 'track');
   track.append(bar, labels);
   const panel = h('section', 'panel', '', { 'aria-label': '操作盤' });
-  panel.append(say, topicBand, track, keys);
+  panel.append(say, topicRow, track, keys);
+
+  /** 話題ごとの出典（ニュースの話題だけ）。その話題の頭に始まるカードの出典を使う。 */
+  const sourceOfTopic = topics.map((topic) => {
+    if (topic.item < 0) return undefined;
+    const card = (episode.tracks.card ?? []).find((seg) => Math.abs(seg.start - topic.start) < 0.05);
+    const url = card?.source && safeUrl(card.source.url);
+    return card?.source && url ? { name: card.source.name, url } : undefined;
+  });
 
   // ---------- 番組の終わり ----------
-  const ending = h('div', 'ending glass');
+  // 舞台全体をぼかし、その上に今日の話題の一覧を出す。行を押すと、その話題から聞き直せる。
+  const ending = h('div', 'ending', '', { role: 'region', 'aria-label': '今日の放送のまとめ' });
   ending.hidden = true;
+  const endingCard = h('div', 'ending-card glass');
+  const endingList = h('div', 'ending-list');
+  topics.forEach((topic, i) => {
+    const id = chapters[topic.chapter].id;
+    // OP と ED、話題のあるコーナーの前置きは載せない（中身のある話題だけ）。
+    if (id === 'op' || id === 'ed' || (topic.item < 0 && (chapters[topic.chapter].items?.length ?? 0) > 0)) return;
+    const row = h('div', 'ending-row');
+    const button = h('button', 'ending-jump', '', { type: 'button' });
+    button.append(h('span', 'ending-tag', shortName(topic.chapter)), h('span', 'ending-title', topic.title), h('span', 'ending-time', formatTime(topic.start)));
+    button.addEventListener('click', () => {
+      jump(topic.start, 0.12, 0.3);
+      void audio.play().catch(() => {});
+    });
+    row.append(button);
+    const source = sourceOfTopic[i];
+    if (source) row.append(externalLink(`出典 ${source.name}`, source.url, 'ending-source'));
+    endingList.append(row);
+  });
   const endingLetter = h('button', 'btn btn-pill', 'おたより', { type: 'button' });
   const endingNext = h('button', 'btn btn-pill btn-pill-dark', '次の回', { type: 'button' });
   endingLetter.addEventListener('click', () => host.openLetter(episode));
   endingNext.addEventListener('click', () => host.next());
   const endingKeys = h('div', 'ending-keys');
   endingKeys.append(endingLetter, endingNext);
-  ending.append(h('p', 'ending-text', 'おしまい。また明日'), endingKeys);
+  endingCard.append(h('p', 'ending-heading', '今日の放送'), endingList, endingKeys);
+  ending.append(endingCard);
 
   // ---------- 番組表 ----------
   const programSheet = makeSheet(`番組表・${day}`);
@@ -491,6 +525,13 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
       topicTitle.textContent = topic.title;
       if (!first && !still()) {
         topicText.animate([{ translate: '28px 0', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 200, easing: EASE });
+      }
+      const source = sourceOfTopic[topicIndex];
+      topicSource.hidden = !source;
+      if (source) {
+        topicSource.href = source.url;
+        topicSource.title = `出典 ${source.name}`;
+        topicSource.setAttribute('aria-label', `出典 ${source.name} を新しいタブで開く`);
       }
       programRows.forEach((row) => row.removeAttribute('aria-current'));
       rowOfTopic[topicIndex]?.setAttribute('aria-current', 'true');

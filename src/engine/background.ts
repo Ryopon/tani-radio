@@ -76,6 +76,8 @@ export class ProceduralBackground {
   }
 
   private readonly track = (event: PointerEvent): void => {
+    // 視差はマウスだけ。指の動き（画面を下へスワイプして閉じる途中など）で景色がずれないようにする。
+    if (event.pointerType !== 'mouse') return;
     this.pointer[0] = (event.clientX / innerWidth - 0.5) * 2;
     this.pointer[1] = (event.clientY / innerHeight - 0.5) * 2;
   };
@@ -178,9 +180,11 @@ export class ProceduralBackground {
     const gl = this.gl;
     const u = this.uniforms;
     const canvasRect = this.el.getBoundingClientRect();
+    // 親が拡縮されているとき（スワイプで閉じる途中など）、画面座標は拡縮後の値になる。キャンバスの中の座標（拡縮前）に戻す。
+    const k = canvasRect.width / width || 1;
     gl.viewport(0, 0, w, h);
     gl.uniform2f(u.uRes, w, h);
-    gl.uniform3f(u.uStage, (stage.left - canvasRect.left) * dpr, (stage.top - canvasRect.top) * dpr, stage.width * dpr);
+    gl.uniform3f(u.uStage, ((stage.left - canvasRect.left) / k) * dpr, ((stage.top - canvasRect.top) / k) * dpr, (stage.width / k) * dpr);
     gl.uniform1f(u.uTime, step / FPS);
     gl.uniform1f(u.uDay, TIMES[spec.time ?? 'morning']);
     gl.uniform1f(u.uSeason, SEASONS[this.season]);

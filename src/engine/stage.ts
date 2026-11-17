@@ -331,7 +331,9 @@ export class Stage {
     };
     const look = this.lookTargets(t, now);
 
-    const scene = activeAt(tracks.scene, t);
+    // 番組の最後（区間の終わりちょうど）を過ぎても、最後の場面の背景を出したままにする。
+    const scenes = tracks.scene ?? [];
+    const scene = activeAt(scenes, t) ?? [...scenes].reverse().find((seg) => seg.start <= t);
     const procedural = this.procedural;
     const spec = procedural && !procedural.lost ? scene?.procedural : undefined;
     if (procedural) procedural.el.hidden = !spec;

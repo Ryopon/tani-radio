@@ -459,7 +459,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       } else if (touch.clientX >= innerWidth - EDGE_WIDTH) {
         // 右端の帯から始めた指。動かさずに離せば、帯の下にあるものを押したことになる。
         gesture = { kind: 'edge', ...base };
-      } else if (player && player.el.contains(target) && !target.closest('.bar, .panel button')) {
+      } else if (player && player.el.contains(target) && !target.closest('.bar, .panel button, .panel a, .ending-list')) {
         gesture = { kind: 'dismiss', ...base };
       }
     },
