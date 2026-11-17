@@ -3,8 +3,12 @@
   "version": 1,
   "date": "2026-11-14",
   "title": "サンプル放送",
-  "note": "再生エンジンの動作確認用の短い回。ニュースと出典は架空。尺のチェックは外して作る。",
-  "scene": { "kind": "valley", "time": "morning", "weather": "clear" },
+  "note": "再生エンジンの動作確認用の短い回。ニュースと出典は架空。尺のチェックは外して作る。ニュースの1本目に星が降る仕掛け（タップで反応）、2本目にわざと壊した仕掛けを入れてある。",
+  "scene": {
+    "kind": "valley",
+    "time": "morning",
+    "weather": "clear"
+  },
   "corners": [
     {
       "id": "op",
@@ -19,32 +23,64 @@
       "topics": [
         {
           "title": "サンプルニュース その1",
-          "source": { "title": "サンプルの出典", "name": "サンプル", "url": "https://example.com/" },
-          "card": { "title": "会話枠と番組表が音声に合わせて動く", "body": "画面の状態は、音声の再生位置から毎フレーム計算しています。" },
+          "source": {
+            "title": "サンプルの出典",
+            "name": "サンプル",
+            "url": "https://example.com/"
+          },
+          "card": {
+            "title": "会話枠と番組表が音声に合わせて動く",
+            "body": "画面の状態は、音声の再生位置から毎フレーム計算しています。"
+          },
           "lines": [
             { "who": "ryopon", "text": "最初のニュースです。会話枠と番組表が、音声に合わせて動きます。", "pose": "point" },
             { "who": "mui", "text": "（いいね！）", "face": "smile", "pose": "earsUp", "emote": "exclaim" },
             { "who": "ryopon", "text": "番組表の行を押すと、その場所へ移れます。" }
-          ]
+          ],
+          "custom": {
+            "module": "stars.js",
+            "interactive": true
+          }
         },
         {
           "title": "サンプルニュース その2",
-          "source": { "title": "サンプルの出典", "name": "サンプル", "url": "https://example.com/" },
-          "card": { "title": "キャラクターをつつける", "body": "つつくと反応します。番組の進行には影響しません。" },
+          "source": {
+            "title": "サンプルの出典",
+            "name": "サンプル",
+            "url": "https://example.com/"
+          },
+          "card": {
+            "title": "キャラクターをつつける",
+            "body": "つつくと反応します。番組の進行には影響しません。"
+          },
           "lines": [
             { "who": "ryopon", "text": "次のニュースです。キャラクターをつつくと、反応します。", "emote": "idea" },
             { "who": "mui", "text": "（ほんとだ）", "pose": "lean", "emote": "heart" },
             { "who": "ryopon", "text": "つついても、番組の進行は変わりません。", "face": "smile", "emote": "sparkle" }
-          ]
+          ],
+          "custom": {
+            "module": "broken.js"
+          }
         }
       ]
     },
     {
       "id": "trivia",
-      "theme": { "name": "うさぎの耳", "genre": "生き物" },
+      "theme": {
+        "name": "うさぎの耳",
+        "genre": "生き物"
+      },
       "references": [
-        { "title": "サンプルの参考ソース1", "name": "サンプル", "url": "https://example.com/" },
-        { "title": "サンプルの参考ソース2", "name": "サンプル", "url": "https://example.org/" }
+        {
+          "title": "サンプルの参考ソース1",
+          "name": "サンプル",
+          "url": "https://example.com/"
+        },
+        {
+          "title": "サンプルの参考ソース2",
+          "name": "サンプル",
+          "url": "https://example.org/"
+        }
       ],
       "lines": [
         { "who": "ryopon", "text": "続いて、知らないことを知ろうのコーナーです。", "pose": "handToMouth" }

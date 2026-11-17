@@ -1,14 +1,13 @@
 import { ProceduralBackground, type Shadow } from './background';
-import { Character, preload, type Box } from './character';
+import { Character, fitBox, preload, type Box } from './character';
+import { CustomLayer } from './custom';
 import { activeAt, type Seg } from './timeline';
 import type { Episode, Who } from './types';
 
-/**
- * 舞台の座標。横 1000、縦は操作盤の上端まで（docs/ui-design.md の「舞台の配置」で 390×844 の画面の y 481）。
- * 設計の px（390 幅）を 1000/390 倍した値で置く。
- */
-export const STAGE_W = 1000;
-export const STAGE_H = 1234;
+import { STAGE_H, STAGE_W } from './stage-size';
+
+export { STAGE_H, STAGE_W };
+/** 設計の px（390 幅）を 1000/390 倍した値で置く。 */
 const DESIGN = STAGE_W / 390;
 const box = (x0: number, y0: number, x1: number, y1: number): Box => ({
   left: x0 * DESIGN,
@@ -22,6 +21,14 @@ const SLOTS: Record<Who, Box> = {
   mui: box(235, 327, 360, 467),
 };
 const WHOS: Who[] = ['ryopon', 'mui'];
+
+/** 足元の影（舞台座標の x, y, 横半径）。b は立ち絵の位置。 */
+const shadowOf = (b: Box): Shadow => [b.left + b.width / 2, b.top + b.height - 4, b.width * 0.36] as const;
+
+/** リグの大きさ（rig.json の width、height）から、二人の足元の影を求める。背景の静止画の書き出しで使う。 */
+export function shadowsFor(sizes: Record<Who, { width: number; height: number }>): Shadow[] {
+  return WHOS.map((who) => shadowOf(fitBox(SLOTS[who], sizes[who].width, sizes[who].height)));
+}
 
 /** ポインタが止まってから、そちらを見続ける時間（ミリ秒）。 */
 const POINTER_HOLD = 4000;
@@ -94,6 +101,11 @@ export class Stage {
   private readonly noise = document.createElement('canvas');
   private readonly noiseWrap = document.createElement('div');
   private tuning?: number;
+  /** その回だけの仕掛けを置く枠の入れ物と、その制御。仕掛けのない回では undefined。 */
+  private readonly customEl = document.createElement('div');
+  private readonly custom?: CustomLayer;
+  /** 仕掛けからの、期限つきの表情の指示。台本の状態は変えず、期限が来たら台本の表情に戻る。 */
+  private readonly overrides: Partial<Record<Who, { face: string; until: number }>> = {};
 
   static async create(episode: Episode, base: URL): Promise<Stage> {
     const [[ryopon, mui], emotes] = await Promise.all([
@@ -117,10 +129,7 @@ export class Stage {
     this.background.draggable = false;
     inner.append(this.background);
     if (this.procedural) this.el.append(this.procedural.el);
-    this.shadows = WHOS.map((who) => {
-      const b = chars[who].box;
-      return [b.left + b.width / 2, b.top + b.height - 4, b.width * 0.36] as const;
-    });
+    this.shadows = WHOS.map((who) => shadowOf(chars[who].box));
 
     for (const who of WHOS) {
       const char = chars[who];
@@ -151,7 +160,24 @@ export class Stage {
     this.bubble.style.right = `${STAGE_W - Math.min(STAGE_W - 24, mui.left + mui.width + 30)}px`;
     this.bubble.style.bottom = `${STAGE_H - mui.top + 16}px`;
     this.bubble.setAttribute('aria-hidden', 'true');
-    inner.append(this.pokeMark, this.bubble);
+    // 仕掛けの枠はキャラクターの上、記号と吹き出しの下。会話枠と操作盤は舞台の外にあるので、枠に覆われない。
+    this.customEl.className = 'custom-layer';
+    inner.append(this.customEl, this.pokeMark, this.bubble);
+    if (episode.tracks.custom?.length) {
+      this.custom = new CustomLayer(episode.tracks.custom, {
+        layer: this.customEl,
+        base,
+        faces: { ryopon: chars.ryopon.faceNames, mui: chars.mui.faceNames },
+        face: (who, face, until) => {
+          this.overrides[who] = { face, until };
+        },
+        sound: (who) => this.onPoke?.(who),
+        clearFaces: () => {
+          delete this.overrides.ryopon;
+          delete this.overrides.mui;
+        },
+      });
+    }
     this.el.append(inner);
 
     // 選局の砂嵐。舞台にだけ重ね、操作盤には重ねない。
@@ -173,6 +199,7 @@ export class Stage {
     document.removeEventListener('pointermove', this.track);
     document.removeEventListener('pointerdown', this.track);
     if (this.tuning) cancelAnimationFrame(this.tuning);
+    this.custom?.destroy();
     this.procedural?.destroy();
     this.el.remove();
   }
@@ -278,8 +305,14 @@ export class Stage {
     return { ryopon: this.chars.mui.faceCenter, mui: this.chars.ryopon.faceCenter };
   }
 
-  render(t: number, now: number): void {
+  /** 再生位置 t の画面にする。playing は再生中か（仕掛けの応答の監視に使う）。 */
+  render(t: number, now: number, playing = true): void {
     const tracks = this.episode.tracks;
+    this.custom?.render(t, playing);
+    const override = (who: Who): string | undefined => {
+      const o = this.overrides[who];
+      return o && now < o.until ? o.face : undefined;
+    };
     const look = this.lookTargets(t, now);
 
     const scene = activeAt(tracks.scene, t);
@@ -299,7 +332,7 @@ export class Stage {
 
     this.chars.ryopon.render(
       {
-        face: activeAt(tracks.ryoponFace, t)?.face ?? 'neutral',
+        face: override('ryopon') ?? activeAt(tracks.ryoponFace, t)?.face ?? 'neutral',
         pose: activeAt(tracks.ryoponPose, t)?.pose ?? 'default',
         mouth: activeAt(tracks.ryoponMouth, t)?.shape ?? 'closed',
         lookAt: look.ryopon,
@@ -308,7 +341,7 @@ export class Stage {
     );
     this.chars.mui.render(
       {
-        face: activeAt(tracks.muiFace, t)?.face ?? 'neutral',
+        face: override('mui') ?? activeAt(tracks.muiFace, t)?.face ?? 'neutral',
         pose: activeAt(tracks.muiPose, t)?.pose ?? 'default',
         mouth: 'closed',
         lookAt: look.mui,

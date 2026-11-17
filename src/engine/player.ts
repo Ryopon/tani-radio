@@ -453,7 +453,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     }
     const t = audio.currentTime;
     const now = performance.now();
-    stage.render(t, now);
+    stage.render(t, now, !audio.paused);
 
     // 会話枠。台詞の合間も直前の台詞を出したままにして、枠が点滅しないようにする。
     const line = lastStarted(episode.tracks.subtitle, t);

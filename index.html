@@ -6,6 +6,12 @@
     <meta name="theme-color" content="#f2f2f0" />
     <!-- 検索エンジンには載せない（tasks/18）。robots.txt で止めると、この指定が読まれなくなるので置かない。 -->
     <meta name="robots" content="noindex, nofollow" />
+    <!--
+      その回だけの仕掛けの枠（sandbox 付きの iframe）が、外のページへ移れないようにする（src/engine/custom.ts）。
+      本番ではこれに加えて、Worker が応答ヘッダーで全体の CSP を付ける（docs/engine-design.md の「その回だけの仕掛け」）。
+      script-src はここに書かない（Vite の開発サーバーが動かなくなるため）。
+    -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self'; object-src 'none'; base-uri 'none'" />
     <title>わくてく たにらじお！</title>
     <meta name="description" content="毎朝8時ごろに届く、約10分のラジオ番組。りょぽんと、しゃべらないうさぎのむいちゃんが、わくわくするテクノロジーの話題をお届けします。" />
     <meta name="application-name" content="わくてく たにらじお！" />

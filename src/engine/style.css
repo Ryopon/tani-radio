@@ -1173,3 +1173,16 @@ a {
     transition: none;
   }
 }
+
+/* その回だけの仕掛けの枠（src/engine/custom.ts）。位置と大きさは舞台座標で、仕掛けごとに決める。 */
+.custom-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.custom-frame {
+  position: absolute;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}

@@ -15,10 +15,12 @@
 //   --no-history           過去回の記録（local/history.json）と照らし合わせず、記録にも残さない（試しの生成）
 //
 // 番号を省くと、過去回の記録から次の番号を振る。カードの画像（card.image）は、台本と同じフォルダの img/ から写す。
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildEpisode } from './episode.mjs';
+import { openStillRenderer } from './background-still.mjs';
+import { checkCustomSource } from './custom-check.mjs';
 import { HISTORY_FILE, checkHistory, entryOf, lockDate, nextNumber, readHistory, recordEpisode } from './history.mjs';
 import { checkScript, isDate, readScript } from './script.mjs';
 import { checkLength, validateEpisode } from './validate-episode.mjs';
@@ -47,6 +49,8 @@ export function rigNames(charsDir) {
  *   同じニュース・雑学のテーマ・おたより・同じ日の二重生成を止め、番号を記録から決め、できたら記録に足す（tools/history.mjs）。
  * options.assetsDir: 台本の card.image が指す画像を探すフォルダ（その下の img/）。
  * options.lengthWarnOnly: 尺が外れても止めずに警告にする（サンプル回）。
+ * options.stills: 背景の静止画を描く道具（tools/background-still.mjs の openStillRenderer）。渡すと img/bg.webp と img/thumb.jpg を書き、
+ *   WebGL が使えないときの背景にする。
  */
 export async function makeEpisode(script, options) {
   const { outDir, force = false, skipLength = false, lengthWarnOnly = false, allowPlaceholder = false, log = console.log } = options;
@@ -61,9 +65,26 @@ export async function makeEpisode(script, options) {
   if (!skipLength) log(`  台本チェック: 合格（字数から見積もった長さ 約${Math.round(checked.stats.estimate)}秒、mui ${checked.stats.mui}回）`);
 
   // カードの画像は、音声を作る前にあるかを確かめる。
-  const images = [...new Set(script.corners.flatMap((c) => (c.topics ?? []).map((t) => t.card?.image).filter(Boolean)))];
-  const missingImages = images.filter((name) => !options.assetsDir || !existsSync(join(options.assetsDir, name)));
-  if (missingImages.length) throw new Error(`カードの画像がありません: ${missingImages.join('、')}（${options.assetsDir ?? '画像のフォルダが指定されていません'}）`);
+  // カードの画像と、その回だけの仕掛け（とその画像）は、音声を作る前にあるかを確かめる。
+  const topics = script.corners.flatMap((c) => c.topics ?? []);
+  const customs = topics.map((t) => t.custom).filter(Boolean);
+  const images = [...new Set([...topics.map((t) => t.card?.image), ...customs.flatMap((c) => c.images ?? [])].filter(Boolean))];
+  const modules = [...new Set(customs.map((c) => `custom/${c.module}`))];
+  const missingFiles = [...images, ...modules].filter((name) => !options.assetsDir || !existsSync(join(options.assetsDir, name)));
+  if (missingFiles.length) throw new Error(`台本が使うファイルがありません: ${missingFiles.join('、')}（${options.assetsDir ?? 'フォルダが指定されていません'}）`);
+  // 静的チェックに落ちた仕掛けは外して、仕掛けなしで作る（壊れても番組本体は止まらない）。
+  const dropped = new Set();
+  for (const name of modules) {
+    const problems = checkCustomSource(readFileSync(join(options.assetsDir, name), 'utf8'));
+    if (!problems.length) continue;
+    dropped.add(name);
+    log(`  警告 その回だけの仕掛け ${name} を外します（${problems.join('、')}）`);
+  }
+  if (dropped.size) {
+    script = structuredClone(script);
+    for (const topic of script.corners.flatMap((c) => c.topics ?? [])) if (topic.custom && dropped.has(`custom/${topic.custom.module}`)) delete topic.custom;
+    modules.splice(0, modules.length, ...modules.filter((name) => !dropped.has(name)));
+  }
 
   const unlock = options.history ? lockDate(script.date) : () => {};
   const tmp = join(dirname(outDir), `.tmp-${script.date}-${process.pid}`);
@@ -87,14 +108,15 @@ export async function makeEpisode(script, options) {
       characters: { ryopon: `${charsUrl}ryopon/`, mui: `${charsUrl}mui/` },
       emotes: emotesUrl,
       number,
-      background: options.background,
+      background: options.stills ? 'img/bg.webp' : options.background,
       allowPlaceholder,
       stems: options.stems,
       log: options.verbose ? log : undefined,
     });
     for (const note of built.notes) log(`  ${note}`);
+    if (options.stills) await options.stills.render(script.scene ?? { kind: 'valley' }, script.date, tmp);
     // 回のフォルダに添えるファイル（背景の静止画、カードの画像）。名前は呼ぶ側と台本チェックが決めたものだけ。
-    const extra = { ...options.extraFiles, ...Object.fromEntries(images.map((name) => [name, join(options.assetsDir, name)])) };
+    const extra = { ...options.extraFiles, ...Object.fromEntries([...images, ...modules].map((name) => [name, join(options.assetsDir, name)])) };
     for (const [name, from] of Object.entries(extra)) {
       mkdirSync(dirname(join(tmp, name)), { recursive: true });
       copyFileSync(from, join(tmp, name));
@@ -117,9 +139,9 @@ export async function makeEpisode(script, options) {
     // 置けなかったときは、退避したものを元に戻してから止める。
     const old = `${tmp}-old`;
     const hadOld = existsSync(outDir);
-    if (hadOld) renameSync(outDir, old);
+    if (hadOld) renameWithRetry(outDir, old);
     try {
-      renameSync(tmp, outDir);
+      renameWithRetry(tmp, outDir);
     } catch (error) {
       if (hadOld) renameSync(old, outDir);
       throw new Error(`${outDir} に置けませんでした（${error.code ?? error.message}）。ほかのプログラムがフォルダを開いていないか確かめてください`, { cause: error });
@@ -130,6 +152,29 @@ export async function makeEpisode(script, options) {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
     unlock();
+  }
+}
+
+/**
+ * フォルダの名前を変える。Windows では、ウイルス対策や開発サーバーの監視が中のファイルを一瞬つかんでいて
+ * EPERM・EBUSY になることがあるので、少し待って数回やり直す。
+ */
+function renameWithRetry(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      if (attempt >= 8) {
+        // それでも変えられないときは、写してから元を消す（移し先がまだ無いときだけ。途中で止まると半端なフォルダが残りうる）。
+        if (existsSync(to)) throw error;
+        cpSync(from, to, { recursive: true });
+        rmSync(from, { recursive: true, force: true });
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
   }
 }
 
@@ -161,20 +206,31 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (number !== undefined && !(Number.isInteger(number) && number > 0)) throw new Error('--number は1以上の整数にしてください');
     const outDir = resolve(value('--out') ?? join(ROOT, 'episodes', date));
     console.log(`${file} から ${outDir} を作ります`);
+    // 背景の静止画は Chrome で描く。描けなければ止まる（--allow-placeholder のときは静止画なしで続ける）。
+    const charsDir = value('--chars-dir') ? resolve(value('--chars-dir')) : join(ROOT, 'public', '_sample', 'chars');
+    let stills;
+    try {
+      stills = await openStillRenderer(charsDir);
+    } catch (error) {
+      if (!args.includes('--allow-placeholder')) throw error;
+      console.warn(`  警告 ${error.message}。静止画の背景なしで作ります`);
+    }
     const episode = await makeEpisode(script, {
+      stills,
       outDir,
       number,
       force: args.includes('--force'),
       skipLength: args.includes('--skip-length'),
       allowPlaceholder: args.includes('--allow-placeholder'),
       charsUrl: value('--chars-url'),
-      charsDir: value('--chars-dir') && resolve(value('--chars-dir')),
+      charsDir,
       emotesUrl: value('--emotes-url'),
       stems: value('--stems') && resolve(value('--stems')),
       assetsDir: dirname(resolve(file)),
       history: args.includes('--no-history') ? undefined : HISTORY_FILE,
       verbose: true,
     });
+    await stills?.close();
     console.log(`できました: ${outDir}（${episode.duration}秒）`);
   } catch (error) {
     console.error(`生成を止めました: ${error.message}`);

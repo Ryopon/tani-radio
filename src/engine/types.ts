@@ -63,6 +63,19 @@ export interface Tracks {
   emote?: (Seg & { who: Who; symbol: string })[];
   scene?: SceneSeg[];
   card?: CardSeg[];
+  /** その回だけの仕掛け（src/engine/custom.ts）。 */
+  custom?: CustomSeg[];
+}
+
+/**
+ * その回だけの仕掛けの区間。module は回のフォルダの custom/*.js、images は仕掛けが使う回のフォルダの img/ の画像。
+ * rect は枠の位置（舞台座標の [x, y, 幅, 高さ]、省くと舞台全体）。interactive が true のときだけ枠がタップを受ける。
+ */
+export interface CustomSeg extends Seg {
+  module: string;
+  images?: string[];
+  rect?: [number, number, number, number];
+  interactive?: boolean;
 }
 
 export interface Episode {

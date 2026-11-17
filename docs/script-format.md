@@ -66,6 +66,7 @@ AI が毎朝書く台本ファイルの形式。生成ツール（`tools/make-ep
 | `lines` | ○ | セリフの並び |
 | `source` | ニュースは○ | 元記事。`{ "title": "記事名", "name": "媒体名", "url": "https://…" }`。番組表の話題の下に「出典 媒体名」として、「免責事項とクレジット」に記事名つきで出る。記事名をそのまま出すのはここだけ |
 | `card` | | 舞台に出すカード（置き場所は未定。[ui-design.md](ui-design.md) の「決めていないこと」）。`{ "title": "…", "body": "…", "image": "img/…" }`。見出しと本文も記事を写さず、自分の言葉で書く。省くと、ニュースでは `title` と出典だけのカードを作る |
+| `custom` | | その回だけの仕掛け。`{ "module": "stars.js", "images": ["img/star.png"], "interactive": true, "rect": [x, y, 幅, 高さ] }`。その話題のあいだ、舞台の上で動く。`module` は台本と同じフォルダの `custom/` に置いたファイルの名前、`rect` は省くと舞台全体、`interactive` は枠がタップを受けるか（省くと受けない）。書き方は [engine-design.md](engine-design.md) の「その回だけの仕掛け」 |
 | `letter` | おたよりは○ | `{ "id": "受付の番号", "nickname": "ニックネーム" }`。本文は `lines` で ryopon が読む。`id` は採用したおたよりの照合用で、`episode.json` には書き出さない |
 
 `card.image` は、その回のフォルダの `img/` に置いた画像の名前（`img/英数字.png` の形。`png`、`jpg`、`webp`、`svg`）。使ってよい画像の条件は [10](../tasks/10-news-sources-and-images.md)。迷ったら `null` にする。

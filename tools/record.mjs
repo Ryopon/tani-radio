@@ -18,8 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { launchChrome, startServer, trackProgramAudio } from './browser.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -38,16 +37,10 @@ const SCALE = 2;
 const ARCHIVE_HOLD = 3; // 押す前にアーカイブ画面を見せる秒数
 const ENDING_HOLD = 3; // 「おしまい」が出てから止めるまでの秒数
 
-const server = await createServer({ root: ROOT, logLevel: 'warn', server: { port: 5190, strictPort: false } });
-await server.listen();
-const site = server.resolvedUrls.local[0];
+const server = await startServer();
+const site = server.url;
 
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-  headless: true,
-  ignoreDefaultArgs: ['--mute-audio'],
-  args: ['--auto-accept-this-tab-capture', '--autoplay-policy=no-user-gesture-required'],
-});
+const browser = await launchChrome({ audio: true, args: ['--auto-accept-this-tab-capture'] });
 
 let exitCode = 0;
 const webm = join(ROOT, 'local', 'recordings', `.capture-${stamp}.webm`);
@@ -57,13 +50,7 @@ try {
   page.on('pageerror', (error) => console.error(`ページのエラー: ${error.message}`));
 
   // 番組の音声（new Audio() で作られ、DOMに入らない）を後から見つけられるようにする。
-  await page.addInitScript(() => {
-    const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function (...rest) {
-      window.__programAudio = this;
-      return play.apply(this, rest);
-    };
-  });
+  await trackProgramAudio(page);
 
   mkdirSync(dirname(webm), { recursive: true });
   const file = createWriteStream(webm);

@@ -4,6 +4,7 @@
 // ファイル名、パス、URL として使う値は許す形だけを通す。
 import { readFileSync } from 'node:fs';
 import { MUI_SOUNDS } from './audio.mjs';
+import { CUSTOM_NAME, isStageRect } from './custom-check.mjs';
 
 export const CORNER_ORDER = ['op', 'news', 'trivia', 'otayori', 'ed'];
 export const CORNER_TITLES = { op: 'オープニング', news: 'ニュース', trivia: '知らないことを知ろう', otayori: 'おたより', ed: 'エンディング' };
@@ -246,7 +247,7 @@ export function checkScript(script, options = {}) {
     topics.forEach((topic, t) => {
       const tat = `${at}.topics[${t}]`;
       if (!isObject(topic)) return err(tat, 'オブジェクトで書いてください');
-      keys(tat, topic, ['title', 'lines', 'source', 'card', 'letter', 'note']);
+      keys(tat, topic, ['title', 'lines', 'source', 'card', 'letter', 'custom', 'note']);
       text(`${tat}.title`, topic.title, { max: LIMITS.title });
       if (!(topic.lines?.length > 0)) err(`${tat}.lines`, 'セリフがありません');
       else lines(`${tat}.lines`, topic.lines, id);
@@ -260,6 +261,22 @@ export function checkScript(script, options = {}) {
           text(`${tat}.card.body`, topic.card.body, { required: false, max: LIMITS.cardBody });
           if (topic.card.image !== undefined && topic.card.image !== null && !isEpisodeAsset(topic.card.image)) {
             err(`${tat}.card.image`, 'img/ の下の画像の名前（img/英小文字と数字.png など）にしてください');
+          }
+        }
+      }
+      if (topic.custom !== undefined) {
+        const cat = `${tat}.custom`;
+        if (!isObject(topic.custom)) err(cat, '{ module, images, interactive, rect } で書いてください');
+        else {
+          keys(cat, topic.custom, ['module', 'images', 'interactive', 'rect']);
+          if (typeof topic.custom.module !== 'string' || !CUSTOM_NAME.test(topic.custom.module)) err(`${cat}.module`, '英小文字と数字の名前.js にしてください（台本と同じフォルダの custom/ に置く）');
+          if (topic.custom.images !== undefined && (!Array.isArray(topic.custom.images) || topic.custom.images.length > 8 || !topic.custom.images.every((img) => isEpisodeAsset(img)))) {
+            err(`${cat}.images`, 'img/ の下の画像の名前を8つまで並べてください');
+          }
+          if (topic.custom.interactive !== undefined && typeof topic.custom.interactive !== 'boolean') err(`${cat}.interactive`, 'true か false にしてください');
+          const r = topic.custom.rect;
+          if (r !== undefined && !isStageRect(r)) {
+            err(`${cat}.rect`, '舞台（横1000、縦1234）の中の [x, y, 幅, 高さ] にしてください');
           }
         }
       }

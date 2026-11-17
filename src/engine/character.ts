@@ -8,6 +8,14 @@ export interface Box {
   height: number;
 }
 
+/** 立ち絵の枠に、縦横比を保って足元をそろえて収めた位置。 */
+export function fitBox(slot: Box, width: number, height: number): Box {
+  const scale = Math.min(slot.width / width, slot.height / height);
+  const w = width * scale;
+  const h = height * scale;
+  return { left: slot.left + (slot.width - w) / 2, top: slot.top + slot.height - h, width: w, height: h };
+}
+
 export interface CharacterState {
   face: string;
   pose: string;
@@ -86,6 +94,12 @@ export class Character {
   readonly emoteAt: readonly [number, number];
   onPoke?: () => void;
 
+  /** 台本や仕掛けで指定できる表情の名前（つつき専用の表情を除く）。 */
+  get faceNames(): string[] {
+    const poke = new Set(this.rig.poke?.faces ?? []);
+    return Object.keys(this.rig.faces).filter((face) => !poke.has(face));
+  }
+
   private readonly poseRoot = document.createElement('div');
   private readonly bump = document.createElement('div');
   private readonly layers = new Map<string, HTMLImageElement>();
@@ -126,10 +140,8 @@ export class Character {
     private readonly base: URL,
     slot: Box,
   ) {
-    const scale = Math.min(slot.width / rig.width, slot.height / rig.height);
-    const width = rig.width * scale;
-    const height = rig.height * scale;
-    this.box = { left: slot.left + (slot.width - width) / 2, top: slot.top + slot.height - height, width, height };
+    this.box = fitBox(slot, rig.width, rig.height);
+    const scale = this.box.width / rig.width;
     const origin = rig.look?.origin ?? [0.5, 0.35];
     this.faceCenter = [this.box.left + this.box.width * origin[0], this.box.top + this.box.height * origin[1]];
     const emote = rig.emote ?? [0.85, 0.02];

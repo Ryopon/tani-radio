@@ -5,11 +5,11 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CUSTOM_MODULE as MODULE, checkCustomSource, isStageRect } from './custom-check.mjs';
 import { VOICE_CREDIT } from './audio.mjs';
 import { ASSET_IMAGE as IMAGE, BACKGROUND_IMAGE, EMOTES, cleanUrl, isDate, isEpisodeAsset } from './script.mjs';
 
 const AUDIO = /^audio\.(mp3|wav)$/;
-const MODULE = /^custom\/[a-z0-9][a-z0-9_-]*\.js$/;
 /** 区間が重なってはいけないトラック。emote は話者ごとに見る。 */
 const SEG_TRACKS = ['subtitle', 'ryoponMouth', 'ryoponFace', 'ryoponPose', 'muiFace', 'muiPose', 'scene', 'card', 'prop', 'custom'];
 
@@ -130,7 +130,22 @@ export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, all
     if (s?.source !== undefined && !cleanUrl(s.source?.url)) err(`tracks.card[${i}].source.url`, 'http(s) の URL にしてください');
   });
   (tracks.prop ?? []).forEach((s, i) => fileIn(`tracks.prop[${i}].image`, s?.image, IMAGE));
-  (tracks.custom ?? []).forEach((s, i) => fileIn(`tracks.custom[${i}].module`, s?.module, MODULE));
+  (tracks.custom ?? []).forEach((s, i) => {
+    const at = `tracks.custom[${i}]`;
+    fileIn(`${at}.module`, s?.module, MODULE);
+    if (dir && MODULE.test(s?.module ?? '') && existsSync(join(dir, s.module))) {
+      for (const problem of checkCustomSource(readFileSync(join(dir, s.module), 'utf8'))) err(`${at}.module`, problem);
+    }
+    if (s?.images !== undefined) {
+      if (!Array.isArray(s.images) || s.images.length > 8) err(`${at}.images`, '画像の名前を8つまで並べてください');
+      else s.images.forEach((img, n) => fileIn(`${at}.images[${n}]`, img, IMAGE));
+    }
+    const r = s?.rect;
+    if (r !== undefined && !isStageRect(r)) {
+      err(`${at}.rect`, '舞台の中の [x, y, 幅, 高さ] にしてください');
+    }
+    if (s?.interactive !== undefined && typeof s.interactive !== 'boolean') err(`${at}.interactive`, 'true か false にしてください');
+  });
 
   (episode.sources ?? []).forEach((s, i) => {
     if (!cleanUrl(s?.url)) err(`sources[${i}].url`, 'http(s) の URL にしてください');

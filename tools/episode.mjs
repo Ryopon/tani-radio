@@ -53,7 +53,7 @@ function loadMusic(name) {
  */
 export async function buildEpisode(script, options) {
   const { outDir, characters, emotes, allowPlaceholder = false, log = () => {} } = options;
-  const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
+  const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [], custom: [] };
   const chapters = [];
   const sources = [];
   const lines = []; // { who, start, end, face, pose }
@@ -143,7 +143,13 @@ export async function buildEpisode(script, options) {
         tracks.card.push(openCard);
       }
       if (topic.source) addSource(topic.source);
+      const topicStart = t;
       for (const [i, line] of topic.lines.entries()) await say(line, `corners[${c}].topics[${n}].lines[${i}]`);
+      // その回だけの仕掛けは、その話題のあいだ動かす。
+      if (topic.custom) {
+        const { module, images, interactive, rect } = topic.custom;
+        tracks.custom.push({ start: round(topicStart), end: round(t - GAP), module: `custom/${module}`, ...(images?.length ? { images } : {}), ...(interactive ? { interactive } : {}), ...(rect ? { rect } : {}) });
+      }
     }
     if (corner.id === 'trivia') for (const ref of corner.references ?? []) addSource(ref);
   }
@@ -223,6 +229,7 @@ export async function buildEpisode(script, options) {
     sources,
     credits,
   };
+  if (!tracks.custom.length) delete tracks.custom;
   writeFileSync(join(outDir, 'episode.json'), JSON.stringify(episode, null, 1));
   const notes = [
     `声: VOICEVOX ${used.voicevox}行${used.beep ? `、電子音 ${used.beep}行（${voiceUnavailableReason()}）` : ''}`,

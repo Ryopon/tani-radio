@@ -58,6 +58,8 @@ export function entryOf(script, { number } = {}) {
     news: (corner('news')?.topics ?? []).map((t) => ({ url: cleanUrl(t.source.url), title: t.source.title, name: t.source.name })),
     trivia: corner('trivia')?.theme ?? null,
     letters: (corner('otayori')?.topics ?? []).map((t) => t.letter.id),
+    // built: 生成できた。公開の手順（tasks/09）が published にする。重複の照合は、どちらの状態の回も相手にする。
+    status: 'built',
     generatedAt: new Date().toISOString(),
   };
 }
@@ -148,5 +150,12 @@ export function lockDate(date) {
     if (error.code !== 'EEXIST') throw error;
     throw new Error(`${date} の回は、ほかの生成が作っている途中です（${file}）。3時間たっても残っていれば、止まった生成の残りとして自動で外します`);
   }
-  return () => rmSync(file, { force: true });
+  // 外すのは自分がかけた鍵だけ（古い鍵として外され、別の生成がかけ直したものを消さないように）。
+  return () => {
+    try {
+      if (JSON.parse(readFileSync(file, 'utf8')).pid === process.pid) rmSync(file, { force: true });
+    } catch {
+      /* もう無ければ何もしない */
+    }
+  };
 }
