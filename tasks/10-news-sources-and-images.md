@@ -21,6 +21,7 @@
 
 - [x] 情報源のリストを作る（2026-11-17、[docs/news-sources.md](../docs/news-sources.md) と `tools/news-sources.json`）
 - [x] 各情報源の利用規約を確認する（自動取得の可否、要約・紹介の可否。2026-11-17、根拠のページは docs/news-sources.md の表）
+- [x] 候補が少ないので媒体を足す（2026-11-18、本人の依頼。Impress の Watch 系5媒体、ITmedia の3媒体、サイエンスポータル、理化学研究所、産業技術総合研究所、国立天文台を追加。GIZMODO JAPAN、sorae、マイナビニュース TECH+ は使わない。理由は docs/news-sources.md）
 - [x] 選定基準と避ける話題を、AIが判定できるチェックリストにする（docs/news-sources.md の「選ぶときのチェックリスト」）
 - [x] 過去回と同じニュースを避ける仕組みを決める（2026-11-17、`tools/history.mjs`。[09](09-generation-pipeline.md) の「過去回の記録」）
 - [x] 画像を使ってよい条件を明文化する（今はどの媒体の画像も使わない。NASA と PR TIMES は保留。2026-11-17 の法律まわりのレビューで、NASA の AI の出力についての節を読み落としていたのを直した）

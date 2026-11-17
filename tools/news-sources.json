@@ -1,6 +1,6 @@
 {
   "note": "ニュースの情報源の許可リスト（docs/news-sources.md）。規約を確かめた媒体だけを入れる。足すときは同じ確認をしてから。paths は許す URL のパスの頭、exclude は除くパスの頭。",
-  "checked": "2026-11-17",
+  "checked": "2026-11-18",
   "sources": [
     {
       "name": "ITmedia NEWS",
@@ -18,7 +18,7 @@
       "exclude": ["/docs/kyodonews/"],
       "feeds": ["https://www.watch.impress.co.jp/data/rss/1.0/ipw/feed.rdf"],
       "images": false,
-      "terms": "https://www.watch.impress.co.jp/docs/common/notice/1143865.html"
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
     },
     {
       "name": "JAXA",
@@ -28,6 +28,114 @@
       "feeds": ["https://www.jaxa.jp/rss/press_j.rdf"],
       "images": false,
       "terms": "https://www.jaxa.jp/policy_j.html"
+    },
+    {
+      "name": "PC Watch",
+      "domains": ["pc.watch.impress.co.jp"],
+      "paths": ["/docs/news/"],
+      "exclude": [],
+      "feeds": ["https://pc.watch.impress.co.jp/data/rss/1.0/pcw/feed.rdf"],
+      "images": false,
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
+    },
+    {
+      "name": "AV Watch",
+      "domains": ["av.watch.impress.co.jp"],
+      "paths": ["/docs/news/"],
+      "exclude": [],
+      "feeds": ["https://av.watch.impress.co.jp/data/rss/1.0/avw/feed.rdf"],
+      "images": false,
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
+    },
+    {
+      "name": "ケータイ Watch",
+      "domains": ["k-tai.watch.impress.co.jp"],
+      "paths": ["/docs/news/"],
+      "exclude": [],
+      "feeds": ["https://k-tai.watch.impress.co.jp/data/rss/1.0/ktw/feed.rdf"],
+      "images": false,
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
+    },
+    {
+      "name": "窓の杜",
+      "domains": ["forest.watch.impress.co.jp"],
+      "paths": ["/docs/news/"],
+      "exclude": [],
+      "feeds": ["https://forest.watch.impress.co.jp/data/rss/1.0/wf/feed.rdf"],
+      "images": false,
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
+    },
+    {
+      "name": "家電 Watch",
+      "domains": ["kaden.watch.impress.co.jp"],
+      "paths": ["/docs/news/"],
+      "exclude": [],
+      "feeds": ["https://kaden.watch.impress.co.jp/data/rss/1.0/kdw/feed.rdf"],
+      "images": false,
+      "terms": "https://www.watch.impress.co.jp/guide/index.htm"
+    },
+    {
+      "name": "ITmedia AI+",
+      "domains": ["www.itmedia.co.jp"],
+      "paths": ["/aiplus/articles/", "/aiplus/article/"],
+      "exclude": [],
+      "feeds": ["https://rss.itmedia.co.jp/rss/2.0/aiplus.xml"],
+      "images": false,
+      "terms": "https://www.itmedia.co.jp/info/rule/"
+    },
+    {
+      "name": "ITmedia Mobile",
+      "domains": ["www.itmedia.co.jp"],
+      "paths": ["/mobile/articles/", "/mobile/article/"],
+      "exclude": [],
+      "feeds": ["https://rss.itmedia.co.jp/rss/2.0/mobile.xml"],
+      "images": false,
+      "terms": "https://www.itmedia.co.jp/info/rule/"
+    },
+    {
+      "name": "ITmedia PC USER",
+      "domains": ["www.itmedia.co.jp"],
+      "paths": ["/pcuser/articles/", "/pcuser/article/"],
+      "exclude": [],
+      "feeds": ["https://rss.itmedia.co.jp/rss/2.0/pcuser.xml"],
+      "images": false,
+      "terms": "https://www.itmedia.co.jp/info/rule/"
+    },
+    {
+      "name": "サイエンスポータル",
+      "domains": ["scienceportal.jst.go.jp"],
+      "paths": ["/newsflash/"],
+      "exclude": [],
+      "feeds": ["https://scienceportal.jst.go.jp/feed/rss.xml"],
+      "images": false,
+      "terms": "https://scienceportal.jst.go.jp/site_policy/"
+    },
+    {
+      "name": "理化学研究所",
+      "domains": ["www.riken.jp"],
+      "paths": ["/press/"],
+      "exclude": [],
+      "feeds": ["https://www.riken.jp/feed/press_feed/"],
+      "images": false,
+      "terms": "https://www.riken.jp/terms/"
+    },
+    {
+      "name": "産業技術総合研究所",
+      "domains": ["www.aist.go.jp"],
+      "paths": ["/aist_j/press_release/"],
+      "exclude": [],
+      "feeds": ["https://www.aist.go.jp/ctl/module/mid/27/tid/75/rss.php"],
+      "images": false,
+      "terms": "https://www.aist.go.jp/aist_j/progressive/progressive.html"
+    },
+    {
+      "name": "国立天文台",
+      "domains": ["www.nao.ac.jp"],
+      "paths": ["/news/science/", "/news/topics/"],
+      "exclude": [],
+      "feeds": ["https://www.nao.ac.jp/atom.xml"],
+      "images": false,
+      "terms": "https://www.nao.ac.jp/terms/copyright.html"
     }
   ]
 }
