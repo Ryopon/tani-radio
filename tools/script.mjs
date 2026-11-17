@@ -18,9 +18,22 @@ const SCENE = { kind: ['valley'], season: ['spring', 'summer', 'autumn', 'winter
 /** 字数の上限（コードポイントで数える）。 */
 export const LIMITS = { title: 30, ryopon: 60, mui: 12, cardTitle: 40, cardBody: 120, nickname: 20, sourceTitle: 120, sourceName: 40 };
 /** mui の心の声の回数と、ryopon が mui に触れる回数の上限（docs/characters.md）。 */
-export const COUNTS = { muiMin: 6, muiMax: 24, mentionMax: 5 };
+export const COUNTS = { muiMin: 10, muiMax: 36, mentionMax: 5 };
 /** 読み上げの速さの見積もり（字/秒）と、読む前に止める長さ（秒）。 */
 export const CHARS_PER_SECOND = 7;
+/** セリフとセリフの間（秒）。VOICEVOX の音声には、このほかに前後0.1秒ずつの無音がある。 */
+export const LINE_GAP = 0.7;
+/** 1つのセリフの中で、文と文の間に足す無音（秒）。 */
+export const SENTENCE_GAP = 0.4;
+
+/**
+ * 読み上げる文を、文の終わりの「。」で分ける。文と文のあいだに SENTENCE_GAP の間を置くため。
+ * 「わくてく たにらじお！の時間です」のように、文の途中に来る「！」「？」では分けない。
+ */
+export function splitSentences(text) {
+  const parts = (text.match(/[^。]+。*/g) ?? []).map((s) => s.trim()).filter((s) => s.replace(/[。、\s]/g, '') !== '');
+  return parts.length ? parts : [text];
+}
 const ESTIMATE_RANGE = [480, 720];
 
 const len = (s) => [...s].length;
@@ -158,7 +171,7 @@ export function checkScript(script, options = {}) {
     }
   }
 
-  const stats = { mui: 0, mentions: 0, ryoponChars: 0, muiLines: 0, pauses: 0, corners: {} };
+  const stats = { mui: 0, mentions: 0, ryoponChars: 0, muiLines: 0, pauses: 0, sentenceBreaks: 0, corners: {} };
   const corners = Array.isArray(script.corners) ? script.corners : [];
   if (!Array.isArray(script.corners)) err('corners', '配列で書いてください');
   const ids = corners.map((c) => c?.id);
@@ -187,7 +200,10 @@ export function checkScript(script, options = {}) {
       if (text(`${at}.text`, line.text, { max: LIMITS[who] })) {
         if (who === 'ryopon') {
           stats.ryoponChars += len(line.read ?? line.text);
+          stats.sentenceBreaks += splitSentences(line.read ?? line.text).length - 1;
           if (line.text.includes('むい')) stats.mentions++;
+          // 「〇〇によると」で始めない。出典は画面のカードと番組表に出す（docs/characters.md の「ニュース」）。
+          if (`${line.text}${line.read ?? ''}`.includes('によると')) err(`${at}.text`, '「〇〇によると」は使わないでください。出典は画面のカードと番組表に出ます。伝聞は「〜だそうです」「〜と発表しました」で言ってください');
         } else {
           stats.mui++;
           stats.muiLines++;
@@ -340,7 +356,7 @@ export function checkScript(script, options = {}) {
 
   // 読み上げる前の長さの見積もり。大きく外れていれば、音声を作る前に止める。
   const lineCount = Object.values(stats.corners).reduce((n, c) => n + c.ryopon + c.mui, 0);
-  stats.estimate = Math.round(stats.ryoponChars / CHARS_PER_SECOND + stats.muiLines * 1.1 + lineCount * 0.3 + stats.pauses + 4.5 + 7 + 2 * (corners.length - 1));
+  stats.estimate = Math.round(stats.ryoponChars / CHARS_PER_SECOND + stats.muiLines * 1.1 + lineCount * LINE_GAP + stats.sentenceBreaks * SENTENCE_GAP + stats.pauses + 4.5 + 7 + 2 * (corners.length - 1));
   if (!options.skipLength && (stats.estimate < ESTIMATE_RANGE[0] || stats.estimate > ESTIMATE_RANGE[1])) {
     err('台本', `字数から見積もった長さが約 ${Math.round(stats.estimate / 60 * 10) / 10} 分です。9〜11分になるよう、セリフを増減してください（ryopon の字数 ${stats.ryoponChars} 字）`);
   }

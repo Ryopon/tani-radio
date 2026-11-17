@@ -7,11 +7,35 @@ import {
   RATE, VOICE_CREDIT, beepSpeech, decodeFile, encodeMp3, encodeWav, hasFfmpeg, mix, muiSound, placeholderMusic, playLoop, speak,
   voiceUnavailableReason,
 } from './audio.mjs';
-import { CORNER_TITLES, cleanUrl } from './script.mjs';
+import { CORNER_TITLES, LINE_GAP, SENTENCE_GAP, cleanUrl, splitSentences } from './script.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 
-const GAP = 0.3; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
+const GAP = LINE_GAP; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
+
+/**
+ * セリフを文ごとに読み上げ、文と文のあいだに SENTENCE_GAP の無音を挟んでつなぐ（話す速さは変えずに、文の区切りに余白を持たせる）。
+ * どれか1文でも読み上げられなければ null。
+ */
+async function speakLine(text) {
+  const parts = [];
+  for (const sentence of splitSentences(text)) {
+    const speech = await speak(sentence);
+    if (!speech) return null;
+    parts.push(speech);
+  }
+  if (parts.length === 1) return parts[0];
+  const gap = Math.round(SENTENCE_GAP * RATE);
+  const pcm = new Float32Array(parts.reduce((n, p) => n + p.pcm.length, 0) + gap * (parts.length - 1));
+  const mouth = [];
+  let at = 0;
+  for (const part of parts) {
+    pcm.set(part.pcm, at);
+    for (const seg of part.mouth) mouth.push({ ...seg, start: seg.start + at / RATE, end: seg.end + at / RATE });
+    at += part.pcm.length + gap;
+  }
+  return { pcm, mouth };
+}
 const MUI_LINE = 1.1; // mui の心の声1つぶんの長さ
 const INTRO = 4.5; // 最初のセリフまで、曲だけが流れる時間
 const OUTRO = 7; // 最後のセリフのあと、曲を流す時間
@@ -77,7 +101,7 @@ export async function buildEpisode(script, options) {
     if (line.who === 'ryopon') {
       let speech;
       try {
-        speech = await speak(line.read ?? line.text);
+        speech = await speakLine(line.read ?? line.text);
       } catch (error) {
         throw new Error(`${where}: ryopon の読み上げに失敗しました（${error.name === 'TimeoutError' ? 'VOICEVOX が60秒応答しません' : error.message}）`, { cause: error });
       }
