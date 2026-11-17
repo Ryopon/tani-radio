@@ -13,7 +13,7 @@
 ## 生成ツール（2026-11-17）
 
 ```bash
-node tools/make-episode.mjs samples/2026-11-18.script.json --out episodes/2026-11-18/
+node tools/make-episode.mjs local/scripts/2026-11-18.script.json
 ```
 
 台本チェック → 声・効果音・BGM のミックスと `episode.json` → 形式チェック → 尺のチェック、の順に進む。どこかで失敗したら、何が起きたか（台本のどの行か、どのコーナーが何秒外れたか）を出して終了コード1で止まる。オプションはファイルの先頭にある。
@@ -27,7 +27,9 @@ node tools/make-episode.mjs samples/2026-11-18.script.json --out episodes/2026-1
 | `tools/audio.mjs` | 読み上げ、口パク、効果音、ミックス、MP3 の書き出し |
 
 - 本番では、VOICEVOX（とキャッシュ）が使えないセリフや、BGM の曲が見つからないときは止まる。電子音や合成の仮の曲で代用するのは `--allow-placeholder` を付けたときだけ（サンプル回はこれで作る）。
-- サンプル回（`npm run sample`）も、`samples/` の台本からこのツールの処理で作る。
+- サンプル回（`npm run sample`）も、`samples/` の台本からこのツールの処理で作る。見本の台本はニュースの出典が架空（example.com）で許可リストにないので、コマンドで作るときは `--allow-placeholder --no-history` を付ける。
+- 背景の静止画（`img/bg.webp`）とサムネイル（`img/thumb.jpg`）も書く（[14](14-backgrounds-and-props.md)）。Chrome が要る。
+- ニュースの出典は、許可リスト（`tools/news-sources.json`）の媒体でないと止まる（[10](10-news-sources-and-images.md)）。
 - 字数から見積もった長さは、実際の長さより10〜20秒ほど長く出る（2026-11-17、サンプル3本で確認）。
 
 ## VOICEVOXエンジン

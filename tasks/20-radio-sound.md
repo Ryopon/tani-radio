@@ -54,7 +54,7 @@ Web Audioのフィルタとノイズで近い音を作り、再生画面で「�
 ### 聴き比べページ
 
 ```bash
-node tools/make-episode.mjs samples/2026-11-18.script.json --out local/radio/episode --stems local/radio/stems --force
+node tools/make-episode.mjs samples/2026-11-18.script.json --out local/radio/episode --stems local/radio/stems --force --allow-placeholder --no-history
 ```
 
 ```bash
