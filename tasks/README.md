@@ -11,10 +11,10 @@
 | 03 | [BGMの調達とライセンス確認](03-bgm.md) | 調達 | 進行中 |
 | 04 | [ポーズの選定](04-poses.md) | 決定 | 未着手（必要になるのは05の段階4から） |
 | 05 | [キャラクター素材の制作](05-character-assets.md) | 制作 | 進行中（段階1の規格を決定） |
-| 06 | [台本用のキャラクター定義](06-character-definitions.md) | 設計 | 未着手 |
+| 06 | [台本用のキャラクター定義](06-character-definitions.md) | 設計 | 進行中（案と台本サンプル。本人の確認待ち） |
 | 07 | [技術選定](07-tech-selection.md) | 設計 | 完了 |
 | 08 | [エピソード形式と再生エンジン](08-episode-engine.md) | 設計 | 進行中 |
-| 09 | [生成・配信パイプライン](09-generation-pipeline.md) | 設計 | 未着手 |
+| 09 | [生成・配信パイプライン](09-generation-pipeline.md) | 設計 | 進行中 |
 | 10 | [ニュースの情報源と画像利用ルール](10-news-sources-and-images.md) | 設計 | 未着手 |
 | 11 | [おたより機能](11-otayori.md) | 設計 | 未着手 |
 | 12 | [雑学コーナー](12-trivia-corner.md) | 設計 | 未着手 |
@@ -22,10 +22,10 @@
 | 14 | [日替わりの背景と小物](14-backgrounds-and-props.md) | 設計 | 未着手 |
 | 15 | [公開リポジトリとライセンス](15-repository-and-license.md) | 決定 | 完了 |
 | 16 | [Cloudflareアカウントとドメインの設定](16-cloudflare-and-domain.md) | 準備 | 未着手 |
-| 17 | [番組生成ツールの実装](17-episode-generator.md) | 実装 | 進行中 |
+| 17 | [番組生成ツールの実装](17-episode-generator.md) | 実装 | 進行中（生成ツールができた。台本の形式は本人の確認待ち） |
 | 18 | [サイト本体](18-site-shell.md) | 実装 | 進行中 |
 | 19 | [公開前の確認](19-launch-checklist.md) | 確認 | 未着手 |
-| 20 | [ラジオっぽい音質](20-radio-sound.md) | 設計 | 未着手 |
+| 20 | [ラジオっぽい音質](20-radio-sound.md) | 設計 | 進行中（聴き比べページ。本人の確認待ち） |
 
 ## 進める順番の目安
 
