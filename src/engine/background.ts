@@ -112,6 +112,34 @@ export class ProceduralBackground {
     return this.el.toDataURL('image/jpeg', 0.85);
   }
 
+  /**
+   * WebGL が使えないとき用の背景の静止画（スタジオの室内と窓の外）を size×size の WebP（data URL）で描く。
+   * 生成ツールが画面なしの Chrome で呼び、回のフォルダに書き出す（tools/background-still.mjs）。
+   * 舞台（横 1000）の左上が stage[0], stage[1] に来るように描く（docs/engine-design.md の「背景の描き方」）。線のゆれと粒の動きは止める。
+   */
+  still(spec: SceneSpec, date: string, size: number, stage: readonly [number, number, number], shadows: readonly Shadow[]): string {
+    const gl = this.gl;
+    const u = this.uniforms;
+    this.el.width = size;
+    this.el.height = size;
+    gl.viewport(0, 0, size, size);
+    gl.uniform2f(u.uRes, size, size);
+    gl.uniform3f(u.uStage, stage[0], stage[1], stage[2]);
+    gl.uniform1f(u.uTime, 0);
+    gl.uniform1f(u.uDay, TIMES[spec.time ?? 'morning']);
+    gl.uniform1f(u.uSeason, SEASONS[spec.season ?? seasonOf(date)]);
+    gl.uniform1f(u.uWeather, WEATHERS[spec.weather ?? 'clear']);
+    gl.uniform1f(u.uMotion, 0);
+    gl.uniform2f(u.uPar, 0, 0);
+    const shadow = new Float32Array(6);
+    shadows.slice(0, 2).forEach((s, i) => shadow.set(s, i * 3));
+    gl.uniform3fv(u.uShadow, shadow);
+    gl.uniform1f(u.uView, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.lastKey = '';
+    return this.el.toDataURL('image/webp', 0.82);
+  }
+
   /** 描く場面。season を省くと date の季節にする。 */
   set(spec: SceneSpec, date: string, shadows: Shadow[]): void {
     this.spec = spec;

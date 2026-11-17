@@ -11,6 +11,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openStillRenderer } from './background-still.mjs';
 import { makeEpisode } from './make-episode.mjs';
 import { readScript } from './script.mjs';
 
@@ -349,8 +350,7 @@ async function build({ name, script }, strict) {
     outDir: join(out, 'ep', script.date),
     force: true,
     allowPlaceholder: true,
-    extraFiles: { 'img/bg.svg': bgFile },
-    background: 'img/bg.svg',
+    ...(stills ? { stills } : { extraFiles: { 'img/bg.svg': bgFile }, background: 'img/bg.svg' }),
     assetsDir: samplesDir,
     skipLength: !strict,
     lengthWarnOnly: true,
@@ -358,10 +358,30 @@ async function build({ name, script }, strict) {
   });
 }
 
-const built = [await build(demo, false)];
-for (const sample of full) built.push(await build(sample, true));
+// 背景の静止画は、エンジンと同じシェーダから Chrome で描く。Chrome が無い環境では仮の bg.svg を使う。
+let stills;
+try {
+  stills = await openStillRenderer(join(out, 'chars'));
+} catch (error) {
+  console.warn(`警告 ${error.message}。仮の bg.svg を使います`);
+}
+const built = [];
+try {
+  built.push(await build(demo, false));
+  for (const sample of full) built.push(await build(sample, true));
+} finally {
+  await stills?.close();
+}
 
-const list = built.map((episode) => ({ date: episode.date, title: episode.title, duration: episode.duration, public: true, scene: episode.tracks.scene[0]?.procedural }));
+const list = built.map((episode) => ({
+  date: episode.date,
+  title: episode.title,
+  duration: episode.duration,
+  public: true,
+  scene: episode.tracks.scene[0]?.procedural,
+  // 静止画を書き出せたときは、そのサムネイルを使う（一覧からの相対パス）。
+  ...(existsSync(join(out, 'ep', episode.date, 'img', 'thumb.jpg')) ? { thumbnail: `ep/${episode.date}/img/thumb.jpg` } : {}),
+}));
 const demoEpisode = built[0];
 const taken = new Set(list.map((e) => e.date));
 COPIES.forEach((item, i) => {
@@ -381,7 +401,8 @@ COPIES.forEach((item, i) => {
       date,
       title,
       audio: up(demoEpisode.audio),
-      tracks: { ...demoEpisode.tracks, scene: demoEpisode.tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
+      // その回だけの仕掛けはデモの回にだけ入れる（コピーの回のフォルダには仕掛けのファイルが無い）。
+      tracks: { ...demoEpisode.tracks, custom: undefined, scene: demoEpisode.tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
     }),
   );
   list.push({ date, title, duration: demoEpisode.duration, public: true, scene });
