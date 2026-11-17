@@ -14,9 +14,9 @@ const OUT = join(ROOT, 'local', 'mui-sounds');
 
 // 名前、説明、自動で選ばれる条件（tools/audio.mjs の autoMuiSound と同じ内容）。
 const LABELS = {
-  yes: ['肯定・ふつう', '上の条件に当たらないとき全部（笑い、無表情、note、exclaim など）'],
-  surprise: ['驚き', '表情 surprise、記号 question'],
-  question: ['疑問「ん？」', 'sound で指定したときだけ'],
+  yes: ['肯定・ふつう', 'ほかの条件に当たらないとき全部（笑い、無表情、exclaim など）'],
+  surprise: ['驚き', '表情 surprise（記号 question がないとき）'],
+  question: ['疑問「ん？」', '記号 question'],
   heart: ['ハート', '記号 heart'],
   down: ['ジト目・落ち込み・虚無', '表情 jito・void、記号 gloom'],
   cry: ['泣き', '表情 cry'],
@@ -24,7 +24,7 @@ const LABELS = {
   exclaim: ['「！」', 'sound で指定したときだけ'],
   idea: ['ひらめき「ぴこーん」', '記号 idea'],
   sparkle: ['キラキラ', '記号 sparkle'],
-  note: ['ごきげん「ふんふ〜ん」', 'sound で指定したときだけ'],
+  note: ['ごきげん「ふんふ〜ん」', '記号 note'],
   sweat: ['汗「あせあせ」', '記号 sweat'],
 };
 

@@ -265,8 +265,7 @@ export const MUI_SOUNDS = {
 
 /**
  * muiの効果音。台本の sound（MUI_SOUNDS の名前）があればそれを、なければ表情や記号から選ぶ。
- * 自動で選ぶ対応は、2026-11-17 に採用した時点の聞こえ方を変えないようにしてある。
- * laugh、exclaim、note と疑問の question は、sound で指定したときだけ鳴る。
+ * laugh と exclaim は、sound で指定したときだけ鳴る。
  */
 export function muiSound({ face, emote, sound } = {}) {
   const name = sound ?? autoMuiSound(face, emote);
@@ -277,9 +276,10 @@ export function muiSound({ face, emote, sound } = {}) {
 function autoMuiSound(face, emote) {
   if (face === 'jito' || emote === 'gloom' || face === 'void') return 'down';
   if (face === 'cry') return 'cry';
-  if (face === 'surprise' || emote === 'question') return 'surprise';
+  if (emote === 'question') return 'question';
+  if (face === 'surprise') return 'surprise';
   if (emote === 'heart') return 'heart';
-  if (emote === 'idea' || emote === 'sparkle' || emote === 'sweat') return emote;
+  if (emote === 'idea' || emote === 'sparkle' || emote === 'sweat' || emote === 'note') return emote;
   return 'yes';
 }
 
