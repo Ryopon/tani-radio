@@ -67,7 +67,8 @@ AI が毎朝書く台本ファイルの形式。生成ツール（`tools/make-ep
 | `source` | ニュースは○ | 元記事。`{ "title": "記事名", "name": "媒体名", "url": "https://…" }`。番組表の話題の下に「出典 媒体名」として、「免責事項とクレジット」に記事名つきで出る。記事名をそのまま出すのはここだけ |
 | `card` | | 舞台に出すカード（置き場所は未定。[ui-design.md](ui-design.md) の「決めていないこと」）。`{ "title": "…", "body": "…", "image": "img/…" }`。見出しと本文も記事を写さず、自分の言葉で書く。省くと、ニュースでは `title` と出典だけのカードを作る |
 | `custom` | | その回だけの仕掛け。`{ "module": "stars.js", "images": ["img/star.png"], "interactive": true, "rect": [x, y, 幅, 高さ] }`。その話題のあいだ、舞台の上で動く。`module` は台本と同じフォルダの `custom/` に置いたファイルの名前、`rect` は省くと舞台全体、`interactive` は枠がタップを受けるか（省くと受けない）。書き方は [engine-design.md](engine-design.md) の「その回だけの仕掛け」 |
-| `letter` | おたよりは○ | `{ "id": "受付の番号", "nickname": "ニックネーム" }`。本文は `lines` で ryopon が読む。`id` は採用したおたよりの照合用で、`episode.json` には書き出さない |
+| `prop` | | 小物。`{ "id": "robot", "image": "img/robot.png", "x": 0.78, "y": 0.62, "size": 160, "onTap": "note", "note": "ぴかぴかの新型" }`。その話題のあいだ舞台に出る。`x`、`y` は中心の位置（舞台に対する割合）、`size` は幅（舞台座標、60〜400）。`onTap` はタップしたときの反応（`wobble` 揺れる、`note` 説明が出る（`note` に20字まで）、`sound` 音が鳴る）。画像は台本と同じフォルダの `img/` に置く |
+| `letter` | おたよりは○ | `{ "slot": 1 }`（1通目）か `{ "slot": 2 }`。台本を書く AI はおたよりの本文を見ず、枠だけを置く。生成ツールが、おたよりを選ぶ道具の結果（`--letters`）から、受付番号、ニックネーム、見出し、セリフを差し込む（[otayori.md](otayori.md) の「流れ」）。このとき `title` と `lines` は書かなくてよい。見本（`samples/`）だけは、`{ "id", "nickname" }` と `lines` を直接書いている（`--allow-placeholder` のときだけ通る）。受付番号は `episode.json` に書き出さない。おたよりの話題には `source`、`custom`、`prop`、`card.image` を書けない |
 
 `card.image` は、その回のフォルダの `img/` に置いた画像の名前（`img/英数字.png` の形。`png`、`jpg`、`webp`、`svg`）。使ってよい画像の条件は [10](../tasks/10-news-sources-and-images.md)。迷ったら `null` にする。
 

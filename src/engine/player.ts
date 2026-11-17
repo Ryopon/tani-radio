@@ -43,6 +43,8 @@ const RATES = [1, 1.5, 2];
 const TYPE_STEP = 0.038;
 /** 前の話題のボタンで、いまの話題の頭へ戻るか前の話題へ行くかの境目（秒）。 */
 const RESTART_WINDOW = 1.5;
+/** 番組表の下に出す、AI 生成の表示（文面は src/site/notices.ts の SHORT_NOTICE と同じ。エンジンは殻に依存しないので持つ）。 */
+const AI_NOTICE = '番組の台本と声は、AIと合成音声で作っています。内容が正しいとは限りません。';
 /** 聞き終えたとみなす割合。 */
 export const FINISHED = 0.97;
 
@@ -270,7 +272,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     programSheet.close();
     host.openLetter(episode);
   });
-  const programNote = h('p', 'sheet-note', '番組の内容はAIが生成しています。');
+  const programNote = h('p', 'sheet-note', `${AI_NOTICE} `);
   const legalLink = h('button', 'link', '免責事項とクレジット', { type: 'button' });
   legalLink.addEventListener('click', () => {
     programSheet.close();
@@ -403,14 +405,16 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
 
   // つつきの反応音。番組の音声とは別に鳴らす。
   let audioContext: AudioContext | undefined;
-  stage.onPoke = (who) => {
+  const react = (sound: 'ryopon' | 'mui' | 'prop'): void => {
     try {
       audioContext ??= new AudioContext();
-      playPoke(audioContext, who);
+      playPoke(audioContext, sound);
     } catch {
       /* 音が出せなくても反応の動きは出る */
     }
   };
+  stage.onPropSound = () => react('prop');
+  stage.onPoke = (who) => react(who);
   cleanups.push(() => void audioContext?.close().catch(() => {}));
 
   // ---------- 開いたとき ----------

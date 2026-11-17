@@ -1,6 +1,7 @@
 import { ProceduralBackground, type Shadow } from './background';
 import { Character, fitBox, preload, type Box } from './character';
 import { CustomLayer } from './custom';
+import { CardLayer, PropLayer } from './props';
 import { activeAt, type Seg } from './timeline';
 import type { Episode, Who } from './types';
 
@@ -79,6 +80,8 @@ const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 export class Stage {
   readonly el = document.createElement('div');
   onPoke?: (who: Who) => void;
+  /** 小物の反応音を鳴らす（音を出せるのは操作への反応だけ）。 */
+  onPropSound?: () => void;
 
   private readonly inner = document.createElement('div');
   /** 最後にポインタが動いた位置（画面座標）と時刻。 */
@@ -104,6 +107,8 @@ export class Stage {
   /** その回だけの仕掛けを置く枠の入れ物と、その制御。仕掛けのない回では undefined。 */
   private readonly customEl = document.createElement('div');
   private readonly custom?: CustomLayer;
+  private readonly props?: PropLayer;
+  private readonly cards?: CardLayer;
   /** 仕掛けからの、期限つきの表情の指示。台本の状態は変えず、期限が来たら台本の表情に戻る。 */
   private readonly overrides: Partial<Record<Who, { face: string; until: number }>> = {};
 
@@ -162,7 +167,16 @@ export class Stage {
     this.bubble.setAttribute('aria-hidden', 'true');
     // 仕掛けの枠はキャラクターの上、記号と吹き出しの下。会話枠と操作盤は舞台の外にあるので、枠に覆われない。
     this.customEl.className = 'custom-layer';
+    // 小物はキャラクターの上、仕掛けの枠の下。カードは舞台の上のほう。
+    if (episode.tracks.prop?.length) {
+      this.props = new PropLayer(episode.tracks.prop, base, () => this.onPropSound?.());
+      inner.append(this.props.el);
+    }
     inner.append(this.customEl, this.pokeMark, this.bubble);
+    if (episode.tracks.card?.length) {
+      this.cards = new CardLayer(episode.tracks.card, base);
+      inner.append(this.cards.el);
+    }
     if (episode.tracks.custom?.length) {
       this.custom = new CustomLayer(episode.tracks.custom, {
         layer: this.customEl,
@@ -309,6 +323,8 @@ export class Stage {
   render(t: number, now: number, playing = true): void {
     const tracks = this.episode.tracks;
     this.custom?.render(t, playing);
+    this.props?.render(t);
+    this.cards?.render(t);
     const override = (who: Who): string | undefined => {
       const o = this.overrides[who];
       return o && now < o.until ? o.face : undefined;

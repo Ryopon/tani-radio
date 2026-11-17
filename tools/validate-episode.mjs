@@ -129,7 +129,15 @@ export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, all
     fileIn(`tracks.card[${i}].image`, s?.image, IMAGE, false);
     if (s?.source !== undefined && !cleanUrl(s.source?.url)) err(`tracks.card[${i}].source.url`, 'http(s) の URL にしてください');
   });
-  (tracks.prop ?? []).forEach((s, i) => fileIn(`tracks.prop[${i}].image`, s?.image, IMAGE));
+  (tracks.prop ?? []).forEach((s, i) => {
+    const at = `tracks.prop[${i}]`;
+    fileIn(`${at}.image`, s?.image, IMAGE);
+    if (!(typeof s?.x === 'number' && typeof s.y === 'number' && s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1)) err(at, 'x と y は 0〜1 の数にしてください');
+    if (s?.size !== undefined && !(typeof s.size === 'number' && s.size >= 60 && s.size <= 400)) err(`${at}.size`, '60〜400 の数にしてください');
+    if (typeof s?.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(s.id)) err(`${at}.id`, '英小文字の名前にしてください');
+    if (s?.onTap !== undefined && !['wobble', 'note', 'sound'].includes(s.onTap)) err(`${at}.onTap`, 'wobble、note、sound のどれかにしてください');
+    if (s?.note !== undefined && (typeof s.note !== 'string' || [...s.note].length > 20)) err(`${at}.note`, '20字までの文字列にしてください');
+  });
   (tracks.custom ?? []).forEach((s, i) => {
     const at = `tracks.custom[${i}]`;
     fileIn(`${at}.module`, s?.module, MODULE);

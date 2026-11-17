@@ -65,6 +65,18 @@ export function cleanUrl(url) {
   return parsed.href;
 }
 
+/** 出典の URL が、許可リストのどの媒体の記事か（ホストが一致し、許すパスの頭で始まり、除くパスで始まらない）。 */
+export function newsSourceOf(url, sources) {
+  const u = new URL(url);
+  // https で、ポートを書かず、パスに // や %（エンコードした文字）がないものだけを見る（除くパスの書き換えで抜けないように）。
+  if (u.protocol !== 'https:' || u.port !== '' || u.pathname.includes('//') || u.pathname.includes('%')) return undefined;
+  const host = u.hostname.toLowerCase();
+  const path = u.pathname;
+  const lower = path.toLowerCase();
+  const excluded = (p) => lower.startsWith(p.toLowerCase()) || lower === p.toLowerCase().replace(/\/$/, '');
+  return sources.find((s) => s.domains.includes(host) && (s.paths ?? ['/']).some((p) => path.startsWith(p)) && !(s.exclude ?? []).some(excluded));
+}
+
 /** 実在する日付か（YYYY-MM-DD）。 */
 export function isDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -91,6 +103,7 @@ export function readScript(file) {
  * 表情と記号は docs/characters.md の一覧にあるかで確かめる。
  * options.faces / options.poses: 使う素材の表情・ポーズの名前（{ ryopon: string[], mui: string[] }）。素材にないものは警告にする。
  * options.skipLength: 長さの見積もりを確かめない（サンプル回の短い台本）。
+ * options.newsSources: ニュースの出典として許す媒体（tools/news-sources.json の sources）。渡すと、ホストとパスが合わない出典で止める。
  */
 export function checkScript(script, options = {}) {
   const errors = [];
@@ -247,11 +260,17 @@ export function checkScript(script, options = {}) {
     topics.forEach((topic, t) => {
       const tat = `${at}.topics[${t}]`;
       if (!isObject(topic)) return err(tat, 'オブジェクトで書いてください');
-      keys(tat, topic, ['title', 'lines', 'source', 'card', 'letter', 'custom', 'note']);
+      keys(tat, topic, ['title', 'lines', 'source', 'card', 'letter', 'custom', 'prop', 'note']);
       text(`${tat}.title`, topic.title, { max: LIMITS.title });
       if (!(topic.lines?.length > 0)) err(`${tat}.lines`, 'セリフがありません');
       else lines(`${tat}.lines`, topic.lines, id);
-      if (id === 'news') source(`${tat}.source`, topic.source);
+      if (id === 'news') {
+        source(`${tat}.source`, topic.source);
+        const url = cleanUrl(topic.source?.url);
+        if (url && options.newsSources && !newsSourceOf(url, options.newsSources)) {
+          err(`${tat}.source.url`, `許可リスト（tools/news-sources.json）の媒体の記事ではありません（${new URL(url).hostname}${new URL(url).pathname.slice(0, 40)}）`);
+        }
+      }
       else if (topic.source !== undefined) source(`${tat}.source`, topic.source);
       if (topic.card !== undefined) {
         if (!isObject(topic.card)) err(`${tat}.card`, 'オブジェクトで書いてください');
@@ -262,6 +281,20 @@ export function checkScript(script, options = {}) {
           if (topic.card.image !== undefined && topic.card.image !== null && !isEpisodeAsset(topic.card.image)) {
             err(`${tat}.card.image`, 'img/ の下の画像の名前（img/英小文字と数字.png など）にしてください');
           }
+        }
+      }
+      if (topic.prop !== undefined) {
+        const pat = `${tat}.prop`;
+        const p = topic.prop;
+        if (!isObject(p)) err(pat, '{ id, image, x, y, size, onTap, note } で書いてください');
+        else {
+          keys(pat, p, ['id', 'image', 'x', 'y', 'size', 'onTap', 'note']);
+          if (typeof p.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(p.id)) err(`${pat}.id`, '英小文字の名前にしてください');
+          if (!isEpisodeAsset(p.image)) err(`${pat}.image`, 'img/ の下の画像の名前（img/英小文字と数字.png など）にしてください');
+          for (const k of ['x', 'y']) if (typeof p[k] !== 'number' || !(p[k] >= 0 && p[k] <= 1)) err(`${pat}.${k}`, '0〜1 の数にしてください（舞台に対する割合）');
+          if (p.size !== undefined && !(typeof p.size === 'number' && p.size >= 60 && p.size <= 400)) err(`${pat}.size`, '60〜400 にしてください（舞台座標の幅）');
+          if (p.onTap !== undefined && !['wobble', 'note', 'sound'].includes(p.onTap)) err(`${pat}.onTap`, 'wobble、note、sound のどれかにしてください');
+          text(`${pat}.note`, p.note, { required: p.onTap === 'note', max: 20 });
         }
       }
       if (topic.custom !== undefined) {
@@ -281,8 +314,15 @@ export function checkScript(script, options = {}) {
         }
       }
       if (id === 'otayori') {
-        if (!isObject(topic.letter)) err(`${tat}.letter`, '{ id, nickname } で書いてください');
-        else {
+        // おたよりの話題には、出典のリンク、仕掛け、画像を付けない（おたより由来のリンクやコードを公開物に載せないため。docs/otayori.md）。
+        for (const key of ['source', 'custom', 'prop']) if (topic[key] !== undefined) err(`${tat}.${key}`, 'おたよりの話題には書けません');
+        if (topic.card?.image) err(`${tat}.card.image`, 'おたよりの話題には画像を付けられません');
+        if (!isObject(topic.letter)) err(`${tat}.letter`, '{ slot } で書いてください');
+        else if (topic.letter.slot !== undefined) {
+          keys(`${tat}.letter`, topic.letter, ['slot']);
+          if (topic.letter.slot !== 1 && topic.letter.slot !== 2) err(`${tat}.letter.slot`, '1 か 2 にしてください');
+        } else {
+          // 受付番号とニックネームは、生成ツールがおたよりを選ぶ道具の結果から入れる（AI には書かせない）。
           keys(`${tat}.letter`, topic.letter, ['id', 'nickname']);
           text(`${tat}.letter.nickname`, topic.letter.nickname, { max: LIMITS.nickname });
           if (typeof topic.letter.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(topic.letter.id)) err(`${tat}.letter.id`, '英数字の受付番号にしてください');

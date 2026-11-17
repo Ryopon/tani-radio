@@ -14,7 +14,9 @@ export const POKE_SOUNDS = {
     // きゅるっ: 高く上がって少し戻る
     [[0, 700], [0.07, 1400], [0.15, 1120]],
   ],
-} satisfies Record<'ryopon' | 'mui', readonly Sweep[]>;
+  // 小物をタップしたとき: 澄んだ上がる1音
+  prop: [[[0, 1046], [0.12, 1318]]],
+} satisfies Record<'ryopon' | 'mui' | 'prop', readonly Sweep[]>;
 
 const last: Partial<Record<keyof typeof POKE_SOUNDS, number>> = {};
 

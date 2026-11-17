@@ -59,9 +59,13 @@ function encodeWith([left, right], file, codec) {
   });
 }
 
-/** ステレオの [左, 右] を MP3 に書き出す。 */
-export function encodeMp3(audio, file, bitrate = '128k') {
-  encodeWith(audio, file, ['-codec:a', 'libmp3lame', '-b:a', bitrate]);
+/**
+ * ステレオの [左, 右] を MP3 に書き出す。tags（title、artist、album、comment など）は ID3 のタグに入れる。
+ * タグの値は ffmpeg の引数として渡す（シェルは通さない）。
+ */
+export function encodeMp3(audio, file, bitrate = '128k', tags = {}) {
+  const metadata = Object.entries(tags).flatMap(([key, value]) => ['-metadata', `${key}=${String(value).replace(/[\u0000-\u001f]/g, ' ')}`]);
+  encodeWith(audio, file, ['-codec:a', 'libmp3lame', '-b:a', bitrate, '-id3v2_version', '3', ...metadata]);
 }
 
 /** ステレオの [左, 右] を 24bit の FLAC に書き出す（ループの継ぎ目を崩さないよう、劣化しない形式で）。 */

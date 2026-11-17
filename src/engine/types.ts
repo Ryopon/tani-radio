@@ -65,6 +65,22 @@ export interface Tracks {
   card?: CardSeg[];
   /** その回だけの仕掛け（src/engine/custom.ts）。 */
   custom?: CustomSeg[];
+  /** 小物（src/engine/props.ts）。 */
+  prop?: PropSeg[];
+}
+
+/**
+ * 小物の区間。image はその回のフォルダの img/ の画像、x と y は中心の位置（舞台に対する割合）、size は幅（舞台座標）。
+ * onTap はタップしたときの反応（wobble: 揺れる、note: 説明が出る、sound: 音が鳴る）。note は説明の文。
+ */
+export interface PropSeg extends Seg {
+  id: string;
+  image: string;
+  x: number;
+  y: number;
+  size?: number;
+  onTap?: 'wobble' | 'note' | 'sound';
+  note?: string;
 }
 
 /**

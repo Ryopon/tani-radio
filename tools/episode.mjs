@@ -53,7 +53,7 @@ function loadMusic(name) {
  */
 export async function buildEpisode(script, options) {
   const { outDir, characters, emotes, allowPlaceholder = false, log = () => {} } = options;
-  const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [], custom: [] };
+  const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [], prop: [], custom: [] };
   const chapters = [];
   const sources = [];
   const lines = []; // { who, start, end, face, pose }
@@ -145,6 +145,8 @@ export async function buildEpisode(script, options) {
       if (topic.source) addSource(topic.source);
       const topicStart = t;
       for (const [i, line] of topic.lines.entries()) await say(line, `corners[${c}].topics[${n}].lines[${i}]`);
+      // 小物も、その話題のあいだ出す。
+      if (topic.prop) tracks.prop.push({ start: round(topicStart), end: round(t - GAP), ...topic.prop });
       // その回だけの仕掛けは、その話題のあいだ動かす。
       if (topic.custom) {
         const { module, images, interactive, rect } = topic.custom;
@@ -201,7 +203,15 @@ export async function buildEpisode(script, options) {
   let audioFile;
   if (hasFfmpeg()) {
     audioFile = 'audio.mp3';
-    encodeMp3(audio, join(outDir, audioFile));
+    // 画面を通さずに MP3 だけを聞く人にも、AI 生成であることと声のクレジットが届くように、タグに入れる（tasks/13）。
+    encodeMp3(audio, join(outDir, audioFile), '128k', {
+      title: script.title,
+      artist: 'わくてく たにらじお！',
+      album: `わくてく たにらじお！ ${script.date}`,
+      date: script.date.slice(0, 4),
+      // 文は src/site/notices.ts の SHORT_NOTICE と同じ。
+      comment: `番組の台本と声は、AIと合成音声で作っています。内容が正しいとは限りません。声: ${VOICE_CREDIT}${used.beep ? '（一部が仮の音）' : ''}`,
+    });
   } else if (allowPlaceholder) {
     audioFile = 'audio.wav';
     writeFileSync(join(outDir, audioFile), encodeWav(audio));
@@ -230,6 +240,7 @@ export async function buildEpisode(script, options) {
     credits,
   };
   if (!tracks.custom.length) delete tracks.custom;
+  if (!tracks.prop.length) delete tracks.prop;
   writeFileSync(join(outDir, 'episode.json'), JSON.stringify(episode, null, 1));
   const notes = [
     `声: VOICEVOX ${used.voicevox}行${used.beep ? `、電子音 ${used.beep}行（${voiceUnavailableReason()}）` : ''}`,

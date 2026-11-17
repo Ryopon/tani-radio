@@ -350,6 +350,7 @@ async function build({ name, script }, strict) {
     outDir: join(out, 'ep', script.date),
     force: true,
     allowPlaceholder: true,
+    sample: true,
     ...(stills ? { stills } : { extraFiles: { 'img/bg.svg': bgFile }, background: 'img/bg.svg' }),
     assetsDir: samplesDir,
     skipLength: !strict,

@@ -8,11 +8,13 @@
 //   --force                書き出し先がすでにあっても作り直す（公開済みの回には使わない）
 //   --skip-length          尺のチェックをしない（短い試しの台本）
 //   --allow-placeholder    VOICEVOX や BGM が無いとき、電子音や仮の曲で代用する（開発用。本番では使わない）
+//   --sample               見本の台本（samples/）として作る。ニュースの許可リストと、おたよりの受付番号の検査を外す
 //   --chars-url <URL>      episode.json に書くキャラクター素材のフォルダ。省くと /_sample/chars/（段階5で決める）
 //   --chars-dir <フォルダ> 上の URL に当たるローカルのフォルダ。rig.json の表情名で台本を確かめる。省くと public/_sample/chars/
 //   --emotes-url <URL>     記号演出の素材のフォルダ。省くと /_sample/emotes/
 //   --stems <フォルダ>     声と BGM を別々の WAV でも書き出す（tasks/20 の聴き比べ用）
 //   --no-history           過去回の記録（local/history.json）と照らし合わせず、記録にも残さない（試しの生成）
+//   --letters <ファイル>   おたよりを選ぶ道具の結果（local/otayori/selected/<日付>.json）。台本の letter: { slot } に差し込む
 //
 // 番号を省くと、過去回の記録から次の番号を振る。カードの画像（card.image）は、台本と同じフォルダの img/ から写す。
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
@@ -22,7 +24,7 @@ import { buildEpisode } from './episode.mjs';
 import { openStillRenderer } from './background-still.mjs';
 import { checkCustomSource } from './custom-check.mjs';
 import { HISTORY_FILE, checkHistory, entryOf, lockDate, nextNumber, readHistory, recordEpisode } from './history.mjs';
-import { checkScript, isDate, readScript } from './script.mjs';
+import { checkScript, cleanUrl, isDate, newsSourceOf, readScript } from './script.mjs';
 import { checkLength, validateEpisode } from './validate-episode.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -49,26 +51,58 @@ export function rigNames(charsDir) {
  *   同じニュース・雑学のテーマ・おたより・同じ日の二重生成を止め、番号を記録から決め、できたら記録に足す（tools/history.mjs）。
  * options.assetsDir: 台本の card.image が指す画像を探すフォルダ（その下の img/）。
  * options.lengthWarnOnly: 尺が外れても止めずに警告にする（サンプル回）。
+ * options.letters: おたよりを選ぶ道具の結果（[{ id, nickname, title, lines }]）。台本の letter: { slot } に、受付番号、ニックネーム、
+ *   見出し、セリフを差し込む（docs/otayori.md の「流れ」）。台本を書く AI は、おたよりの本文を見ない。
  * options.stills: 背景の静止画を描く道具（tools/background-still.mjs の openStillRenderer）。渡すと img/bg.webp と img/thumb.jpg を書き、
  *   WebGL が使えないときの背景にする。
  */
 export async function makeEpisode(script, options) {
-  const { outDir, force = false, skipLength = false, lengthWarnOnly = false, allowPlaceholder = false, log = console.log } = options;
+  const { outDir, force = false, skipLength = false, lengthWarnOnly = false, allowPlaceholder = false, sample = false, log = console.log } = options;
   const charsDir = options.charsDir ?? join(ROOT, 'public', '_sample', 'chars');
   const charsUrl = options.charsUrl ?? '/_sample/chars/';
   const emotesUrl = options.emotesUrl ?? '/_sample/emotes/';
 
+  // おたよりの枠（letter: { slot }）に、選ぶ道具の結果を差し込む。AI が受付番号を書いた台本は、見本（sample）でなければ受け付けない。
+  const otayori = script.corners?.find?.((c) => c?.id === 'otayori');
+  const letterTopics = (otayori?.topics ?? []).filter((t) => t?.letter);
+  if (!sample && letterTopics.some((t) => t.letter.id !== undefined)) {
+    throw new Error('台本のおたよりに受付番号が書かれています。letter: { "slot": 1 } の形にして、生成ツールに差し込ませてください');
+  }
+  if (letterTopics.some((t) => t.letter.slot !== undefined)) {
+    const slots = letterTopics.map((t) => t.letter.slot);
+    if (!slots.every((s) => s === 1 || s === 2) || new Set(slots).size !== slots.length) throw new Error(`おたよりの枠は slot 1 と 2 を1つずつ（数で）置いてください（今は ${JSON.stringify(slots)}）`);
+    script = structuredClone(script);
+    const corner = script.corners.find((c) => c.id === 'otayori');
+    corner.topics = corner.topics.flatMap((topic) => {
+      const letter = options.letters?.[topic.letter.slot - 1];
+      if (!letter) {
+        // 選ばれたおたよりが足りない日は、その枠を外す（おたよりのコーナーは無くてもよい）。
+        log(`  警告 おたよりの ${topic.letter.slot} 通目がないので、その枠を外します`);
+        return [];
+      }
+      return [{ ...topic, letter: { id: letter.id, nickname: letter.nickname }, title: letter.title ?? `${letter.nickname}さんから`, lines: letter.lines }];
+    });
+    if (!corner.topics.length) script.corners = script.corners.filter((c) => c !== corner);
+  }
+
   const { faces, poses } = rigNames(charsDir);
-  const checked = checkScript(script, { faces, poses, skipLength: skipLength || lengthWarnOnly });
+  // ニュースの出典は、規約を確かめた媒体だけ（docs/news-sources.md）。見本の回（出典が架空）では確かめない。
+  const newsSources = sample ? undefined : JSON.parse(readFileSync(join(ROOT, 'tools', 'news-sources.json'), 'utf8')).sources;
+  const checked = checkScript(script, { faces, poses, skipLength: skipLength || lengthWarnOnly, newsSources });
   for (const w of checked.warnings) log(`  警告 ${w}`);
   if (checked.errors.length) throw new Error(`台本チェックに失敗しました（${checked.errors.length}件）\n${checked.errors.map((e) => `  ${e}`).join('\n')}`);
+  // 出典の媒体名は、AI が書いた名前ではなく、許可リストの名前にする。
+  if (newsSources) {
+    script = structuredClone(script);
+    for (const topic of script.corners.find((c) => c.id === 'news').topics) topic.source.name = newsSourceOf(cleanUrl(topic.source.url), newsSources).name;
+  }
   if (!skipLength) log(`  台本チェック: 合格（字数から見積もった長さ 約${Math.round(checked.stats.estimate)}秒、mui ${checked.stats.mui}回）`);
 
   // カードの画像は、音声を作る前にあるかを確かめる。
   // カードの画像と、その回だけの仕掛け（とその画像）は、音声を作る前にあるかを確かめる。
   const topics = script.corners.flatMap((c) => c.topics ?? []);
   const customs = topics.map((t) => t.custom).filter(Boolean);
-  const images = [...new Set([...topics.map((t) => t.card?.image), ...customs.flatMap((c) => c.images ?? [])].filter(Boolean))];
+  const images = [...new Set([...topics.map((t) => t.card?.image), ...topics.map((t) => t.prop?.image), ...customs.flatMap((c) => c.images ?? [])].filter(Boolean))];
   const modules = [...new Set(customs.map((c) => `custom/${c.module}`))];
   const missingFiles = [...images, ...modules].filter((name) => !options.assetsDir || !existsSync(join(options.assetsDir, name)));
   if (missingFiles.length) throw new Error(`台本が使うファイルがありません: ${missingFiles.join('、')}（${options.assetsDir ?? 'フォルダが指定されていません'}）`);
@@ -192,7 +226,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const at = args.indexOf(name);
     return at >= 0 ? args[at + 1] : undefined;
   };
-  const withValue = new Set(['--out', '--number', '--chars-url', '--chars-dir', '--emotes-url', '--stems']);
+  const withValue = new Set(['--out', '--number', '--chars-url', '--chars-dir', '--emotes-url', '--stems', '--letters']);
   const file = args.find((a, i) => !a.startsWith('--') && !withValue.has(args[i - 1]));
   if (!file) {
     console.error('使い方: node tools/make-episode.mjs <台本.json> [--out <フォルダ>] [--number <数>] [--force] [--skip-length] [--allow-placeholder]');
@@ -222,9 +256,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       force: args.includes('--force'),
       skipLength: args.includes('--skip-length'),
       allowPlaceholder: args.includes('--allow-placeholder'),
+      sample: args.includes('--sample'),
       charsUrl: value('--chars-url'),
       charsDir,
       emotesUrl: value('--emotes-url'),
+      letters: value('--letters') && JSON.parse(readFileSync(resolve(value('--letters')), 'utf8')),
       stems: value('--stems') && resolve(value('--stems')),
       assetsDir: dirname(resolve(file)),
       history: args.includes('--no-history') ? undefined : HISTORY_FILE,

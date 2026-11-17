@@ -3,7 +3,7 @@
   "version": 1,
   "date": "2026-11-14",
   "title": "サンプル放送",
-  "note": "再生エンジンの動作確認用の短い回。ニュースと出典は架空。尺のチェックは外して作る。ニュースの1本目に星が降る仕掛け（タップで反応）、2本目にわざと壊した仕掛けを入れてある。",
+  "note": "再生エンジンの動作確認用の短い回。ニュースと出典は架空。尺のチェックは外して作る。ニュースの1本目に星が降る仕掛け（タップで反応）、2本目にわざと壊した仕掛けを入れてある。ニュースの2本目と雑学に、タップで反応する小物（仮の絵）を置いてある。",
   "scene": {
     "kind": "valley",
     "time": "morning",
@@ -60,6 +60,15 @@
           ],
           "custom": {
             "module": "broken.js"
+          },
+          "prop": {
+            "id": "robot",
+            "image": "img/robot.png",
+            "x": 0.8,
+            "y": 0.42,
+            "size": 150,
+            "onTap": "note",
+            "note": "ぴかぴかの新型"
           }
         }
       ]
@@ -94,7 +103,15 @@
             { "who": "ryopon", "text": "ちょっと適当に言いました。", "face": "void", "emote": "sweat" },
             { "who": "mui", "text": "（……）", "face": "jito", "pose": "turnAway", "emote": "gloom" },
             { "who": "ryopon", "text": "すみません、これは本当の話です。", "face": "cry" }
-          ]
+          ],
+          "prop": {
+            "id": "leaf",
+            "image": "img/leaf.png",
+            "x": 0.86,
+            "y": 0.4,
+            "size": 130,
+            "onTap": "sound"
+          }
         }
       ]
     },
