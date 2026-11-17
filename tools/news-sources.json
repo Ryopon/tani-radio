@@ -5,7 +5,7 @@
     {
       "name": "ITmedia NEWS",
       "domains": ["www.itmedia.co.jp"],
-      "paths": ["/news/articles/"],
+      "paths": ["/news/articles/", "/news/article/"],
       "exclude": [],
       "feeds": ["https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml"],
       "images": false,

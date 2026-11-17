@@ -16,7 +16,7 @@
 
 | 媒体 | 取り方と許すパス | 規約の要点（根拠） | robots.txt（2026-11-17） | 画像 |
 |---|---|---|---|---|
-| ITmedia NEWS | RSS（`news_bursts.xml`）。`www.itmedia.co.jp/news/articles/` だけ | 著作権法の範囲の引用は可、写真・図表の無断転載は禁止、それ以外の転載は事前の承諾が要る。リンクは営利目的でないなど条件付きで可。「ITmediaによると、〜」の形のリンクが例に載っている。自動収集の定めはない（[利用規約](https://www.itmedia.co.jp/info/rule/)、[リンクの具体例](https://www.itmedia.co.jp/info/rule/01.html)） | 一般のクローラーを止めていない | 使わない |
+| ITmedia NEWS | RSS（`news_bursts.xml`）。`www.itmedia.co.jp/news/articles/` と `/news/article/` だけ（2026-11 の RSS の記事は `/news/article/<年月>/<日>/<番号>/` の形）。本文の末尾に「copyright (c) Sankei Digital」などほかの社の権利表示がある記事は配信記事なので使わない | 著作権法の範囲の引用は可、写真・図表の無断転載は禁止、それ以外の転載は事前の承諾が要る。リンクは営利目的でないなど条件付きで可。「ITmediaによると、〜」の形のリンクが例に載っている。自動収集の定めはない（[利用規約](https://www.itmedia.co.jp/info/rule/)、[リンクの具体例](https://www.itmedia.co.jp/info/rule/01.html)） | 一般のクローラーを止めていない | 使わない |
 | Impress Watch | RSS（`ipw/feed.rdf`）。`www.watch.impress.co.jp/docs/news/` だけ。共同通信の配信記事（`/docs/kyodonews/`）は除く | 記事・写真の二次利用は原則有償で事前連絡。トップと記事ページへのリンクは連絡なしで可（画像への直リンク、フレーム内表示は不可）。自動収集の定めはない（[告知ページ](https://www.watch.impress.co.jp/docs/common/notice/1143865.html)）。事実の紹介は「二次利用」に当たらない、と解釈して使う | Googlebot に一部のパスを止めている。一般のクローラーは止めていない | 使わない |
 | JAXA | RSS（`press_j.rdf`）。`www.jaxa.jp/press/` だけ | 掲載物は原則 JAXA の著作物。無償で使えるのは報道、学術研究・教育、展示など。ウェブサイトでの紹介は明記がない。リンクは原則自由（推奨や誤解を招く形、フレーム内は不可）（[サイトポリシー](https://www.jaxa.jp/policy_j.html)） | `/press/media/`、`/press/kit/`、`/img/` などを止めている（許すパスから除いた） | 使わない |
 
@@ -49,7 +49,7 @@
 AI は、候補の記事ごとに次の質問に「はい／いいえ」で答え、すべて条件を満たすものだけを使う。1つでも「分からない」なら使わない。
 
 1. 出典の URL は、許可リスト（`tools/news-sources.json`）の媒体の、許すパスの記事か。→ はい
-2. その媒体自身の記事か（配信・転載の記事、記事広告、PR ではない）。→ はい
+2. その媒体自身の記事か（配信・転載の記事、記事広告、PR ではない）。記事の末尾の権利表示が、その媒体のものか。→ はい
 3. 公開から3日以内の記事か。→ はい
 4. テクノロジー（科学、宇宙、ものづくり、ソフトウェア、乗り物、生き物の研究など）の話題か。→ はい
 5. 新しい技術や、ユニークな使い方など、聞いた人がわくわくする内容か。→ はい
