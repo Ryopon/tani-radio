@@ -1,0 +1,73 @@
+{
+  "format": "tani-radio-script",
+  "version": 1,
+  "date": "2026-11-14",
+  "title": "サンプル放送",
+  "note": "再生エンジンの動作確認用の短い回。ニュースと出典は架空。尺のチェックは外して作る。",
+  "scene": { "kind": "valley", "time": "morning", "weather": "clear" },
+  "corners": [
+    {
+      "id": "op",
+      "lines": [
+        { "who": "ryopon", "text": "おはようございます。わくてく たにらじお！ サンプル放送です。", "face": "smile", "pose": "wave" },
+        { "who": "mui", "text": "（おはよう！）", "face": "smile", "pose": "hop", "emote": "note" },
+        { "who": "ryopon", "text": "この回は、再生エンジンの動作確認用に作ったものです。" }
+      ]
+    },
+    {
+      "id": "news",
+      "topics": [
+        {
+          "title": "サンプルニュース その1",
+          "source": { "title": "サンプルの出典", "name": "サンプル", "url": "https://example.com/" },
+          "card": { "title": "会話枠と番組表が音声に合わせて動く", "body": "画面の状態は、音声の再生位置から毎フレーム計算しています。" },
+          "lines": [
+            { "who": "ryopon", "text": "最初のニュースです。会話枠と番組表が、音声に合わせて動きます。", "pose": "point" },
+            { "who": "mui", "text": "（いいね！）", "face": "smile", "pose": "earsUp", "emote": "exclaim" },
+            { "who": "ryopon", "text": "番組表の行を押すと、その場所へ移れます。" }
+          ]
+        },
+        {
+          "title": "サンプルニュース その2",
+          "source": { "title": "サンプルの出典", "name": "サンプル", "url": "https://example.com/" },
+          "card": { "title": "キャラクターをつつける", "body": "つつくと反応します。番組の進行には影響しません。" },
+          "lines": [
+            { "who": "ryopon", "text": "次のニュースです。キャラクターをつつくと、反応します。", "emote": "idea" },
+            { "who": "mui", "text": "（ほんとだ）", "pose": "lean", "emote": "heart" },
+            { "who": "ryopon", "text": "つついても、番組の進行は変わりません。", "face": "smile", "emote": "sparkle" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trivia",
+      "theme": { "name": "うさぎの耳", "genre": "生き物" },
+      "references": [
+        { "title": "サンプルの参考ソース1", "name": "サンプル", "url": "https://example.com/" },
+        { "title": "サンプルの参考ソース2", "name": "サンプル", "url": "https://example.org/" }
+      ],
+      "lines": [
+        { "who": "ryopon", "text": "続いて、知らないことを知ろうのコーナーです。", "pose": "handToMouth" }
+      ],
+      "topics": [
+        {
+          "title": "うさぎの耳のはなし",
+          "lines": [
+            { "who": "ryopon", "text": "うさぎの耳は、音を聞くだけでなく、体温の調節にも使われています。" },
+            { "who": "mui", "text": "（そうなの？）", "face": "surprise", "pose": "earsUp", "emote": "question" },
+            { "who": "ryopon", "text": "ちょっと適当に言いました。", "face": "void", "emote": "sweat" },
+            { "who": "mui", "text": "（……）", "face": "jito", "pose": "turnAway", "emote": "gloom" },
+            { "who": "ryopon", "text": "すみません、これは本当の話です。", "face": "cry" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ed",
+      "lines": [
+        { "who": "ryopon", "text": "以上、サンプル放送でした。また明日。", "face": "smile", "pose": "wave" },
+        { "who": "mui", "text": "（またね！）", "face": "smile", "pose": "hop", "emote": "note" }
+      ]
+    }
+  ]
+}

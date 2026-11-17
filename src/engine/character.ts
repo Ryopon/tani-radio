@@ -208,7 +208,7 @@ export class Character {
   render(state: CharacterState, now: number): void {
     const rig = this.rig;
     const face = now < this.pokeUntil ? this.pokeFace : state.face;
-    const pose = rig.poses[state.pose] ?? {};
+    const pose = Object.hasOwn(rig.poses, state.pose) ? rig.poses[state.pose] : {};
     const elapsed = this.lastNow ? Math.min(now - this.lastNow, 100) : 0;
     this.lastNow = now;
 
@@ -245,7 +245,7 @@ export class Character {
     if (key === this.lastKey) return;
     this.lastKey = key;
 
-    const faceImages = rig.faces[face] ?? rig.faces.neutral ?? {};
+    const faceImages = (Object.hasOwn(rig.faces, face) ? rig.faces[face] : rig.faces.neutral) ?? {};
 
     for (const layer of rig.layers) {
       let image = pose[layer.id]?.image ?? faceImages[layer.id] ?? layer.image;

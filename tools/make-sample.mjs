@@ -1,19 +1,18 @@
 // 開発用のサンプル回を public/_sample/ に生成する。
-// 仮のキャラクター素材（SVG）、音声（audio.mp3）、回の一覧（episodes.json）と各回（ep/<日付>/episode.json）を作る。
-// 音声は、VOICEVOXで読み上げたryoponの声、muiの仮の効果音、local/bgm/ のBGMをミックスしたもの（下の「声・効果音・BGM」の節）。
-// 生成物はリポジトリに入れない。
+// 仮のキャラクター素材（SVG）、回の一覧（episodes.json）と各回（ep/<日付>/ の episode.json と音声）を作る。
+// 各回は samples/ の台本から、生成ツール（tools/make-episode.mjs）と同じ処理で作る（下の「回の生成」の節）。
+// 生成物はリポジトリに入れない。本番のビルドに public/_sample/ を入れないこと（tasks/19）。
 //
 // キャラクター素材は、tasks/05-character-assets.md の段階1の形（感情ごとの立ち絵＋目＋口＋つつきの一枚絵）で作る。
 // --layered を付けると、体・頭・腕・耳まで分けた形で作る（段階2以降の動きの確認用）。
 // assets/characters/<名前>/rig.json があるキャラクターは、仮素材の代わりにそのフォルダをそのまま使う。
 // 記号演出も同じで、assets/characters/emotes/emotes.json があればそちらを使う。
 // local/characters/ に同じ形で置いたもの（公開しない仮素材など）は、assets/characters/ より優先する。
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  RATE, VOICE_CREDIT, beepSpeech, decodeFile, encodeMp3, encodeWav, hasFfmpeg, mix, muiSound, placeholderMusic, playLoop, speak,
-} from './audio.mjs';
+import { makeEpisode } from './make-episode.mjs';
+import { readScript } from './script.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'public', '_sample');
@@ -301,175 +300,26 @@ write(
   ),
 );
 
-// ---------- 台本 ----------
-
-const script = [
-  { chapter: { id: 'op', title: 'オープニング' } },
-  { who: 'ryopon', text: 'おはようございます。わくてく たにらじお！ サンプル放送です。', face: 'smile', pose: 'wave' },
-  { who: 'mui', text: '（おはよう！）', face: 'smile', pose: 'hop', emote: 'note' },
-  { who: 'ryopon', text: 'この回は、再生エンジンの動作確認用に作ったものです。' },
-
-  { chapter: { id: 'news', title: 'ニュース' } },
-  { item: 'サンプルニュース その1', card: { title: '会話枠と番組表が音声に合わせて動く', body: '画面の状態は、音声の再生位置から毎フレーム計算しています。' } },
-  { who: 'ryopon', text: '最初のニュースです。会話枠と番組表が、音声に合わせて動きます。', pose: 'point' },
-  { who: 'mui', text: '（いいね！）', face: 'smile', pose: 'earsUp', emote: 'exclaim' },
-  { who: 'ryopon', text: '番組表の行を押すと、その場所へ移れます。' },
-  { item: 'サンプルニュース その2', card: { title: 'キャラクターをつつける', body: 'つつくと反応します。番組の進行には影響しません。' } },
-  { who: 'ryopon', text: '次のニュースです。キャラクターをつつくと、反応します。', emote: 'idea' },
-  { who: 'mui', text: '（ほんとだ）', pose: 'lean', emote: 'heart' },
-  { who: 'ryopon', text: 'つついても、番組の進行は変わりません。', face: 'smile', emote: 'sparkle' },
-
-  { chapter: { id: 'trivia', title: '知らないことを知ろう' } },
-  { who: 'ryopon', text: '続いて、知らないことを知ろうのコーナーです。', pose: 'handToMouth' },
-  { who: 'ryopon', text: 'うさぎの耳は、音を聞くだけでなく、体温の調節にも使われています。' },
-  { who: 'mui', text: '（そうなの？）', face: 'surprise', pose: 'earsUp', emote: 'question' },
-  { who: 'ryopon', text: 'ちょっと適当に言いました。', face: 'void', emote: 'sweat' },
-  { who: 'mui', text: '（……）', face: 'jito', pose: 'turnAway', emote: 'gloom' },
-  { who: 'ryopon', text: 'すみません、これは本当の話です。', face: 'cry' },
-
-  { chapter: { id: 'ed', title: 'エンディング' } },
-  { who: 'ryopon', text: '以上、サンプル放送でした。また明日。', face: 'smile', pose: 'wave' },
-  { who: 'mui', text: '（またね！）', face: 'smile', pose: 'hop', emote: 'note' },
-];
-
-// ---------- 声・効果音・BGMと時刻の割り当て ----------
-// ryoponの声は VOICEVOX（tools/voice.config.json の声）で読み上げる。エンジンが動いていなければ、
-// local/cache/voice/ に残っている読み上げを使い、それも無いセリフは電子音で代用する。
-// BGMは local/bgm/ のループ済みの曲（tools/make-bgm.mjs で生成し、tools/bgm-loop.mjs でループにしたもの）を使い、
-// 無い曲は合成音で代用する。
-
-const GAP = 0.3; // セリフ間の間（VOICEVOXの音声には前後に0.1秒ずつ無音がある）
-const MUI_LINE = 1.1;
-const INTRO = 4.5; // 最初のセリフまで、OPの曲だけが流れる時間
-const OUTRO = 7; // 最後のセリフのあと、EDの曲を流す時間
-const BUMPER = 2; // コーナーの頭で、セリフの前に曲だけを聞かせる時間
-const XFADE = 1.2; // 章が変わるとき、BGMの音量を移す時間
-const round = (n) => Math.round(n * 1000) / 1000;
-
-const ffmpeg = hasFfmpeg();
-const loadMusic = (name) => {
-  const file = join(root, 'local', 'bgm', `${name}.loop.flac`);
-  const info = join(root, 'local', 'bgm', `${name}.loop.json`);
-  if (!ffmpeg || !existsSync(file) || !existsSync(info)) return null;
-  return { audio: decodeFile(file), ...JSON.parse(readFileSync(info, 'utf8')) };
-};
-// 番組の頭から終わりまで、1曲（tools/make-bgm.mjs の CUES の名前）を途切れさせずに流し続ける。
-// コーナーが変わっても曲は替えず、音量だけを変える。
-const BGM = 'morning1';
-const OPENING = new Set(['op', 'ed']); // 話していないときは大きめに流す章
-const generated = { [BGM]: loadMusic(BGM) };
-
-const tracks = { subtitle: [], ryoponMouth: [], ryoponFace: [], ryoponPose: [], muiFace: [], muiPose: [], emote: [], scene: [], card: [] };
-const chapters = [];
-const lines = []; // { who, start, end, face, pose }
-const voices = []; // { at, pcm }
-const beds = []; // { chapter, start, end } 章ごとのBGMの音量の区間
-const voiceUsed = { voicevox: 0, beep: 0 };
-let openCard = null;
-let t = INTRO;
-
-for (const entry of script) {
-  if (entry.chapter) {
-    if (openCard) { openCard.end = round(t); openCard = null; }
-    const first = chapters.length === 0;
-    const chapterStart = first ? 0 : t;
-    chapters.push({ ...entry.chapter, start: round(chapterStart) });
-    if (!first) {
-      // 同じ曲のまま、前の章の音量から次の章の音量へ XFADE 秒かけて移し、セリフの前に少し曲だけを聞かせる。
-      beds[beds.length - 1].end = t + XFADE / 2;
-      t += BUMPER;
-    }
-    beds.push({ chapter: entry.chapter.id, start: first ? 0 : chapterStart - XFADE / 2, end: 0 });
-    continue;
-  }
-  if (entry.item) {
-    const chapter = chapters[chapters.length - 1];
-    (chapter.items ??= []).push({ title: entry.item, start: round(t) });
-    if (openCard) openCard.end = round(t);
-    openCard = { start: round(t), end: 0, kind: 'news', ...entry.card, image: null, source: { name: 'サンプル', url: 'https://example.com/' } };
-    tracks.card.push(openCard);
-    continue;
-  }
-
-  const start = t;
-  if (entry.who === 'ryopon') {
-    let speech = await speak(entry.text);
-    if (speech) voiceUsed.voicevox++;
-    else { speech = beepSpeech(entry.text); voiceUsed.beep++; }
-    voices.push({ at: start, pcm: speech.pcm });
-    for (const seg of speech.mouth) tracks.ryoponMouth.push({ start: round(start + seg.start), end: round(start + seg.end), shape: seg.shape });
-    t += speech.pcm.length / RATE;
-  } else {
-    voices.push({ at: start + 0.05, pcm: muiSound(entry), gain: 0.5 });
-    t += MUI_LINE;
-  }
-  tracks.subtitle.push({ start: round(start), end: round(t), who: entry.who, text: entry.text });
-  lines.push({ who: entry.who, start, end: t, face: entry.face, pose: entry.pose });
-  if (entry.emote) tracks.emote.push({ start: round(start), end: round(start + 1.6), who: entry.who, symbol: entry.emote });
-  t += GAP;
-}
-const duration = round(t - GAP + OUTRO);
-if (openCard) openCard.end = duration;
-beds[beds.length - 1].end = duration;
-// WebGLで描く背景。WebGLが使えない環境では bg.svg を出す。
-tracks.scene.push({
-  start: 0,
-  end: duration,
-  background: 'img/bg.svg',
-  procedural: { kind: 'valley', time: 'morning', weather: 'clear' },
-});
-
-// 表情とポーズは、同じ話者の次のセリフが始まるまで保つ（最長でセリフ終了の6秒後まで）。
-for (const who of ['ryopon', 'mui']) {
-  const own = lines.filter((l) => l.who === who);
-  own.forEach((line, i) => {
-    const until = Math.min(own[i + 1]?.start ?? duration, line.end + 6);
-    if (line.face) tracks[`${who}Face`].push({ start: round(line.start), end: round(until), face: line.face });
-    if (line.pose) tracks[`${who}Pose`].push({ start: round(line.start), end: round(until), pose: line.pose });
-  });
-}
-
-// 曲はイントロから最後まで1本で鳴らし、章ごとに切り出して音量を変える。
-// OPとEDは話していないときに大きく、コーナーは小さく流す。どちらも声の間は下げる。
-// 隣の章の区間は同じ音を XFADE 秒重ねて切り替えるので、曲は途切れず音量だけが移る。
-// 声の下では、どちらも声よりおよそ21dB小さくなる（2026-11-14、うるさいので半分に下げた）。
-const BED_GAIN = { theme: 0.55, corner: 0.225 }; // theme は OP と ED。morning2 を 0.46 で流していたときと同じ大きさになるよう、曲の音量の差で合わせた
-const BED_DUCK = { theme: 0.15, corner: 0.4 };
-const placeholderLoop = () => {
-  const audio = placeholderMusic(12, [220.0, 277.2, 329.6, 277.2]);
-  return { audio, loopStart: 0, loopEnd: audio[0].length / RATE };
-};
-const [bgmLeft, bgmRight] = playLoop(generated[BGM] ?? placeholderLoop(), duration, true);
-const music = beds.map((bed, i) => {
-  const role = OPENING.has(bed.chapter) ? 'theme' : 'corner';
-  const from = Math.max(0, Math.round(bed.start * RATE));
-  const to = Math.min(bgmLeft.length, Math.round(bed.end * RATE));
-  const last = i === beds.length - 1;
-  return { at: from / RATE, audio: [bgmLeft.slice(from, to), bgmRight.slice(from, to)], gain: BED_GAIN[role], fadeIn: i === 0 ? 0 : XFADE, fadeOut: last ? 3 : XFADE, duck: BED_DUCK[role] };
-});
-
-const audio = mix({ duration, voices, music });
-rmSync(join(out, 'audio.wav'), { force: true });
-rmSync(join(out, 'audio.mp3'), { force: true });
-const audioFile = ffmpeg ? 'audio.mp3' : 'audio.wav';
-if (ffmpeg) encodeMp3(audio, join(out, audioFile));
-else write(audioFile, encodeWav(audio));
-
-const credits = [];
-if (voiceUsed.voicevox) credits.push(`声: ${VOICE_CREDIT}`);
-if (Object.entries(generated).some(([, v]) => v)) credits.push('BGM: YuE2 で生成');
-credits.push('仮の素材と効果音は tools/make-sample.mjs で生成');
-const audioNote = [
-  `声: VOICEVOX ${voiceUsed.voicevox}行${voiceUsed.beep ? `、電子音 ${voiceUsed.beep}行（VOICEVOXに接続できず、読み上げのキャッシュも無い）` : ''}`,
-  `BGM: ${Object.entries(generated).map(([name, v]) => `${name} ${v ? '生成' : '仮'}`).join('、')}${ffmpeg ? '' : '（ffmpegが無いので生成曲は使えない）'}`,
-];
-
-// ---------- 回の一覧と各回 ----------
-// 同じ音声と素材を使い回して、タイトル・日付・天気だけ違う回を並べる。アーカイブの確認用。
-// 一覧は episodes.json、各回は ep/<日付>/episode.json（音声と素材は2つ上のフォルダを指す）。
+// ---------- 回の生成 ----------
+// 台本は samples/ にある。demo.script.json（エンジンの動作確認用の短い回）と、本番と同じ長さの台本サンプル
+// （samples/<日付>.script.json、tasks/06 の確認用）を、生成ツールと同じ処理（tools/make-episode.mjs）で作る。
+// VOICEVOX が動いていなければ local/cache/voice/ に残っている読み上げを使い、それも無いセリフは電子音で代用する。
+// BGM が無ければ合成の仮の曲で代用する。
+//
+// アーカイブの確認用に、デモの回の音声を使い回して、タイトル・日付・天気だけ違う回も並べる（形式チェックはかけない）。
+// 一覧は episodes.json、各回は ep/<日付>/episode.json。
 rmSync(join(out, 'ep'), { recursive: true, force: true });
-rmSync(join(out, 'episode.json'), { force: true });
-const EPISODES = [
+for (const old of ['episode.json', 'audio.mp3', 'audio.wav']) rmSync(join(out, old), { force: true });
+
+const samplesDir = join(root, 'samples');
+const scripts = readdirSync(samplesDir)
+  .filter((name) => name.endsWith('.script.json'))
+  .map((name) => ({ name, script: readScript(join(samplesDir, name)) }));
+const demo = scripts.find((s) => s.name === 'demo.script.json');
+const full = scripts.filter((s) => s !== demo);
+const bgFile = join(out, 'img', 'bg.svg');
+
+const COPIES = [
   ['月の裏側から初の生中継', 'clear'],
   ['月が消えた？ 月食のしくみ', 'clear'],
   ['段ボールの自転車と、カラスの記憶力', 'cloudy'],
@@ -491,43 +341,61 @@ const EPISODES = [
   ['しゃべる植物？ 植物の音を聞く研究', 'clear'],
   ['雪国の発電と、つららの形', 'snow'],
 ];
-const up = (path) => `../../${path}`;
-const list = [];
-let number = 0;
-EPISODES.forEach((item, i) => {
-  const day = new Date(Date.UTC(2026, 10, 14 + i));
-  const date = day.toISOString().slice(0, 10);
+
+/** 台本から1回分を作る。台本サンプルは尺のチェックもかけ、外れたら警告にとどめる（VOICEVOX が無い環境では電子音になり、長さが変わるため）。 */
+async function build({ name, script }, strict) {
+  console.log(`${name}:`);
+  return makeEpisode(script, {
+    outDir: join(out, 'ep', script.date),
+    force: true,
+    allowPlaceholder: true,
+    extraFiles: { 'img/bg.svg': bgFile },
+    background: 'img/bg.svg',
+    assetsDir: samplesDir,
+    skipLength: !strict,
+    lengthWarnOnly: true,
+    log: (l) => console.log(l),
+  });
+}
+
+const built = [await build(demo, false)];
+for (const sample of full) built.push(await build(sample, true));
+
+const list = built.map((episode) => ({ date: episode.date, title: episode.title, duration: episode.duration, public: true, scene: episode.tracks.scene[0]?.procedural }));
+const demoEpisode = built[0];
+const taken = new Set(list.map((e) => e.date));
+COPIES.forEach((item, i) => {
+  const date = new Date(Date.UTC(2026, 10, 14 + i)).toISOString().slice(0, 10);
+  if (taken.has(date)) return;
   if (!item) {
     list.push({ date }); // 休止の日
     return;
   }
-  number += 1;
   const [title, weather] = item;
   const scene = { kind: 'valley', time: 'morning', weather };
-  list.push({ date, number, title, duration, public: true, scene });
+  const up = (path) => `../${demoEpisode.date}/${path}`;
   write(
     `ep/${date}/episode.json`,
-    JSON.stringify(
-      {
-        schema: 1,
-        date,
-        number,
-        title,
-        duration,
-        audio: up(audioFile),
-        characters: { ryopon: up('chars/ryopon/'), mui: up('chars/mui/') },
-        emotes: up('emotes/'),
-        chapters,
-        tracks: { ...tracks, scene: tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
-        sources: [{ title: 'サンプルの出典', name: 'サンプル', url: 'https://example.com/' }],
-        credits,
-      },
-      null,
-      1,
-    ),
+    JSON.stringify({
+      ...demoEpisode,
+      date,
+      title,
+      audio: up(demoEpisode.audio),
+      tracks: { ...demoEpisode.tracks, scene: demoEpisode.tracks.scene.map((seg) => ({ ...seg, background: up(seg.background), procedural: scene })) },
+    }),
   );
+  list.push({ date, title, duration: demoEpisode.duration, public: true, scene });
 });
-write('episodes.json', JSON.stringify(list, null, 1));
 
-console.log(`サンプル回を生成しました: ${out}（${number}回、各${duration}秒）`);
-for (const note of audioNote) console.log(`  ${note}`);
+// 回の番号は日付の順に振る（休止の日は数えない）。
+list.sort((a, b) => a.date.localeCompare(b.date));
+let number = 0;
+for (const entry of list) {
+  if (!entry.title) continue;
+  entry.number = ++number;
+  const file = join(out, 'ep', entry.date, 'episode.json');
+  const episode = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...episode, number: entry.number }, null, 1));
+}
+write('episodes.json', JSON.stringify(list, null, 1));
+console.log(`サンプル回を生成しました: ${out}（${number}回。うち台本から作った回 ${built.length}）`);

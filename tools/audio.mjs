@@ -156,6 +156,10 @@ function mouthSegments(query, duration) {
 }
 
 let voiceStyle; // undefined: 未確認、null: 使えない
+let voiceProblem = '';
+
+/** VOICEVOX が使えないときの理由（speak が null を返したあとに読む）。 */
+export const voiceUnavailableReason = () => voiceProblem;
 
 async function findStyle() {
   if (voiceStyle !== undefined) return voiceStyle;
@@ -163,8 +167,10 @@ async function findStyle() {
     const speakers = await (await fetch(`${ENGINE}/speakers`, { signal: AbortSignal.timeout(3000) })).json();
     const speaker = speakers.find((s) => s.name === VOICE_CONFIG.speaker);
     voiceStyle = speaker?.styles.find((s) => s.name === VOICE_CONFIG.style)?.id ?? null;
-  } catch {
+    if (voiceStyle === null) voiceProblem = `VOICEVOX に声「${VOICE_CONFIG.speaker}」のスタイル「${VOICE_CONFIG.style}」がありません（tools/voice.config.json）`;
+  } catch (error) {
     voiceStyle = null;
+    voiceProblem = `VOICEVOX（${ENGINE}）に接続できません: ${error.message}`;
   }
   return voiceStyle;
 }
@@ -174,6 +180,8 @@ async function post(path, body) {
     method: 'POST',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    // 応答が止まったときに、無人の生成がぶら下がったままにならないようにする。
+    signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`VOICEVOX ${path} が失敗しました（${response.status}）`);
   return response;
@@ -364,8 +372,11 @@ export function playLoop({ audio: [left, right], loopStart, loopEnd }, length, f
  * - music: [{ at, audio: [左, 右], gain, fadeIn, fadeOut, duck }] BGM。
  *   duck に数を渡した曲は、声のある間だけその倍率に下げる（0.4 でおよそ -8dB）。
  * 最後に全体の音量をそろえる（loudness は音のある部分のRMS。0.125 でおよそ -16 LUFS）。
+ * - include: 'voice' か 'music' にすると、その片方だけを書く（声の下げ幅は声から求めたまま）。聴き比べ用の素材に使う。
+ * - fixedGain: 音量をそろえる倍率を決め打ちにする（別に作ったミックスの gain と同じにしたいとき）。
+ * 返り値の [左, 右] には、使った倍率を gain として付ける。
  */
-export function mix({ duration, voices, music, loudness = 0.125 }) {
+export function mix({ duration, voices, music, loudness = 0.125, include = 'all', fixedGain }) {
   const n = Math.ceil(duration * RATE);
   const left = new Float32Array(n);
   const right = new Float32Array(n);
@@ -387,7 +398,7 @@ export function mix({ duration, voices, music, loudness = 0.125 }) {
     talk[b] = level;
   }
 
-  for (const cue of music) {
+  for (const cue of include === 'voice' ? [] : music) {
     const [l, r] = cue.audio;
     const from = Math.floor(cue.at * RATE);
     const fadeIn = Math.max(1, Math.floor((cue.fadeIn ?? 0) * RATE));
@@ -403,7 +414,7 @@ export function mix({ duration, voices, music, loudness = 0.125 }) {
       right[at] += r[i] * g;
     }
   }
-  for (const { at, pcm, gain = 1 } of voices) {
+  for (const { at, pcm, gain = 1 } of include === 'music' ? [] : voices) {
     addInto(left, pcm, at, gain);
     addInto(right, pcm, at, gain);
   }
@@ -420,7 +431,7 @@ export function mix({ duration, voices, music, loudness = 0.125 }) {
     const blockRms = Math.sqrt(s / Math.max(1, (to - from) * 2));
     if (blockRms > 0.0056) { sum += blockRms * blockRms; count++; }
   }
-  const gain = count ? loudness / Math.sqrt(sum / count) : 1;
+  const gain = fixedGain ?? (count ? loudness / Math.sqrt(sum / count) : 1);
   const KNEE = 0.6;
   const ROOM = 0.15;
   const limit = (v) => {
@@ -428,5 +439,7 @@ export function mix({ duration, voices, music, loudness = 0.125 }) {
     return a <= KNEE ? v * gain : Math.sign(v) * (KNEE + ROOM * Math.tanh((a - KNEE) / ROOM));
   };
   for (let i = 0; i < n; i++) { left[i] = limit(left[i]); right[i] = limit(right[i]); }
-  return [left, right];
+  const out = [left, right];
+  out.gain = gain;
+  return out;
 }
