@@ -5,6 +5,14 @@ import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
 
 const SUPPORTED_SCHEMA = 1;
+/**
+ * クレジット（tasks/13）。声と BGM は回ごとの事実なので、番組の画面から開いたときはその回の credits を出す。
+ * アーカイブから開いたときは、いまの番組の声と BGM（CURRENT_CREDITS）を出す。声の表記は規約で決まっている（tasks/01）。
+ * 声や BGM を替えたら、CURRENT_CREDITS と tools/audio.mjs の VOICE_CREDIT、tools/episode.mjs をそろえる。
+ * ModuRadio は、使うと決まってから足す（tasks/20）。
+ */
+const CURRENT_CREDITS = ['声: VOICEVOX もち子さん(cv明日葉よもぎ)', 'BGM: YuE2 で生成'];
+const SITE_CREDITS = ['アイコン: Lucide（ISC License）', '書体: M PLUS Rounded 1c、IBM Plex（SIL Open Font License）'];
 const SITE_TITLE = SHOW_NAME;
 /** 画面の右端からメニューを開くスワイプ。始まりの帯の幅と、開くのに要る距離（px）。 */
 const EDGE_WIDTH = 22;
@@ -166,10 +174,12 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       h('p', 'sheet-text', '台本、ニュースの要約、声はAIで生成しています。内容の正確さは保証できず、番組の情報によって生じたことに責任を負いません。'),
       h('h3', 'sheet-heading', 'クレジット'),
     );
+    // その回の分（episode.json の credits。その回を作ったときの声と BGM）か、いまの番組の分と、サイト共通の分を並べる。
     const credits = h('ul', 'plain-list');
-    for (const credit of [...(episode?.credits ?? []), 'アイコン: Lucide（ISC License）', '書体: M PLUS Rounded 1c、IBM Plex（SIL Open Font License）']) {
-      credits.append(h('li', '', credit));
-    }
+    for (const credit of new Set([...(episode ? (episode.credits ?? []) : CURRENT_CREDITS), ...SITE_CREDITS])) credits.append(h('li', '', credit));
+    const licenses = h('li');
+    licenses.append(externalLink('同梱しているもののライセンスの全文', '/third-party-licenses.txt'));
+    credits.append(licenses);
     body.append(credits);
     if (episode?.sources?.length) {
       body.append(h('h3', 'sheet-heading', 'この回の出典'));

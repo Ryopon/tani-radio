@@ -156,7 +156,7 @@ VOICEVOXの全44人の規約要約をエンジンから取得し、落ち着い�
 - [x] 問題のない声7人を、決めた調整値で読ませた聴き比べページを作る（`node tools/voice-samples.mjs --tuned 声の名前…`）
 - [ ] 表情ごとの調整値の候補を聴いて決める（`tools/voice-emotions.mjs`。笑い・驚き・泣き・虚無ごとに、控えめ・強めなど）
 - [ ] 決めた表情ごとの調整値を `tools/voice.config.json` に入れる
-- [ ] 選んだ声のクレジット表記を [13](13-legal-notices.md) に反映する
+- [x] 選んだ声のクレジット表記を [13](13-legal-notices.md) に反映する（2026-11-17。各回の `credits` とサイト共通のクレジット）
 
 ## 注意点
 
