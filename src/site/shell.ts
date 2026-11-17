@@ -3,6 +3,7 @@ import type { Episode } from '../engine/types';
 import { EASE, SHOW_NAME, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
 import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
+import { CONTACT, LEGAL_SECTIONS, LETTER_DATA, LETTER_NOTES, OPERATOR, RIGHTS_TEXT, SHORT_NOTICE } from './notices';
 
 const SUPPORTED_SCHEMA = 1;
 /**
@@ -122,11 +123,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   const message = h('textarea', 'field-input field-area', '', { name: 'message', rows: '5' });
   const formStatus = h('p', 'letter-status', '', { role: 'status' });
   const notes = h('ul', 'letter-notes');
-  for (const text of [
-    '毎朝の番組づくりが始まるまでに届いたものから、1日2通まで紹介します。',
-    'サイトに載るのは、番組で紹介したおたよりだけです。',
-    '紹介しなかったおたよりは残しません。',
-  ]) {
+  for (const text of LETTER_NOTES) {
     notes.append(h('li', '', text));
   }
   form.append(
@@ -170,10 +167,17 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   const openLegal = (episode?: Episode): void => {
     const body = legalSheet.body;
     body.replaceChildren(
-      h('h3', 'sheet-heading', 'AIが作っている番組です'),
-      h('p', 'sheet-text', '台本、ニュースの要約、声はAIで生成しています。内容の正確さは保証できず、番組の情報によって生じたことに責任を負いません。'),
-      h('h3', 'sheet-heading', 'クレジット'),
     );
+    for (const section of [...LEGAL_SECTIONS, LETTER_DATA]) {
+      body.append(h('h3', 'sheet-heading', section.heading));
+      for (const text of section.paragraphs ?? []) body.append(h('p', 'sheet-text', text));
+      if (section.items) {
+        const list = h('ul', 'plain-list');
+        for (const text of section.items) list.append(h('li', '', text));
+        body.append(list);
+      }
+    }
+    body.append(h('h3', 'sheet-heading', 'クレジット'));
     // その回の分（episode.json の credits。その回を作ったときの声と BGM）か、いまの番組の分と、サイト共通の分を並べる。
     const credits = h('ul', 'plain-list');
     for (const credit of new Set([...(episode ? (episode.credits ?? []) : CURRENT_CREDITS), ...SITE_CREDITS])) credits.append(h('li', '', credit));
@@ -195,9 +199,14 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       body.append(list);
     }
     body.append(
-      h('h3', 'sheet-heading', 'キャラクター'),
-      h('p', 'sheet-text', 'りょぽんとむいちゃんの絵の権利は作者が持っています。番組のコードとは別の扱いです。'),
+      h('h3', 'sheet-heading', '権利と連絡先'),
+      h('p', 'sheet-text', RIGHTS_TEXT),
+      h('p', 'sheet-text', OPERATOR),
     );
+    const contact = h('p', 'sheet-text', '権利者の方、おたよりの削除のご連絡は: ');
+    if (CONTACT) contact.append(externalLink(CONTACT.label, CONTACT.url));
+    else contact.append('連絡先は準備中です。');
+    body.append(contact);
     legalSheet.open();
   };
 
@@ -234,7 +243,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     menuItem('info', 'この番組について', thenSheet(() => aboutSheet.open())),
     menuItem('note', '免責事項とクレジット', thenSheet(() => openLegal(player?.episode))),
   );
-  menuInner.append(brand, latestSlot, group1, group2, h('p', 'menu-foot', '番組の内容はAIが生成しています。内容の正確さは保証できません。'));
+  menuInner.append(brand, latestSlot, group1, group2, h('p', 'menu-foot', SHORT_NOTICE));
   menu.append(menuInner);
   menu.addEventListener('click', (event) => {
     if (event.target === menu) closeMenu();
