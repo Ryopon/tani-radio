@@ -1,3 +1,4 @@
+import { playPoke } from './poke-sound';
 import { muiText, Stage } from './stage';
 import type { Episode, SubtitleSeg } from './types';
 import { BOUNCE, EASE, SHOW_NAME, dayLabel, externalLink, formatTime, h, icon, iconButton, makeSheet, safeUrl, still } from './ui';
@@ -405,17 +406,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   stage.onPoke = (who) => {
     try {
       audioContext ??= new AudioContext();
-      const ctx = audioContext;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const from = who === 'mui' ? 760 : 420;
-      osc.frequency.setValueAtTime(from, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(from * 1.6, ctx.currentTime + 0.1);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.2);
+      playPoke(audioContext, who);
     } catch {
       /* 音が出せなくても反応の動きは出る */
     }

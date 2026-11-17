@@ -12,7 +12,8 @@
 
 - [ ] AI生成であることの表示文と表示場所を決める（サイト共通、各回の画面）
 - [ ] 免責事項の文面を書く
-- [ ] クレジット一覧を作る（音声 [01](01-voice-ryopon.md)、効果音 [02](02-mui-sound-effects.md)、BGM [03](03-bgm.md)、画像の出典 [10](10-news-sources-and-images.md)）
+- [ ] クレジット一覧を作る（音声 [01](01-voice-ryopon.md)、BGM [03](03-bgm.md)、画像の出典 [10](10-news-sources-and-images.md)）
+  - muiの効果音は自作の合成音なので、クレジットは要らない（[02](02-mui-sound-effects.md)）。
 - [ ] 声のクレジット（[01](01-voice-ryopon.md) で選んだ声の書式）を、各回の画面とサイト共通のクレジットに入れる
 - [ ] アイコン（lucide、ISC License）のライセンス表記をクレジットに入れる
 - [ ] おたよりの取り扱い方針を書く（公開範囲、削除依頼の窓口）

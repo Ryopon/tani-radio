@@ -233,25 +233,54 @@ function sequence(parts) {
   return out;
 }
 
+const chirp = (at, freq, freqEnd, dur = 0.12, amp = 0.32) => [at, tone({ dur, freq, freqEnd, amp, release: 0.05 })];
+
+/** muiの効果音。名前 → 音の作り方。どれも合成で作る（tasks/02）。 */
+export const MUI_SOUNDS = {
+  // 肯定・ふつう: 上がる2音
+  yes: () => sequence([chirp(0, 760, 1050), chirp(0.14, 980, 1350)]),
+  // 驚き: 大きく上がる1音
+  surprise: () => sequence([chirp(0, 620, 1250, 0.2)]),
+  // 疑問: いったん下がってから上がる「ん？」
+  question: () => sequence([chirp(0, 720, 600, 0.09, 0.26), chirp(0.1, 600, 1150, 0.2, 0.3)]),
+  // ハート: やわらかく揺れる1音
+  heart: () => sequence([[0, tone({ dur: 0.32, freq: 660, freqEnd: 880, amp: 0.26, attack: 0.03, release: 0.15, vibrato: 0.015 })]]),
+  // ジト目・落ち込み・虚無: 下がる低い音
+  down: () => sequence([[0, tone({ dur: 0.55, freq: 420, freqEnd: 300, amp: 0.26, attack: 0.04, release: 0.25, vibrato: 0.01, bright: 0.15 })]]),
+  // 泣き: 下がる2音
+  cry: () => sequence([chirp(0, 760, 520, 0.22, 0.26), chirp(0.26, 700, 460, 0.3, 0.22)]),
+  // 笑い: 跳ねる3音「きゅきゅきゅっ」
+  laugh: () => sequence([chirp(0, 900, 1200, 0.07, 0.28), chirp(0.09, 960, 1300, 0.07, 0.28), chirp(0.18, 1020, 1450, 0.11, 0.3)]),
+  // 「！」: 鋭く上がって、高いところで短く止まる
+  exclaim: () => sequence([[0, tone({ dur: 0.09, freq: 800, freqEnd: 1700, amp: 0.3, release: 0.03 })], [0.1, tone({ dur: 0.12, freq: 1650, freqEnd: 1600, amp: 0.22, release: 0.08 })]]),
+  // ひらめき: 短い音のあと、高い音が伸びる「ぴこーん」
+  idea: () => sequence([chirp(0, 880, 900, 0.07, 0.26), [0.1, tone({ dur: 0.42, freq: 1320, amp: 0.24, release: 0.3, vibrato: 0.01, bright: 0.15 })]]),
+  // キラキラ: 小さな音の速い上昇和音
+  sparkle: () => sequence([1047, 1319, 1568, 2093].map((freq, i) => [i * 0.06, tone({ dur: i === 3 ? 0.22 : 0.08, freq, amp: 0.18, release: i === 3 ? 0.16 : 0.04, bright: 0.1 })])),
+  // ごきげん: 「ふんふ〜ん」と上下する3音
+  note: () => sequence([chirp(0, 784, 800, 0.1, 0.26), chirp(0.13, 988, 1000, 0.1, 0.26), [0.26, tone({ dur: 0.24, freq: 880, freqEnd: 1175, amp: 0.26, release: 0.12, vibrato: 0.012 })]]),
+  // 汗: 小さく下がる2音「あせあせ」
+  sweat: () => sequence([chirp(0, 1100, 800, 0.08, 0.24), chirp(0.11, 1000, 720, 0.1, 0.22)]),
+};
+
 /**
- * muiの効果音（仮）。セリフの表情や記号から種類を選ぶ。
- * 肯定は上がる2音、驚き・疑問は上がる1音、ジト目・落ち込みは下がる低い音。
+ * muiの効果音。台本の sound（MUI_SOUNDS の名前）があればそれを、なければ表情や記号から選ぶ。
+ * 自動で選ぶ対応は、2026-11-17 に採用した時点の聞こえ方を変えないようにしてある。
+ * laugh、exclaim、note と疑問の question は、sound で指定したときだけ鳴る。
  */
-export function muiSound({ face, emote } = {}) {
-  const chirp = (at, freq, freqEnd, dur = 0.12, amp = 0.32) => [at, tone({ dur, freq, freqEnd, amp, release: 0.05 })];
-  if (face === 'jito' || emote === 'gloom' || face === 'void') {
-    return sequence([[0, tone({ dur: 0.55, freq: 420, freqEnd: 300, amp: 0.26, attack: 0.04, release: 0.25, vibrato: 0.01, bright: 0.15 })]]);
-  }
-  if (face === 'cry') {
-    return sequence([chirp(0, 760, 520, 0.22, 0.26), chirp(0.26, 700, 460, 0.3, 0.22)]);
-  }
-  if (face === 'surprise' || emote === 'question') {
-    return sequence([chirp(0, 620, 1250, 0.2)]);
-  }
-  if (emote === 'heart') {
-    return sequence([[0, tone({ dur: 0.32, freq: 660, freqEnd: 880, amp: 0.26, attack: 0.03, release: 0.15, vibrato: 0.015 })]]);
-  }
-  return sequence([chirp(0, 760, 1050), chirp(0.14, 980, 1350)]);
+export function muiSound({ face, emote, sound } = {}) {
+  const name = sound ?? autoMuiSound(face, emote);
+  if (!MUI_SOUNDS[name]) throw new Error(`muiの効果音「${name}」はありません（${Object.keys(MUI_SOUNDS).join('、')}）`);
+  return MUI_SOUNDS[name]();
+}
+
+function autoMuiSound(face, emote) {
+  if (face === 'jito' || emote === 'gloom' || face === 'void') return 'down';
+  if (face === 'cry') return 'cry';
+  if (face === 'surprise' || emote === 'question') return 'surprise';
+  if (emote === 'heart') return 'heart';
+  if (emote === 'idea' || emote === 'sparkle' || emote === 'sweat') return emote;
+  return 'yes';
 }
 
 /** VOICEVOX が使えないときの仮の声。1文字ごとの電子音と口の形。 */
