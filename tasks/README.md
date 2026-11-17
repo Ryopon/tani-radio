@@ -1,6 +1,6 @@
 # わくてく たにらじお！ 残タスク一覧
 
-コンセプト全体は [CONCEPT.md](../CONCEPT.md) を参照。
+コンセプト全体は [CONCEPT.md](../CONCEPT.md) を参照。デプロイ以外の作業の進め方は [work-instructions.md](work-instructions.md)（2026-11-17）。
 
 状態: `未着手` / `進行中` / `完了`。各タスクの詳細は個別ファイルを参照。
 

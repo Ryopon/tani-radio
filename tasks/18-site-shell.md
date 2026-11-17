@@ -24,7 +24,8 @@
 - [x] 各回のページへ、前後の回と一覧への移動を付ける（メニュー、∨、下へのスライド、終わりの「次の回」）
 - [ ] 共有用の見た目を用意する（ページタイトル、説明文、OGP画像、ファビコン）。OGP画像のほかはできた（アイコンは `npm run icons` で作る）
 - [x] 存在しない回・非公開の回を開いたときの表示を作る
-- [ ] 検索エンジンに載せるかどうかを決める
+- [x] 検索エンジンに載せるかどうかを決める（2026-11-17、いったん載せない。`index.html` に `noindex, nofollow` を入れた。`robots.txt` は置かない。止めると `noindex` が読まれなくなるため）
+- [ ] Worker の応答すべてに `X-Robots-Tag: noindex` を付ける（音声や `episode.json` はHTMLではないので、ヘッダーで指定する。[16](16-cloudflare-and-domain.md) 以降）
 - [ ] Worker で `/ep/<日付>/` に殻のページを返す（[16](16-cloudflare-and-domain.md) 以降）
 - [ ] 各回の `episode.json` の `engine` が指す版のエンジンを殻から読み込む
 
