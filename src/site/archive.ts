@@ -98,6 +98,27 @@ export function createArchive(host: ArchiveHost): ArchiveView {
     return thumb;
   };
 
+  /**
+   * まだ配信前の時間帯の行。今日（日本時間）の回が一覧になく、正午より前なら「朝8時ごろに届きます」と出す。
+   * 正午を過ぎても届かなければ休止の日で、一覧に休止の行が入るまでは何も出さない（docs/daily-generation.md の「時刻」）。
+   */
+  function upcomingRow(): HTMLElement[] {
+    const now = new Date(Date.now() + 9 * 3600 * 1000);
+    const today = now.toISOString().slice(0, 10);
+    if (query || now.getUTCHours() >= 12 || entries.some((e) => e.date >= today)) return [];
+    const nodes: HTMLElement[] = [];
+    const last = entries.at(-1);
+    if (!last || monthKey(last.date) !== monthKey(today)) nodes.push(h('h2', 'month-heading', monthLabel(monthKey(today)), { id: `month-${monthKey(today)}` }));
+    nodes.push(h('p', 'rest upcoming', `${dayLabel(today)}の回は、朝8時ごろに届きます`));
+    return nodes;
+  }
+
+  // 開いたまま正午を過ぎたときなど、予告の行が変わるなら、画面に戻ったときに一覧を作り直す。
+  let shownUpcoming = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && entries.length && upcomingRow().length !== shownUpcoming) renderAll();
+  });
+
   function renderAll(): void {
     lazy.disconnect();
     thumbs.clear();
@@ -133,7 +154,10 @@ export function createArchive(host: ArchiveHost): ArchiveView {
       card.addEventListener('click', () => host.open(entry, card));
       nodes.push(card);
     }
-    if (!shown.some(aired)) nodes.push(h('p', 'archive-empty', query ? '見つかりませんでした' : 'まだ放送がありません'));
+    const upcoming = upcomingRow();
+    shownUpcoming = upcoming.length;
+    if (!shown.some(aired)) nodes.push(...upcoming, h('p', 'archive-empty', query ? '見つかりませんでした' : 'まだ放送がありません'));
+    else nodes.push(...upcoming);
     listAll.replaceChildren(...nodes);
   }
 

@@ -531,3 +531,15 @@
   color: var(--text-2);
 }
 
+
+/* まだ配信前の時間帯の行（src/site/archive.ts の upcomingRow）。休止の行と同じ形で、印だけ赤い点にする。 */
+.rest.upcoming::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--red, #d63a2c);
+  vertical-align: 0.1em;
+}
