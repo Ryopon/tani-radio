@@ -1,6 +1,6 @@
 # 02 muiの効果音
 
-状態: 進行中（合成音を採用し、音と対応を決めた。台本の決まりに `sound` を入れるのが残り）
+状態: 完了（合成音を採用し、音と対応を決めた。台本に `sound` を書ける）
 
 ## 決まっていること
 
@@ -43,7 +43,7 @@
 - [x] 表情・ポーズとの対応表を作る（上の一覧）
 - [x] 追加した音とつつき音を試聴ページで聴く（2026-11-17）
 - [x] 自動で選ぶ対応を決める（2026-11-17。`question` と `note` を自動にし、`exclaim` と `laugh` は指定したときだけ）
-- [ ] 台本の決まり（[06](06-character-definitions.md)）に `sound` の指定を入れる
+- [x] 台本の決まり（[06](06-character-definitions.md)）に `sound` の指定を入れる（[docs/script-format.md](../docs/script-format.md) と [docs/characters.md](../docs/characters.md)。`tools/script.mjs` が名前を確かめる）
 
 ## 完了条件
 
