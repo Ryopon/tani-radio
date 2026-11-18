@@ -1,6 +1,6 @@
 /**
  * サイトに出す決まった文面（tasks/13、docs/legal-text.md）。文面を変えるときは、ここと docs/legal-text.md をそろえる。
- * 2026-11-17 の案。本人の確認待ち。連絡先は公開までに決める（CONTACT が null のあいだは「準備中」と出す）。
+ * 2026-11-17 の案。本人の確認待ち。
  */
 
 /** メニューの一番下と番組表の下に出す、短い AI 生成の表示。 */
@@ -9,8 +9,11 @@ export const SHORT_NOTICE = '番組の台本と声は、AIと合成音声で作�
 /** 運営者の表示。 */
 export const OPERATOR = '運営: りょぽん（個人・非営利）';
 
-/** 権利者やおたよりの削除の連絡先。公開までに決める（URL かメールアドレス）。 */
-export const CONTACT: { label: string; url: string } | null = null;
+/** 権利者やおたよりの削除の連絡先。X のアカウントの DM で受ける（2026-11-18）。null のあいだは「準備中」と出す。 */
+export const CONTACT: { label: string; url: string } | null = {
+  label: 'X（@ryopon_vnomono）のDM',
+  url: 'https://x.com/ryopon_vnomono',
+};
 
 export interface NoticeSection {
   heading: string;
