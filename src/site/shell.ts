@@ -155,7 +155,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   for (const [name, text] of [
     ['OP', '日替わりの挨拶と、今日がどういう日か'],
     ['ニュース', '明るくわくわくするテクノロジーのニュース'],
-    ['雑学', '知らないことを知ろうのコーナー'],
+    ['雑学', '「知らないことを知ろう」。季節や身近な「なぜ」を1つ取り上げる'],
     ['おたより', '届いたおたよりを1日2通まで紹介'],
     ['ED', '締めの挨拶'],
   ]) {
@@ -272,9 +272,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       thumb.append(img);
     }
     const text = h('span', 'latest-text');
-    const date = h('span', 'latest-date', dayLabel(latest.date));
-    date.append(h('span', 'badge-new', '最新'));
-    text.append(date, h('span', 'latest-title', latest.title));
+    text.append(h('span', 'latest-date', dayLabel(latest.date)), h('span', 'latest-title', latest.title));
     card.append(thumb, text);
     // 番組の画面で押したときは、画面を閉じずにその回へ切り替える。
     card.addEventListener('click', () => {
@@ -528,7 +526,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     })
     .catch((error: unknown) => {
       console.error(error);
-      archive.setError('番組の一覧を読み込めませんでした。');
+      archive.setError('番組の一覧を読み込めませんでした。ページを再読み込みしてください。');
     });
 
   // URL を直接開いたときは、押す操作がないので止めた状態で出し、再生ボタンで始める。

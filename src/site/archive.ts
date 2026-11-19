@@ -191,7 +191,7 @@ export function createArchive(host: ArchiveHost): ArchiveView {
   /** 見出しの日付の範囲。いま見えているカードの最初と最後。 */
   function updateRange(): void {
     if (view === 'month') {
-      range.textContent = '月ごとのまとめ';
+      range.textContent = '';
       return;
     }
     const box = scroller.getBoundingClientRect();
