@@ -25,6 +25,30 @@
 - [ ] ワンオフ実装の範囲と制限を決める（[08](08-episode-engine.md) の差し込み口に合わせる）
 - [ ] 生成画像のライセンスを確認する（使うモデルの利用条件）
 
+## 小物の画像生成モデルの候補（2026-11-19 調べ、本人の確認待ち）
+
+条件: テキストから生成できる、生成用PCで動く、生成物を番組で公開してよい、背景を透過できる（または透過する手段を組める）。ComfyUI で動かす前提。法律の専門家による確認ではない。
+
+| 候補 | 利用条件 | 透過 | 判定 |
+|---|---|---|---|
+| [Anima](https://huggingface.co/circlestone-labs/Anima)（約2B、アニメ・イラスト向け）＋ [Anima-RGBA](https://huggingface.co/localai0301/Anima-RGBA) | 本体は CircleStone Labs Non-Commercial License（NVIDIA Open Model License も及ぶ）。非商用の制限はモデルにだけ掛かり、生成画像には掛からないと明記。Anima-RGBA の VAE と LoRA は Apache-2.0 | 4チャンネルの VAE と LoRA で、アルファ付きの PNG を直接出す。半透明（髪の毛、ガラス、煙）は弱く、アルファはほぼ二値 | 本命。絵柄が番組に合い、軽い |
+| [Z-Image-Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo)（6B） | Apache-2.0 | 直接は出せない。単色背景で生成して切り抜く | 対抗。条件が最も素直。量子化版が要る |
+| [FLUX.2 [klein] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | Apache-2.0。利用ポリシーあり（違法、欺瞞、ハラスメントなどの禁止） | 切り抜き | 予備。重めなので、オフロード前提 |
+| [Ming-Image 0.1 Design](https://huggingface.co/inclusionAI/Ming-Image-0.1-Design)（6B） | MIT | アルファを直接出す | 見送り。テキストエンコーダを含めると重すぎる。UI やポスター向き |
+| [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1)（7B） | Qwen Research License。研究・評価の目的に限る | アルファを直接出す | 不可。番組での公開は研究・評価に当たらない |
+| FLUX.2 [klein] 9B | FLUX Non-Commercial License | 切り抜き | 見送り。4B で足りる |
+
+切り抜き:
+
+- ComfyUI に標準で入った BiRefNet（Remove Background のテンプレート、重みは MIT）を使う。直接透過できないモデルの場合と、Anima-RGBA の縁が汚い場合の両方に使える。
+- Bria の RMBG-2.0 は BiRefNet ベースだが CC BY-NC 4.0 で、条件が増えるので使わない。
+
+次にやること:
+
+- [ ] 本命と対抗を生成用PCで試し、小物らしい絵が出るか、透過の縁、1枚あたりの時間を見る
+- [ ] Anima が受ける NVIDIA Open Model License の全文を読む
+- [ ] 採用したら、上の「生成画像のライセンスを確認する」を閉じ、クレジットの要否を [13](13-legal-notices.md) に反映する
+
 ## 完了条件
 
 背景と小物が日替わりで生成され、絵柄の違和感がないことを本人が確認している。
