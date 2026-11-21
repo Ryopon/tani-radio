@@ -61,7 +61,7 @@ Workerは、R2から配信するときにRangeリクエスト（音声の途中�
     "emote":       [ { "start": 3.4, "end": 5.0, "who": "mui", "symbol": "exclaim" } ],
     "scene":       [ { "start": 0.0, "end": 612.4, "background": "img/bg.png", "procedural": { "kind": "valley", "season": "autumn", "time": "morning", "weather": "clear" } } ],
     "card":        [ { "start": 31.0, "end": 95.5, "kind": "news", "title": "…", "body": "…", "image": null, "source": { "name": "媒体名", "url": "https://…" } } ],
-    "prop":        [ { "start": 40.0, "end": 95.5, "id": "robot", "image": "img/robot.png", "x": 0.7, "y": 0.6, "onTap": "wobble", "note": "タップで出る一言" } ],
+    "prop":        [ { "start": 40.0, "end": 95.5, "id": "drone", "kind": "roam", "images": ["img/drone.png", "img/drone-2.png"], "area": "window" } ],
     "custom":      [ { "start": 120.0, "end": 180.0, "module": "custom/planet.js" } ]
   },
   "sources": [ { "title": "記事名", "name": "媒体名", "url": "https://…" } ],

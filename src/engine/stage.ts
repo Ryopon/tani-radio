@@ -35,6 +35,14 @@ export function shadowsFor(sizes: Record<Who, { width: number; height: number }>
 const POINTER_HOLD = 4000;
 /** つついたときの反応を出す時間（ミリ秒）。 */
 const POKE_SHOW = 1400;
+/** 小物をタップしたあと、二人がそちらを見ている時間と、表情を変えておく時間（ミリ秒）。 */
+const PROP_LOOK = 1600;
+const PROP_FACE = 1200;
+/** 動く小物を目で追う強さ（相手の顔から小物までのうち、どこまで寄せるか）。やんわり追う。 */
+const PROP_FOLLOW = 0.75;
+/** 話している方が、ときどき動く小物に目をやる間隔と長さ（秒、再生位置から決める）。 */
+const GLANCE_EVERY = 9;
+const GLANCE_FOR = 1.6;
 const POKE_SYMBOLS = ['！', '？', '♪'];
 const POKE_THOUGHTS = ['（くすぐったい）', '（なあに？）', '（えへへ）', '（もう〜）'];
 /** 砂嵐の絵柄を差し替える間隔（ミリ秒）。 */
@@ -82,6 +90,8 @@ export class Stage {
   onPoke?: (who: Who) => void;
   /** 小物の反応音を鳴らす（音を出せるのは操作への反応だけ）。 */
   onPropSound?: () => void;
+  /** タップされた小物の位置（舞台座標）と、二人がそちらを見ている期限。 */
+  private propAttention?: { pos: readonly [number, number]; until: number };
 
   private readonly inner = document.createElement('div');
   /** 最後にポインタが動いた位置（画面座標）と時刻。 */
@@ -169,7 +179,14 @@ export class Stage {
     this.customEl.className = 'custom-layer';
     // 小物はキャラクターの上、仕掛けの枠の下。カードは舞台の上のほう。
     if (episode.tracks.prop?.length) {
-      this.props = new PropLayer(episode.tracks.prop, base, () => this.onPropSound?.());
+      this.props = new PropLayer(episode.tracks.prop, base, (tap) => {
+        // 二人がそちらを見て、muiは驚き、ryoponは笑う（その表情がリグにあるときだけ）。
+        const now = performance.now();
+        this.propAttention = { pos: tap.pos, until: now + PROP_LOOK };
+        const react: Record<Who, string> = { ryopon: 'smile', mui: 'surprise' };
+        for (const who of WHOS) if (chars[who].faceNames.includes(react[who])) this.overrides[who] = { face: react[who], until: now + PROP_FACE };
+        this.onPropSound?.();
+      });
       inner.append(this.props.el);
     }
     inner.append(this.customEl, this.pokeMark, this.bubble);
@@ -306,17 +323,32 @@ export class Stage {
     );
   }
 
-  /** 二人が見る先。動かしたばかりのポインタがあればそちら、なければしゃべっている相手。 */
+  /**
+   * 二人が見る先。優先は、動かしたばかりのポインタ、タップしたばかりの小物、しゃべっている相手の順。
+   * 動く小物が出ているあいだは、話していない方がそれをやんわり目で追い、話している方もときどき目をやる。
+   */
   private lookTargets(t: number, now: number): Partial<Record<Who, readonly [number, number]>> {
     if (this.pointer && now - this.pointer.at < POINTER_HOLD) {
       const shared = this.toStage(this.pointer.x, this.pointer.y);
       if (shared) return { ryopon: shared, mui: shared };
     }
+    if (this.propAttention && now < this.propAttention.until) {
+      const pos = this.propAttention.pos;
+      return { ryopon: pos, mui: pos };
+    }
     const speaker = activeAt(this.episode.tracks.subtitle, t)?.who;
-    if (speaker === 'ryopon') return { mui: this.chars.ryopon.faceCenter };
-    if (speaker === 'mui') return { ryopon: this.chars.mui.faceCenter };
-    // 誰も話していないときは、向き合ったまま相手を見る。
-    return { ryopon: this.chars.mui.faceCenter, mui: this.chars.ryopon.faceCenter };
+    const partner = (who: Who): readonly [number, number] => this.chars[who === 'ryopon' ? 'mui' : 'ryopon'].faceCenter;
+    const roaming = this.props?.roamingAt;
+    const follow = (who: Who): readonly [number, number] => {
+      if (!roaming) return partner(who);
+      const from = partner(who);
+      return [from[0] + (roaming[0] - from[0]) * PROP_FOLLOW, from[1] + (roaming[1] - from[1]) * PROP_FOLLOW];
+    };
+    const glance = roaming !== undefined && t % GLANCE_EVERY < GLANCE_FOR;
+    if (speaker === 'ryopon') return { ryopon: glance ? roaming : undefined, mui: follow('mui') };
+    if (speaker === 'mui') return { ryopon: follow('ryopon'), mui: glance ? roaming : undefined };
+    // 誰も話していないときは、向き合ったまま相手を見る（動く小物があれば、二人とも目で追う）。
+    return { ryopon: follow('ryopon'), mui: follow('mui') };
   }
 
   /** 再生位置 t の画面にする。playing は再生中か（仕掛けの応答の監視に使う）。 */

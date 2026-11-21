@@ -102,7 +102,7 @@ export async function makeEpisode(script, options) {
   // カードの画像と、その回だけの仕掛け（とその画像）は、音声を作る前にあるかを確かめる。
   const topics = script.corners.flatMap((c) => c.topics ?? []);
   const customs = topics.map((t) => t.custom).filter(Boolean);
-  const images = [...new Set([...topics.map((t) => t.card?.image), ...topics.map((t) => t.prop?.image), ...customs.flatMap((c) => c.images ?? [])].filter(Boolean))];
+  const images = [...new Set([...topics.map((t) => t.card?.image), ...topics.flatMap((t) => t.prop?.images ?? []), ...customs.flatMap((c) => c.images ?? [])].filter(Boolean))];
   const modules = [...new Set(customs.map((c) => `custom/${c.module}`))];
   const missingFiles = [...images, ...modules].filter((name) => !options.assetsDir || !existsSync(join(options.assetsDir, name)));
   if (missingFiles.length) throw new Error(`台本が使うファイルがありません: ${missingFiles.join('、')}（${options.assetsDir ?? 'フォルダが指定されていません'}）`);

@@ -63,12 +63,9 @@
           },
           "prop": {
             "id": "robot",
-            "image": "img/robot.png",
-            "x": 0.8,
-            "y": 0.42,
-            "size": 150,
-            "onTap": "note",
-            "note": "ぴかぴかの新型"
+            "kind": "roam",
+            "images": ["img/robot.png"],
+            "area": "window"
           }
         }
       ]
@@ -106,11 +103,10 @@
           ],
           "prop": {
             "id": "leaf",
-            "image": "img/leaf.png",
-            "x": 0.86,
-            "y": 0.4,
-            "size": 130,
-            "onTap": "sound"
+            "kind": "toggle",
+            "images": ["img/leaf.png"],
+            "spot": "wall-right",
+            "flip": "mirror"
           }
         }
       ]

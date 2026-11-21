@@ -70,17 +70,19 @@ export interface Tracks {
 }
 
 /**
- * 小物の区間。image はその回のフォルダの img/ の画像、x と y は中心の位置（舞台に対する割合）、size は幅（舞台座標）。
- * onTap はタップしたときの反応（wobble: 揺れる、note: 説明が出る、sound: 音が鳴る）。note は説明の文。
+ * 小物の区間（docs/props.md）。images はその回のフォルダの img/ の画像。
+ * kind が roam（動く小物）なら、images は2コマで、area（範囲の名前）の中を動き回る。
+ * toggle（静かな小物）なら、images は2つの状態で、spot（置き場所の名前）に置く。絵が1枚のときは flip で2つ目の状態を作る。
+ * size は幅（舞台座標）で、省くと範囲や置き場所の既定の幅。
  */
 export interface PropSeg extends Seg {
   id: string;
-  image: string;
-  x: number;
-  y: number;
+  kind: 'roam' | 'toggle';
+  images: string[];
+  area?: string;
+  spot?: string;
+  flip?: 'rotate' | 'mirror';
   size?: number;
-  onTap?: 'wobble' | 'note' | 'sound';
-  note?: string;
 }
 
 /**

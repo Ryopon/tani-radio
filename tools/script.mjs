@@ -45,6 +45,33 @@ export const ASSET_IMAGE = /^img\/[a-z0-9][a-z0-9_-]*\.(png|jpg|jpeg|webp)$/;
 /** 生成ツールが自分で書く背景の静止画だけは svg も許す（外から取った svg は、中のスクリプトが動くおそれがあるので使わない）。 */
 export const BACKGROUND_IMAGE = /^img\/[a-z0-9][a-z0-9_-]*\.(png|jpg|jpeg|webp|svg)$/;
 
+/** 小物の置き場所と範囲の名前（src/engine/props.ts の PROP_SPOTS と PROP_AREAS と合わせる。docs/props.md）。 */
+export const PROP_SPOTS = ['windowsill', 'wall-left', 'wall-right'];
+export const PROP_AREAS = ['window', 'sill'];
+
+/** 小物（台本の prop と episode.json の tracks.prop）の中身を確かめ、[項目, 直し方] の並びを返す。 */
+export function propProblems(p) {
+  const problems = [];
+  if (typeof p.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(p.id)) problems.push(['.id', '英小文字の名前にしてください']);
+  if (!['roam', 'toggle'].includes(p.kind)) problems.push(['.kind', 'roam（動く小物）か toggle（静かな小物）にしてください']);
+  const max = 2;
+  if (!Array.isArray(p.images) || p.images.length < 1 || p.images.length > max || !p.images.every((img) => ASSET_IMAGE.test(img ?? ''))) {
+    problems.push(['.images', `img/ の下の画像の名前を1〜${max}つ並べてください（動く小物は2コマ、静かな小物は2つの状態）`]);
+  }
+  if (p.kind === 'roam') {
+    if (!PROP_AREAS.includes(p.area)) problems.push(['.area', `動く範囲は ${PROP_AREAS.join('、')} のどれかにしてください`]);
+    if (p.spot !== undefined || p.flip !== undefined) problems.push(['', '動く小物には spot と flip を書けません']);
+  }
+  if (p.kind === 'toggle') {
+    if (!PROP_SPOTS.includes(p.spot)) problems.push(['.spot', `置き場所は ${PROP_SPOTS.join('、')} のどれかにしてください`]);
+    if (p.area !== undefined) problems.push(['.area', '静かな小物には area を書けません（spot を使ってください）']);
+    if (Array.isArray(p.images) && p.images.length === 1 && !['rotate', 'mirror'].includes(p.flip)) problems.push(['.flip', '絵が1枚のときは、2つ目の状態の作り方を rotate か mirror にしてください']);
+    if (p.flip !== undefined && !['rotate', 'mirror'].includes(p.flip)) problems.push(['.flip', 'rotate か mirror にしてください']);
+  }
+  if (p.size !== undefined && !(typeof p.size === 'number' && p.size >= 60 && p.size <= 400)) problems.push(['.size', '60〜400 にしてください（舞台座標の幅）']);
+  return problems;
+}
+
 /**
  * 回のフォルダの中を指す相対パスか。pattern の形に合い、ブラウザと同じ解き方をしても base の下に収まるものだけを通す。
  * episode.json の検査（tools/validate-episode.mjs）でも同じ関数を使う。
@@ -302,15 +329,10 @@ export function checkScript(script, options = {}) {
       if (topic.prop !== undefined) {
         const pat = `${tat}.prop`;
         const p = topic.prop;
-        if (!isObject(p)) err(pat, '{ id, image, x, y, size, onTap, note } で書いてください');
+        if (!isObject(p)) err(pat, '{ id, kind, images, area か spot } で書いてください');
         else {
-          keys(pat, p, ['id', 'image', 'x', 'y', 'size', 'onTap', 'note']);
-          if (typeof p.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(p.id)) err(`${pat}.id`, '英小文字の名前にしてください');
-          if (!isEpisodeAsset(p.image)) err(`${pat}.image`, 'img/ の下の画像の名前（img/英小文字と数字.png など）にしてください');
-          for (const k of ['x', 'y']) if (typeof p[k] !== 'number' || !(p[k] >= 0 && p[k] <= 1)) err(`${pat}.${k}`, '0〜1 の数にしてください（舞台に対する割合）');
-          if (p.size !== undefined && !(typeof p.size === 'number' && p.size >= 60 && p.size <= 400)) err(`${pat}.size`, '60〜400 にしてください（舞台座標の幅）');
-          if (p.onTap !== undefined && !['wobble', 'note', 'sound'].includes(p.onTap)) err(`${pat}.onTap`, 'wobble、note、sound のどれかにしてください');
-          text(`${pat}.note`, p.note, { required: p.onTap === 'note', max: 20 });
+          keys(pat, p, ['id', 'kind', 'images', 'area', 'spot', 'flip', 'size']);
+          for (const problem of propProblems(p)) err(`${pat}${problem[0]}`, problem[1]);
         }
       }
       if (topic.custom !== undefined) {

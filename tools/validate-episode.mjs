@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CUSTOM_MODULE as MODULE, checkCustomSource, isStageRect } from './custom-check.mjs';
 import { VOICE_CREDIT } from './audio.mjs';
-import { ASSET_IMAGE as IMAGE, BACKGROUND_IMAGE, EMOTES, cleanUrl, isDate, isEpisodeAsset } from './script.mjs';
+import { ASSET_IMAGE as IMAGE, BACKGROUND_IMAGE, EMOTES, cleanUrl, isDate, isEpisodeAsset, propProblems } from './script.mjs';
 
 const AUDIO = /^audio\.(mp3|wav)$/;
 /** 区間が重なってはいけないトラック。emote は話者ごとに見る。 */
@@ -131,12 +131,8 @@ export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, all
   });
   (tracks.prop ?? []).forEach((s, i) => {
     const at = `tracks.prop[${i}]`;
-    fileIn(`${at}.image`, s?.image, IMAGE);
-    if (!(typeof s?.x === 'number' && typeof s.y === 'number' && s.x >= 0 && s.x <= 1 && s.y >= 0 && s.y <= 1)) err(at, 'x と y は 0〜1 の数にしてください');
-    if (s?.size !== undefined && !(typeof s.size === 'number' && s.size >= 60 && s.size <= 400)) err(`${at}.size`, '60〜400 の数にしてください');
-    if (typeof s?.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(s.id)) err(`${at}.id`, '英小文字の名前にしてください');
-    if (s?.onTap !== undefined && !['wobble', 'note', 'sound'].includes(s.onTap)) err(`${at}.onTap`, 'wobble、note、sound のどれかにしてください');
-    if (s?.note !== undefined && (typeof s.note !== 'string' || [...s.note].length > 20)) err(`${at}.note`, '20字までの文字列にしてください');
+    for (const [where, message] of propProblems(s ?? {})) err(`${at}${where}`, message);
+    if (Array.isArray(s?.images)) s.images.forEach((img, n) => fileIn(`${at}.images[${n}]`, img, IMAGE));
   });
   (tracks.custom ?? []).forEach((s, i) => {
     const at = `tracks.custom[${i}]`;
