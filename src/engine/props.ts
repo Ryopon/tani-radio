@@ -39,10 +39,13 @@ function phaseOf(id: string): number {
   return h / 1000;
 }
 
-/** 区間の頭から t 秒の、動く小物の位置（舞台座標）、傾き（度）、コマ。再生位置だけから決める。 */
-export function roamAt(seg: PropSeg, t: number): { x: number; y: number; tilt: number; frame: number } {
+/**
+ * 区間の頭から t 秒の、動く小物の位置（舞台座標）、傾き（度）、コマ、向き。再生位置だけから決める。
+ * 絵は右向きで描く決まりで、左へ進むあいだは face が -1 になり、左右を返して進む向きを向かせる。
+ */
+export function roamAt(seg: PropSeg, t: number): { x: number; y: number; tilt: number; frame: number; face: 1 | -1 } {
   const area = PROP_AREAS[seg.area ?? ''] ?? PROP_AREAS.window;
-  if (reducedMotion.matches) return { x: area.x, y: area.y, tilt: 0, frame: 0 };
+  if (reducedMotion.matches) return { x: area.x, y: area.y, tilt: 0, frame: 0, face: 1 };
   const p = phaseOf(seg.id) * Math.PI * 2;
   const ax = (2 * Math.PI) / ROAM_X;
   const ay = (2 * Math.PI) / ROAM_Y;
@@ -52,7 +55,7 @@ export function roamAt(seg: PropSeg, t: number): { x: number; y: number; tilt: n
   const y = area.y + area.ry * Math.sin(t * ay + p * 1.3) - frame * 6;
   // 進む向きへ少し傾ける。
   const vx = area.rx * ax * Math.cos(t * ax + p);
-  return { x, y, tilt: Math.max(-8, Math.min(8, vx * 0.12)), frame };
+  return { x, y, tilt: Math.max(-8, Math.min(8, vx * 0.12)), frame, face: vx < 0 ? -1 : 1 };
 }
 
 /** 小物をタップしたときに舞台へ知らせること。pos は小物の中心（舞台座標）。 */
@@ -116,16 +119,16 @@ export class PropLayer {
       }
       if (!shown || seg.kind !== 'roam') continue;
       const r = roamAt(seg, t - seg.start);
-      this.place(shown, r.x, r.y, r.tilt);
+      this.place(shown, r.x, r.y, r.tilt, r.face);
       const frame = shown.frames.length > 1 ? r.frame : 0;
       shown.frames.forEach((img, i) => (img.hidden = i !== frame));
       this.roaming ??= shown.pos;
     }
   }
 
-  private place(shown: Shown, x: number, y: number, tilt = 0): void {
+  private place(shown: Shown, x: number, y: number, tilt = 0, face: 1 | -1 = 1): void {
     shown.pos = [x, y];
-    shown.el.style.transform = `translate(${x - shown.size / 2}px, ${y - shown.size / 2}px) rotate(${tilt}deg)`;
+    shown.el.style.transform = `translate(${x - shown.size / 2}px, ${y - shown.size / 2}px) rotate(${tilt}deg) scale(${face}, 1)`;
   }
 
   private show(seg: PropSeg): Shown | undefined {
