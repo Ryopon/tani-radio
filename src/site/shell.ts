@@ -560,9 +560,9 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       archive.setError('番組の一覧を読み込めませんでした。ページを再読み込みしてください。');
     });
 
-  // URL を直接開いたときは、押す操作がないので止めた状態で出し、再生ボタンで始める。
+  // URL を直接開いたときも再生を試みる。ブラウザに止められたら（押す操作がないため）、番組の画面が再生を促す面を出す。
   const { date } = routeOf(location.pathname);
-  if (date) void openEpisode(date, { autoplay: false, history: 'none' });
+  if (date) void openEpisode(date, { autoplay: true, history: 'none' });
   else {
     if (location.pathname !== ARCHIVE_PATH) history.replaceState(null, '', ARCHIVE_PATH);
     document.title = `アーカイブ | ${SITE_TITLE}`;

@@ -7,7 +7,7 @@ import { BOUNCE, EASE, SHOW_NAME, dayLabel, externalLink, formatTime, h, icon, i
 export interface PlayerHost {
   /** 再生に使う音声要素。押した操作の中で鳴らせる状態にしてから渡すと、そのまま再生を始められる。 */
   audio: HTMLAudioElement;
-  /** 開いてすぐ再生を始めるか。URLを直接開いたときは押す操作がないので false。 */
+  /** 開いてすぐ再生を始めるか。ブラウザに止められたら（押す操作がないまま開いたときなど）、再生を促す面を出す。 */
   autoplay: boolean;
   openMenu(): void;
   /** アーカイブへ戻る。見出しの∨から呼ぶ。 */
@@ -429,7 +429,36 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   programSheet.body.append(programNote);
 
   const root = h('div', 'player', '', { role: 'region', 'aria-label': '番組' });
-  root.append(stage.el, head, ending, panel, programSheet.dialog);
+  // ---------- 再生を促す面 ----------
+  // 自動再生がブラウザに止められたときだけ出す（URL を直接開いたときのスマホなど）。番組の画面をぼかし、タイトルと再生のボタンを出す。
+  const prompt = h('div', 'start-prompt', '', { role: 'dialog', 'aria-modal': 'true', 'aria-label': '再生をはじめる' });
+  prompt.hidden = true;
+  const promptCard = h('div', 'start-card glass');
+  const promptPlay = h('button', 'start-play', '', { type: 'button' });
+  promptPlay.append(icon('play'), h('span', '', '再生する'));
+  promptCard.append(
+    h('p', 'start-meta', episode.number ? `第${episode.number}回・${day}` : day),
+    h('p', 'start-title', episode.title),
+    promptPlay,
+  );
+  prompt.append(promptCard);
+  const hidePrompt = (): void => {
+    prompt.hidden = true;
+  };
+  const showPrompt = (): void => {
+    prompt.hidden = false;
+    // 表示が切り替わってから移す（同じ流れの中だと移らないことがある）。
+    requestAnimationFrame(() => promptPlay.focus({ preventScroll: true }));
+  };
+  promptPlay.addEventListener('click', () => {
+    hidePrompt();
+    void audio.play().catch(() => {});
+  });
+  // ほかの操作（ロック画面、キーボードなど）で再生が始まったら閉じる。
+  audio.addEventListener('play', hidePrompt);
+  cleanups.push(() => audio.removeEventListener('play', hidePrompt));
+
+  root.append(stage.el, head, ending, panel, programSheet.dialog, prompt);
 
   // 舞台は操作盤の上端に合わせて置く。
   const relayout = (): void => {
@@ -605,7 +634,12 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const hashTopic = topics.find((topic) => (topic.item < 0 ? chapters[topic.chapter].id : `${chapters[topic.chapter].id}-${topic.item + 1}`) === hash);
   const hashChapter = chapters.find((chapter) => chapter.id === hash);
   seekTo(hashTopic?.start ?? hashChapter?.start ?? loadPosition());
-  if (host.autoplay) void audio.play().catch(() => {});
+  if (host.autoplay) {
+    void audio.play().catch((error: unknown) => {
+      // 押す操作がないまま再生しようとして止められたときだけ促す（回の切り替えで読み込みが中断されたときなどは出さない）。
+      if (error instanceof DOMException && error.name === 'NotAllowedError' && audioOwners.get(audio) === owner) showPrompt();
+    });
+  }
 
   // ---------- 描画ループ: 画面はすべて再生位置から求める ----------
   let shownLine: SubtitleSeg | undefined | null = null;

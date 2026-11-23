@@ -34,7 +34,7 @@
 - 立ち絵入りの案を4つ作り（`node tools/make-og-variants.mjs`、書き出しは `local/og/`）、本人がB案（生成りの地のポスター、左右反転したりょぽん、「β版 配信中！」の帯）を選んだ。
 - 立ち絵はリポジトリに入れない素材なので、画像は R2 の `og.png` に置き（`node tools/publish.mjs og local/og/og-b-poster.png`）、Worker が `/og.png` で返す。R2 になければ、ビルドに入っている立ち絵なしの `public/og.png` を返す。
 - SNS が前の画像を覚えているので、`og:image` を `/og.png?v=2` にした。画像を変えたら番号を上げる。
-- 各回の URL を共有したときに、その回のタイトルを出すのはまだ（Worker で殻のメタタグを書き換える）。
+- 各回の URL（`/ep/<日付>/`）では、Worker が殻の `<title>`、`og:title`、`og:description`、`description`、`og:type` をその回のものに書き換え、`og:url` を足す（2026-11-23。値は HTMLRewriter の setAttribute と setInnerContent で入れる。公開していない回は書き換えない）。画像は番組共通の `og.png`。
 
 ## 完了条件
 

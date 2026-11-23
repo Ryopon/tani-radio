@@ -50,22 +50,22 @@ const TYPES = {
   txt: 'text/plain; charset=utf-8',
 };
 
-/** 一覧（episodes.json）を、同じ isolate の中で60秒だけ覚えておく。 */
+/** 一覧（episodes.json）の公開している回（日付 → 一覧の行）を、同じ isolate の中で60秒だけ覚えておく。 */
 let listCache = { at: 0, list: null };
-async function publicDates(env) {
+async function publicEpisodes(env) {
   if (Date.now() - listCache.at < 60_000 && listCache.list) return listCache.list;
   const object = await env.EPISODES.get('episodes.json');
-  let dates = new Set();
+  let episodes = new Map();
   if (object) {
     try {
       const list = JSON.parse(await object.text());
-      dates = new Set(list.filter((e) => e && e.public === true && DATE.test(e.date)).map((e) => e.date));
+      episodes = new Map(list.filter((e) => e && e.public === true && DATE.test(e.date)).map((e) => [e.date, e]));
     } catch {
-      dates = new Set();
+      episodes = new Map();
     }
   }
-  listCache = { at: Date.now(), list: dates };
-  return dates;
+  listCache = { at: Date.now(), list: episodes };
+  return episodes;
 }
 
 /** 枠のページの CSP。ページの meta と同じ内容に sandbox と frame-ancestors を足す（ハッシュが変わっても追従するよう、ファイルから読む）。 */
@@ -153,9 +153,31 @@ async function fromR2(env, request, key, cacheControl) {
   return withHeaders(new Response(object.body, { status: 200, headers }), {});
 }
 
-async function shell(env, request) {
+const SHOW_NAME = 'わくてく たにらじお！';
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+/** 殻のページ。回の URL なら、共有したときにその回のタイトルが出るよう、タイトルと OGP を書き換える。 */
+async function shell(env, request, date) {
   const response = await env.ASSETS.fetch(new URL('/index.html', request.url));
-  return withHeaders(response, { 'Content-Security-Policy': SHELL_CSP, 'Cache-Control': 'no-cache' });
+  const headers = { 'Content-Security-Policy': SHELL_CSP, 'Cache-Control': 'no-cache' };
+  const entry = date ? (await publicEpisodes(env)).get(date) : undefined;
+  if (!entry || typeof entry.title !== 'string') return withHeaders(response, headers);
+  const title = entry.title.slice(0, 80);
+  const [, m, d] = date.split('-').map(Number);
+  const day = `${m}/${d}（${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}）`;
+  const label = Number.isInteger(entry.number) ? `第${entry.number}回・${day}` : day;
+  const description = `${label}の放送。毎朝8時ごろに届く、約10分のラジオ番組。`;
+  const url = `https://${new URL(request.url).host}/ep/${date}/`;
+  // 値は setAttribute と setInnerContent で入れる（HTML として解釈させない）。
+  const meta = (attr, name, value) => [`meta[${attr}="${name}"]`, { element: (el) => el.setAttribute('content', value) }];
+  const rewriter = new HTMLRewriter()
+    .on('title', { element: (el) => el.setInnerContent(`${title} | ${SHOW_NAME}`) })
+    .on(...meta('property', 'og:title', title))
+    .on(...meta('property', 'og:description', description))
+    .on(...meta('name', 'description', description))
+    .on(...meta('property', 'og:type', 'article'))
+    .on('head', { element: (el) => el.append(`<meta property="og:url" content="${url}" />`, { html: true }) });
+  return withHeaders(rewriter.transform(response), headers);
 }
 
 export default {
@@ -173,9 +195,9 @@ export default {
       const [, date, slash, rest] = ep;
       if (!DATE.test(date)) return notFound();
       if (!slash) return Response.redirect(new URL(`/ep/${date}/`, url).href + url.search, 301);
-      if (!rest) return shell(env, request);
+      if (!rest) return shell(env, request, date);
       if (!SAFE_PATH.test(rest)) return notFound();
-      if (!(await publicDates(env)).has(date)) return notFound();
+      if (!(await publicEpisodes(env)).has(date)) return notFound();
       // 音声は大きいので端末に長めに、ほかは非公開にしたときに早く消えるよう短めに置く（tasks/23）。
       const cache = rest === 'audio.mp3' ? 'public, max-age=86400' : 'public, max-age=3600';
       return fromR2(env, request, `ep/${date}/${rest}`, cache);
