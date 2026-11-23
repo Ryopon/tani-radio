@@ -181,6 +181,8 @@ export default {
       return fromR2(env, request, `ep/${date}/${rest}`, cache);
     }
     if (path === '/episodes.json') return fromR2(env, request, 'episodes.json', 'no-cache');
+    // 共有用の画像。立ち絵入りの画像はリポジトリに入れないので R2 に置く（tools/publish.mjs og）。なければビルドに入っている仮の画像を返す。
+    if (path === '/og.png' && (await env.EPISODES.head('og.png'))) return fromR2(env, request, 'og.png', 'public, max-age=3600');
     const chars = /^\/chars\/([a-f0-9]{8,64})\/(.+)$/.exec(path);
     if (chars) {
       if (!SAFE_PATH.test(chars[2])) return notFound();

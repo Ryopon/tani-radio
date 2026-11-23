@@ -3,6 +3,7 @@
 // 使い方:
 //   node tools/publish.mjs <日付> [--local]          その回を公開する
 //   node tools/publish.mjs <日付> --unpublish [--local]   その回を非公開にする（一覧の public を false にする。Worker がその回のファイルを 404 にする）
+//   node tools/publish.mjs og <画像> [--local]          共有用の画像（OGP、1200×630 の PNG）を R2 の og.png に置く。Worker が /og.png で返す
 //   --local  wrangler dev の手元の R2 に上げる（試し）。付けなければ本物の R2（--remote）
 //
 // 一度上げた回のファイルは書き換えない（docs/engine-design.md の柱3）。キャラクター素材は中身のハッシュ名のフォルダに置くので、
@@ -53,6 +54,13 @@ function put(key, file) {
 }
 
 function main() {
+  if (date === 'og') {
+    const file = args.filter((a) => !a.startsWith('--'))[1];
+    if (!file || !existsSync(file) || !file.toLowerCase().endsWith('.png')) fail('使い方: node tools/publish.mjs og <画像.png> [--local]');
+    put('og.png', file);
+    console.log(`共有用の画像を置きました（${target}）`);
+    return;
+  }
   if (!date || !isDate(date)) fail('使い方: node tools/publish.mjs <YYYY-MM-DD> [--unpublish] [--local]');
   ensureSiteDir();
   const list = readJson(listFile, []);

@@ -54,13 +54,13 @@ const VARIANTS = {
       .text .logo svg { width: 88px; height: 88px; color: #1d1f20; }
       .name { font-size: 92px; }
       .pill { background: #1d1f20; color: #fff; font-size: 28px; align-self: flex-start; }
-      .beta { position: absolute; left: 72px; bottom: 34px; color: #fff; font-family: 'IBM Plex Sans JP', sans-serif; font-weight: 700; font-size: 30px; letter-spacing: 0.06em; }
-      .ryopon { right: 40px; bottom: -110px; height: 690px; }
+      .beta { position: absolute; left: 72px; bottom: 30px; margin: 0; color: #fff; font-weight: 800; font-size: 44px; letter-spacing: 0.06em; line-height: 1; }
+      .ryopon { right: 40px; bottom: -110px; height: 690px; transform: scaleX(-1); }
       .mui { right: 610px; bottom: 22px; height: 170px; transform: scaleX(-1); }
     `,
     html: `<div class="dots"></div><div class="band"></div>
       <div class="text"><span class="logo">{{LOGO}}</span><p class="name">わくてく<br>たにらじお！</p><span class="pill">毎朝8時ごろ・約10分</span></div>
-      <p class="beta">β版 配信中</p>
+      <p class="beta">β版 配信中！</p>
       <img class="ch mui" src="${MUI}" alt=""><img class="ch ryopon" src="${RYOPON}" alt="">`,
   },
   // C: 窓の外の谷の空（背景シェーダ）に、上に番組名の帯、下に二人。

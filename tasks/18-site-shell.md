@@ -29,6 +29,13 @@
 - [ ] Worker で `/ep/<日付>/` に殻のページを返す（[16](16-cloudflare-and-domain.md) 以降）
 - [ ] 各回の `episode.json` の `engine` が指す版のエンジンを殻から読み込む
 
+## 共有用の画像（2026-11-23）
+
+- 立ち絵入りの案を4つ作り（`node tools/make-og-variants.mjs`、書き出しは `local/og/`）、本人がB案（生成りの地のポスター、左右反転したりょぽん、「β版 配信中！」の帯）を選んだ。
+- 立ち絵はリポジトリに入れない素材なので、画像は R2 の `og.png` に置き（`node tools/publish.mjs og local/og/og-b-poster.png`）、Worker が `/og.png` で返す。R2 になければ、ビルドに入っている立ち絵なしの `public/og.png` を返す。
+- SNS が前の画像を覚えているので、`og:image` を `/og.png?v=2` にした。画像を変えたら番号を上げる。
+- 各回の URL を共有したときに、その回のタイトルを出すのはまだ（Worker で殻のメタタグを書き換える）。
+
 ## 完了条件
 
 トップから最新回と過去回にたどり着け、休止の日や非公開の回でも表示が崩れない。
