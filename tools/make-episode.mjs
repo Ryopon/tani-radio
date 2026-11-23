@@ -28,6 +28,8 @@ import { checkScript, cleanUrl, isDate, newsSourceOf, readScript } from './scrip
 import { checkLength, validateEpisode } from './validate-episode.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
+/** おたよりを受け付けているか。β版では止めている（tasks/11）。止めているあいだ、見本でない台本のおたよりのコーナーは受け付けない。サイト側は src/site/notices.ts の LETTERS_OPEN。 */
+const LETTERS_OPEN = false;
 
 /** rig.json から表情とポーズの名前を読む。無ければ undefined（docs/characters.md の一覧で確かめる）。 */
 export function rigNames(charsDir) {
@@ -64,6 +66,9 @@ export async function makeEpisode(script, options) {
 
   // おたよりの枠（letter: { slot }）に、選ぶ道具の結果を差し込む。AI が受付番号を書いた台本は、見本（sample）でなければ受け付けない。
   const otayori = script.corners?.find?.((c) => c?.id === 'otayori');
+  if (!sample && !LETTERS_OPEN && otayori) {
+    throw new Error('おたよりは受付を止めています（tasks/11）。おたよりのコーナーを省いて、ニュースを増やしてください');
+  }
   const letterTopics = (otayori?.topics ?? []).filter((t) => t?.letter);
   if (!sample && letterTopics.some((t) => t.letter.id !== undefined)) {
     throw new Error('台本のおたよりに受付番号が書かれています。letter: { "slot": 1 } の形にして、生成ツールに差し込ませてください');

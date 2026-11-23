@@ -12,7 +12,8 @@ export interface PlayerHost {
   openMenu(): void;
   /** アーカイブへ戻る。見出しの∨から呼ぶ。 */
   close(): void;
-  openLetter(episode: Episode): void;
+  /** おたよりのフォームを開く。受付を止めているあいだは渡さず、番組の画面からおたよりの入口を消す。 */
+  openLetter?(episode: Episode): void;
   openLegal(episode: Episode): void;
   /** 番組の終わりの「次の回」。 */
   next(): void;
@@ -251,12 +252,16 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     if (source) row.append(externalLink(`出典 ${source.name}`, source.url, 'ending-source'));
     endingList.append(row);
   });
-  const endingLetter = h('button', 'btn btn-pill', 'おたより', { type: 'button' });
   const endingNext = h('button', 'btn btn-pill btn-pill-dark', '次の回', { type: 'button' });
-  endingLetter.addEventListener('click', () => host.openLetter(episode));
   endingNext.addEventListener('click', () => host.next());
   const endingKeys = h('div', 'ending-keys');
-  endingKeys.append(endingLetter, endingNext);
+  const openLetter = host.openLetter;
+  if (openLetter) {
+    const endingLetter = h('button', 'btn btn-pill', 'おたより', { type: 'button' });
+    endingLetter.addEventListener('click', () => openLetter(episode));
+    endingKeys.append(endingLetter);
+  }
+  endingKeys.append(endingNext);
   endingCard.append(h('p', 'ending-heading', '今日の放送'), endingList, endingKeys);
   ending.append(endingCard);
 
@@ -301,11 +306,6 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
       if (index >= 0) rowOfTopic[index] = row;
     });
   });
-  const letterFromProgram = h('button', 'btn btn-wide', 'この回におたよりを送る', { type: 'button' });
-  letterFromProgram.addEventListener('click', () => {
-    programSheet.close();
-    host.openLetter(episode);
-  });
   const programNote = h('p', 'sheet-note', `${AI_NOTICE} `);
   const legalLink = h('button', 'link', '免責事項とクレジット', { type: 'button' });
   legalLink.addEventListener('click', () => {
@@ -313,7 +313,16 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     host.openLegal(episode);
   });
   programNote.append(legalLink);
-  programSheet.body.append(programList, letterFromProgram, programNote);
+  programSheet.body.append(programList);
+  if (openLetter) {
+    const letterFromProgram = h('button', 'btn btn-wide', 'この回におたよりを送る', { type: 'button' });
+    letterFromProgram.addEventListener('click', () => {
+      programSheet.close();
+      openLetter(episode);
+    });
+    programSheet.body.append(letterFromProgram);
+  }
+  programSheet.body.append(programNote);
 
   const root = h('div', 'player', '', { role: 'region', 'aria-label': '番組' });
   root.append(stage.el, head, ending, panel, programSheet.dialog);

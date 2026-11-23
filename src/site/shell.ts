@@ -3,7 +3,7 @@ import type { Episode } from '../engine/types';
 import { EASE, SHOW_NAME, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
 import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
-import { CONTACT, LEGAL_SECTIONS, LETTER_DATA, LETTER_NOTES, OPERATOR, RIGHTS_TEXT, SHORT_NOTICE } from './notices';
+import { CONTACT, LEGAL_SECTIONS, LETTER_DATA, LETTER_NOTES, LETTER_SECTIONS, LETTERS_OPEN, OPERATOR, RIGHTS_TEXT, SHORT_NOTICE } from './notices';
 
 const SUPPORTED_SCHEMA = 1;
 /**
@@ -156,7 +156,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     ['OP', '日替わりの挨拶と、今日がどういう日か'],
     ['ニュース', '明るくわくわくするテクノロジーのニュース'],
     ['雑学', '「知らないことを知ろう」。季節や身近な「なぜ」を1つ取り上げる'],
-    ['おたより', '届いたおたよりを1日2通まで紹介'],
+    ...(LETTERS_OPEN ? [['おたより', '届いたおたよりを1日2通まで紹介']] : []),
     ['ED', '締めの挨拶'],
   ]) {
     corners.append(h('dt', '', name), h('dd', '', text));
@@ -168,7 +168,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     const body = legalSheet.body;
     body.replaceChildren(
     );
-    for (const section of [...LEGAL_SECTIONS, LETTER_DATA]) {
+    for (const section of LETTERS_OPEN ? [...LEGAL_SECTIONS, ...LETTER_SECTIONS, LETTER_DATA] : LEGAL_SECTIONS) {
       body.append(h('h3', 'sheet-heading', section.heading));
       for (const text of section.paragraphs ?? []) body.append(h('p', 'sheet-text', text));
       if (section.items) {
@@ -203,7 +203,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       h('p', 'sheet-text', RIGHTS_TEXT),
       h('p', 'sheet-text', OPERATOR),
     );
-    const contact = h('p', 'sheet-text', '権利者の方、おたよりの削除のご連絡は: ');
+    const contact = h('p', 'sheet-text', LETTERS_OPEN ? '権利者の方、おたよりの削除のご連絡は: ' : '権利者の方のご連絡は: ');
     if (CONTACT) contact.append(externalLink(CONTACT.label, CONTACT.url));
     else contact.append('連絡先は準備中です。');
     body.append(contact);
@@ -237,7 +237,8 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     } else closeMenu();
   });
   const group1 = h('div', 'menu-group');
-  group1.append(archiveItem, menuItem('mail', 'おたよりを送る', thenSheet(() => openLetter(player?.episode))));
+  group1.append(archiveItem);
+  if (LETTERS_OPEN) group1.append(menuItem('mail', 'おたよりを送る', thenSheet(() => openLetter(player?.episode))));
   const group2 = h('div', 'menu-group');
   group2.append(
     menuItem('info', 'この番組について', thenSheet(() => aboutSheet.open())),
@@ -353,7 +354,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       autoplay: options.autoplay,
       openMenu,
       close: () => closeEpisode(),
-      openLetter,
+      openLetter: LETTERS_OPEN ? openLetter : undefined,
       openLegal,
       next: () => {
         const following = entries.filter(aired).find((e) => e.date > date);
