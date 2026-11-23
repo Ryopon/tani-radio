@@ -27,7 +27,7 @@
 - [x] 毎朝の AI の権限を設定で縛る（2026-11-23、本人の判断。`.claude/daily-settings.json`、`tools/daily-guard.mjs`、入口 `tools/daily.mjs`、起動スクリプト `tools/daily.ps1`。[daily-generation.md](../docs/daily-generation.md) の「AI の権限」）
 - [x] タスクスケジューラに起動スクリプトを登録する（2026-11-23。[daily-generation.md](../docs/daily-generation.md) の「起動スクリプトの準備」）
 - [x] 公開の手順で、記録の `status` を `published` にする（`tools/publish.mjs`）
-- [x] 起動スクリプトに公開を入れる（2026-11-23。`local/auto-publish` があるときだけ。8時まで待つ、12時を過ぎたら公開しない、落ちた回は `rejected`。[daily-generation.md](../docs/daily-generation.md) の「時刻」）
+- [x] 起動スクリプトに公開を入れる（2026-11-23。`local/auto-publish` があるときだけ。8時まで待つ、12時を過ぎたら公開しない、落ちた回は `rejected`。[daily-generation.md](../docs/daily-generation.md) の「時刻」）。本人の判断で、2026-11-24 の回から有効にした（`local/auto-publish` を置いた）
 - [ ] 無人で公開するための API トークンを作り、`.env` に置く（本人の作業。それまでは `wrangler login` のログインで公開する）
 - [x] 過去回の記録を残す場所と形式を決める（ニュースと雑学の重複回避に使う。下の「過去回の記録」）
 - [ ] 生成に使う道具は [17](17-episode-generator.md)、スケジュールタスクの登録と試験運用は [19](19-launch-checklist.md)
