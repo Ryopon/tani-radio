@@ -55,7 +55,8 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 
 ## 秘密情報
 
-- wrangler の API トークンは、生成用の PC の環境変数か `.dev.vars`（`.gitignore` 済み）に置く。リポジトリには入れない。
+- wrangler の API トークンは、リポジトリ直下の `.env`（`.gitignore` 済み）に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` で置く（2026-11-23。`tools/publish.mjs` が読んで wrangler に渡す。`.dev.vars` は Worker の手元の実行に渡るので使わない）。リポジトリには入れない。
+- 公開だけなら、R2 の番組のバケットへの書き込みがあればよい（Worker のデプロイは手で `wrangler login` のログインで行う）。
 - 権限は、そのアカウントの Workers の編集と、番組のバケットの R2 の読み書きだけにする。毎朝の生成の AI が動く環境では、公開の道具だけがトークンを使い、AI にトークンを読ませない（公開の道具は、チェックに合格した回のフォルダだけを上げる）。
 
 ## やること（本人の作業）

@@ -42,12 +42,29 @@ function readJson(file, fallback) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
 }
 
+/**
+ * 無人で公開するときの API トークン（tasks/16 の「秘密情報」）。リポジトリ直下の .env（.gitignore 済み、毎朝の AI は読めない）の
+ * CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID だけを、wrangler に渡す。なければ wrangler login のログインで動く。
+ */
+function cloudflareEnv() {
+  const file = join(ROOT, '.env');
+  const env = { ...process.env };
+  if (!existsSync(file)) return env;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+  return env;
+}
+const ENV = cloudflareEnv();
+
 /** 1つのファイルを R2 に置く。 */
 function put(key, file) {
   const type = TYPES[key.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
   const result = spawnSync(process.execPath, [WRANGLER, 'r2', 'object', 'put', `${BUCKET}/${key}`, '--file', file, '--content-type', type, local ? '--local' : '--remote'], {
     cwd: ROOT,
     encoding: 'utf8',
+    env: ENV,
   });
   if (result.status !== 0) fail(`${key} を上げられませんでした\n${result.stdout ?? ''}${result.stderr ?? ''}`);
   console.log(`  上げた ${key}`);

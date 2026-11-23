@@ -2,6 +2,7 @@
 // AI の権限は .claude/daily-settings.json で「node tools/daily.mjs …」だけに絞る。オプションをここで決め打ちにし、
 // 生成ツールの検査を外すオプション（--sample、--force、--out、--allow-placeholder、--skip-length、--no-history）を AI に渡させない。
 // 日付は、起動スクリプト（tools/daily.ps1）が環境変数 TANI_DATE で渡す。なければ日本時間の今日。AI は日付を選べない。
+// 起動スクリプトだけが使うもの（state、reject など）は、フック（tools/daily-guard.mjs）が AI からは通さない。
 //
 // 使い方（AI が使うもの）:
 //   node tools/daily.mjs history        過去回のニュースの記事名と雑学のテーマ（直近30回）
@@ -10,13 +11,14 @@
 //   node tools/daily.mjs make           local/scripts/<日付>.script.json から回を作る
 //   node tools/daily.mjs check          公開前のチェック
 // 使い方（起動スクリプトが使うもの）:
-//   node tools/daily.mjs status         今日の回がもう記録にあれば終了コード 0、なければ 3
+//   node tools/daily.mjs state          今日の回の記録の status（記録になければ none）
+//   node tools/daily.mjs reject         今日の回を rejected にする（チェックか見直しで落ちたとき）
 //   node tools/daily.mjs prompt         AI に渡す指示（docs/prompts/daily.md の本文に日付を入れたもの）
 //   node tools/daily.mjs review-input   最後の見直し（別の AI）に渡す文（指示と字幕の全文）
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readHistory } from './history.mjs';
+import { readHistory, setStatus } from './history.mjs';
 import { todayJst } from './news.mjs';
 import { isDate } from './script.mjs';
 import { SITE_DIR, stageChars } from './site-assets.mjs';
@@ -89,8 +91,14 @@ function reviewInput() {
 const [command, ...rest] = process.argv.slice(2);
 try {
   switch (command) {
-    case 'status':
-      process.exitCode = readHistory().episodes.some((e) => e.date === date) ? 0 : 3;
+    case 'state':
+      // none（まだ作っていない）、built（作ったがまだ公開していない）、published、unpublished、rejected（チェックか見直しで落ちた）
+      process.stdout.write(readHistory().episodes.find((e) => e.date === date)?.status ?? 'none');
+      break;
+    case 'reject':
+      // チェックか見直しで落ちた回を記録する。再試行の回で、同じ回の見直しを引き直して通さないため。
+      if (!setStatus(date, 'rejected')) throw new Error(`${date} の回は記録にありません`);
+      log('この回を rejected にしました（その日は休止）');
       break;
     case 'prompt':
       process.stdout.write(prompt());

@@ -125,7 +125,13 @@ async function playthrough(dir, { rate = 16, log = console.log } = {}) {
     await page.goto(`${server.url}ep/${episode.date}/`);
     const play = page.locator('.btn-play');
     await play.waitFor({ state: 'visible', timeout: 20000 });
-    await play.click();
+    // URL を直接開くと、プレイヤーが自分で再生を始める（ブラウザに止められたら、再生を促す面を出す）。
+    // 鳴っているときに再生ボタンを押すと止めてしまうので、始まっていないときだけ押す。
+    await page.waitForFunction(() => window.__programAudio && !window.__programAudio.paused, null, { timeout: 5000 }).catch(() => {});
+    if (!(await page.evaluate(() => !!window.__programAudio && !window.__programAudio.paused))) {
+      const prompt = page.locator('.start-play');
+      await ((await prompt.isVisible()) ? prompt : play).click();
+    }
     try {
       await page.waitForFunction(() => window.__programAudio && !window.__programAudio.paused && Number.isFinite(window.__programAudio.duration), null, { timeout: 20000 });
     } catch {
