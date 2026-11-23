@@ -1390,3 +1390,8 @@ a {
   font-size: 26px;
   color: #6b6f6e;
 }
+
+/* ロゴの針。style 属性にすると本番の CSP（style-src から unsafe-inline を外す）で止まるので、クラスで色を付ける。 */
+.logo-needle {
+  stroke: var(--needle, #d63a2c);
+}

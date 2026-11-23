@@ -39,7 +39,7 @@ const LOGO =
   '<path d="M10 14 L24 28 L38 14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
   '<path d="M10 35 H38" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' +
   '<path d="M15 35 v-3 M20 35 v-3 M28 35 v-3 M33 35 v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
-  '<path d="M24 22 V40" style="stroke: var(--needle, #d63a2c)" stroke-width="3" stroke-linecap="round"/>';
+  '<path class="logo-needle" d="M24 22 V40" stroke="#d63a2c" stroke-width="3" stroke-linecap="round"/>';
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,

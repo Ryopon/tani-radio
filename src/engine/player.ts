@@ -462,7 +462,13 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
 
   // ---------- 開いたとき ----------
   // URLの #コーナーID（または #コーナーID-番号）があればそこから、聞きかけならその続きから。
-  const hash = decodeURIComponent(location.hash.slice(1));
+  // 壊れた % を含む # でも開けるように、読めなければ空として扱う。
+  let hash = '';
+  try {
+    hash = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    hash = '';
+  }
   const hashTopic = topics.find((topic) => (topic.item < 0 ? chapters[topic.chapter].id : `${chapters[topic.chapter].id}-${topic.item + 1}`) === hash);
   const hashChapter = chapters.find((chapter) => chapter.id === hash);
   seekTo(hashTopic?.start ?? hashChapter?.start ?? loadPosition());
