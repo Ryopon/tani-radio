@@ -20,8 +20,9 @@ export const POKE_SOUNDS = {
 
 const last: Partial<Record<keyof typeof POKE_SOUNDS, number>> = {};
 
-/** variant を省くと、前回と違うものを選ぶ。 */
-export function playPoke(ctx: AudioContext, who: keyof typeof POKE_SOUNDS, variant?: number): void {
+/** variant を省くと、前回と違うものを選ぶ。level は番組の音量（0〜1）。消音や小さすぎるときは鳴らさない。 */
+export function playPoke(ctx: AudioContext, who: keyof typeof POKE_SOUNDS, variant?: number, level = 1): void {
+  if (!(level >= 0.01)) return;
   const list = POKE_SOUNDS[who];
   let index = variant ?? Math.floor(Math.random() * list.length);
   if (variant === undefined && list.length > 1 && index === last[who]) index = (index + 1) % list.length;
@@ -33,8 +34,8 @@ export function playPoke(ctx: AudioContext, who: keyof typeof POKE_SOUNDS, varia
   const gain = ctx.createGain();
   osc.frequency.setValueAtTime(sweep[0][1], now);
   for (const [at, freq] of sweep.slice(1)) osc.frequency.exponentialRampToValueAtTime(freq, now + at);
-  gain.gain.setValueAtTime(0.15, now);
-  gain.gain.setValueAtTime(0.15, now + Math.max(0, end - 0.08));
+  gain.gain.setValueAtTime(0.15 * level, now);
+  gain.gain.setValueAtTime(0.15 * level, now + Math.max(0, end - 0.08));
   gain.gain.exponentialRampToValueAtTime(0.001, now + end + 0.08);
   osc.connect(gain).connect(ctx.destination);
   osc.start(now);

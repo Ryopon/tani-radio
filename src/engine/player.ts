@@ -56,6 +56,37 @@ export const FINISHED = 0.97;
 
 /** 聞いた位置の保存先。アーカイブの進捗の線も同じ値を読む。 */
 export const positionKey = (date: string): string => `tani-radio:position:${date}`;
+const VOLUME_KEY = 'tani-radio:volume';
+
+/** ページから音量を変えられるか。iOS の Safari は volume を書いても 1 のまま。 */
+function volumeAdjustable(): boolean {
+  try {
+    const probe = new Audio();
+    probe.volume = 0.5;
+    return Math.abs(probe.volume - 0.5) < 0.01;
+  } catch {
+    return false;
+  }
+}
+
+/** 前に選んだ音量（0〜1）。保存できない環境や、まだ選んでいなければ undefined。 */
+function loadVolume(): number | undefined {
+  try {
+    const raw = localStorage.getItem(VOLUME_KEY);
+    const value = raw === null ? NaN : Number(raw);
+    return value >= 0 && value <= 1 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveVolume(value: number): void {
+  try {
+    localStorage.setItem(VOLUME_KEY, String(Math.round(value * 100) / 100));
+  } catch {
+    /* 保存できなくても音量は変わる */
+  }
+}
 
 /** t の時点までに始まった最後の区間。台詞の合間でも、直前の台詞を出したままにするのに使う。 */
 function lastStarted<T extends { start: number }>(segs: readonly T[] | undefined, t: number): T | undefined {
@@ -222,7 +253,73 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const center = h('div', 'keys-center');
   center.append(prev, play, next);
   const speed = h('button', 'btn btn-glass btn-speed', '1x', { type: 'button', 'aria-label': '再生速度 1倍', title: '再生速度' });
-  keys.append(clock, center, speed);
+  const side = h('div', 'keys-side');
+  // 音量。iPhone と iPad は音声の音量をページから変えられない（本体のボタンだけ）ので、変えられる環境でだけ出す。
+  if (volumeAdjustable()) {
+    const volumeButton = iconButton('volume', '音量', 'btn-glass btn-volume');
+    volumeButton.setAttribute('aria-expanded', 'false');
+    const pop = h('div', 'volume-pop glass', '', { role: 'group', 'aria-label': '音量' });
+    pop.hidden = true;
+    const mute = iconButton('volume', '消音', 'btn-volume-mute');
+    const slider = h('input', 'volume-slider', '', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '音量' });
+    pop.append(mute, slider);
+    const show = (): void => {
+      const level = audio.muted ? 0 : audio.volume;
+      const name = level === 0 ? 'volumeOff' : level < 0.5 ? 'volumeLow' : 'volume';
+      volumeButton.replaceChildren(icon(name));
+      mute.replaceChildren(icon(level === 0 ? 'volumeOff' : 'volume'));
+      mute.setAttribute('aria-label', audio.muted ? '消音を解除' : '消音');
+      slider.value = String(Math.round(level * 100));
+      slider.style.setProperty('--fill', `${Math.round(level * 100)}%`);
+    };
+    const saved = loadVolume();
+    if (saved !== undefined) audio.volume = saved;
+    show();
+    slider.addEventListener('input', () => {
+      audio.volume = Number(slider.value) / 100;
+      audio.muted = false;
+      saveVolume(audio.volume);
+    });
+    mute.addEventListener('click', () => {
+      // 音量 0 のときの解除は、半分の音量に戻す。
+      if (audio.muted || audio.volume === 0) {
+        audio.muted = false;
+        if (audio.volume === 0) audio.volume = 0.5;
+        saveVolume(audio.volume);
+      } else audio.muted = true;
+    });
+    audio.addEventListener('volumechange', show);
+    cleanups.push(() => audio.removeEventListener('volumechange', show));
+    const close = (): void => {
+      pop.hidden = true;
+      volumeButton.setAttribute('aria-expanded', 'false');
+    };
+    volumeButton.addEventListener('click', () => {
+      pop.hidden = !pop.hidden;
+      volumeButton.setAttribute('aria-expanded', String(!pop.hidden));
+      if (!pop.hidden) slider.focus();
+    });
+    const outside = (event: PointerEvent): void => {
+      if (!pop.hidden && !pop.contains(event.target as Node) && !volumeButton.contains(event.target as Node)) close();
+    };
+    const escape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !pop.hidden) {
+        close();
+        volumeButton.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    cleanups.push(() => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    });
+    const wrap = h('div', 'volume');
+    wrap.append(pop, volumeButton);
+    side.append(wrap);
+  }
+  side.append(speed);
+  keys.append(clock, center, side);
 
   const track = h('div', 'track');
   track.append(bar, labels);
@@ -487,7 +584,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const react = (sound: 'ryopon' | 'mui' | 'prop'): void => {
     try {
       audioContext ??= new AudioContext();
-      playPoke(audioContext, sound);
+      playPoke(audioContext, sound, undefined, audio.muted ? 0 : audio.volume);
     } catch {
       /* 音が出せなくても反応の動きは出る */
     }
