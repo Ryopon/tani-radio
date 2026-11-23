@@ -159,3 +159,13 @@ export function lockDate(date) {
     }
   };
 }
+
+/** 記録の status を変える（公開したら published、非公開にしたら unpublished）。記録にない日は何もしない。 */
+export function setStatus(date, status, file = HISTORY_FILE) {
+  const history = readHistory(file);
+  const entry = history.episodes.find((e) => e.date === date);
+  if (!entry) return false;
+  entry.status = status;
+  writeHistory(history, file);
+  return true;
+}

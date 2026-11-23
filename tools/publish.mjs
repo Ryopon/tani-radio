@@ -1,0 +1,124 @@
+// 公開の道具（tasks/16）。公開前のチェックに合格した回だけを R2 に上げ、一覧（episodes.json）に足す。
+//
+// 使い方:
+//   node tools/publish.mjs <日付> [--local]          その回を公開する
+//   node tools/publish.mjs <日付> --unpublish [--local]   その回を非公開にする（一覧の public を false にする。Worker がその回のファイルを 404 にする）
+//   --local  wrangler dev の手元の R2 に上げる（試し）。付けなければ本物の R2（--remote）
+//
+// 一度上げた回のファイルは書き換えない（docs/engine-design.md の柱3）。キャラクター素材は中身のハッシュ名のフォルダに置くので、
+// 同じものは二度上げない。上げたキーは local/site/uploaded-<local|remote>.json に残す。
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setStatus } from './history.mjs';
+import { isDate } from './script.mjs';
+import { SITE_DIR, ensureSiteDir, siteFiles } from './site-assets.mjs';
+
+const ROOT = join(import.meta.dirname, '..');
+const BUCKET = 'tani-radio';
+const WRANGLER = join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+const TYPES = { json: 'application/json', mp3: 'audio/mpeg', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', js: 'text/plain' };
+
+const args = process.argv.slice(2);
+const date = args.find((a) => !a.startsWith('--'));
+const local = args.includes('--local');
+const target = local ? 'local' : 'remote';
+const uploadedFile = join(SITE_DIR, `uploaded-${target}.json`);
+const listFile = join(SITE_DIR, local ? 'episodes.local.json' : 'episodes.json');
+
+function fail(message) {
+  console.error(`公開を止めました: ${message}`);
+  process.exit(1);
+}
+
+function writeJson(file, data) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  writeFileSync(tmp, `${JSON.stringify(data, null, 1)}\n`);
+  renameSync(tmp, file);
+}
+
+function readJson(file, fallback) {
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
+}
+
+/** 1つのファイルを R2 に置く。 */
+function put(key, file) {
+  const type = TYPES[key.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
+  const result = spawnSync(process.execPath, [WRANGLER, 'r2', 'object', 'put', `${BUCKET}/${key}`, '--file', file, '--content-type', type, local ? '--local' : '--remote'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) fail(`${key} を上げられませんでした\n${result.stdout ?? ''}${result.stderr ?? ''}`);
+  console.log(`  上げた ${key}`);
+}
+
+function main() {
+  if (!date || !isDate(date)) fail('使い方: node tools/publish.mjs <YYYY-MM-DD> [--unpublish] [--local]');
+  ensureSiteDir();
+  const list = readJson(listFile, []);
+  const uploaded = new Set(readJson(uploadedFile, []));
+
+  if (args.includes('--unpublish')) {
+    const entry = list.find((e) => e.date === date);
+    if (!entry) fail(`${date} の回は一覧にありません`);
+    entry.public = false;
+    writeJson(listFile, list);
+    put('episodes.json', listFile);
+    if (!local) setStatus(date, 'unpublished');
+    console.log(`${date} の回を非公開にしました（ブラウザに残った分は、最長で音声1日、ほかは1時間で消えます）`);
+    return;
+  }
+
+  const source = join(ROOT, 'episodes', date);
+  if (!existsSync(join(source, 'episode.json'))) fail(`episodes/${date}/episode.json がありません`);
+  // 公開前のチェック（本番の形の素材を指していること、見本の素材を指していないことを含む）。
+  const check = spawnSync(process.execPath, [join(ROOT, 'tools', 'check-episode.mjs'), `${source}/`, '--publish', '--chars-dir', SITE_DIR], { cwd: ROOT, stdio: 'inherit' });
+  if (check.status !== 0 && check.status !== 2) fail('公開前のチェックに合格しませんでした');
+
+  const episode = JSON.parse(readFileSync(join(source, 'episode.json'), 'utf8'));
+  // キャラクター素材（/chars/<ハッシュ>/）
+  const ids = new Set(
+    [...Object.values(episode.characters ?? {}), episode.emotes]
+      .map((url) => /^\/chars\/([a-f0-9]{8,64})\//.exec(String(url ?? ''))?.[1])
+      .filter(Boolean),
+  );
+  if (!ids.size) fail('episode.json のキャラクター素材が /chars/<ハッシュ>/ を指していません');
+  for (const id of ids) {
+    const files = siteFiles(join('chars', id));
+    if (!files.length) fail(`local/site/chars/${id}/ がありません`);
+    for (const { file, key } of files) {
+      if (uploaded.has(key)) continue;
+      put(key, file);
+      uploaded.add(key);
+      writeJson(uploadedFile, [...uploaded]);
+    }
+  }
+
+  // 回のファイル。手元の置き場（local/site/ep/<日付>/）に写してから上げる。すでに上げた回は書き換えない。
+  const siteEp = join(SITE_DIR, 'ep', date);
+  if (!existsSync(siteEp)) cpSync(source, siteEp, { recursive: true });
+  for (const { file, key } of siteFiles(join('ep', date))) {
+    if (uploaded.has(key)) continue;
+    put(key, file);
+    uploaded.add(key);
+    writeJson(uploadedFile, [...uploaded]);
+  }
+
+  // 一覧は最後に足す（ファイルがそろう前に一覧に出ないように）。
+  const entry = {
+    date,
+    ...(episode.number ? { number: episode.number } : {}),
+    title: episode.title,
+    duration: episode.duration,
+    public: true,
+    ...(episode.tracks?.scene?.[0]?.procedural ? { scene: episode.tracks.scene[0].procedural } : {}),
+    ...(existsSync(join(siteEp, 'img', 'thumb.jpg')) ? { thumbnail: `ep/${date}/img/thumb.jpg` } : {}),
+  };
+  const next = [...list.filter((e) => e.date !== date), entry].sort((a, b) => a.date.localeCompare(b.date));
+  writeJson(listFile, next);
+  put('episodes.json', listFile);
+  if (!local) setStatus(date, 'published');
+  console.log(`${date} の回を公開しました（${target}）`);
+}
+
+main();

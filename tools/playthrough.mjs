@@ -23,6 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { launchChrome, startServer, trackProgramAudio } from './browser.mjs';
 
 const TYPES = { '.json': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'text/javascript' };
+const SITE_CHARS = resolve(import.meta.dirname, '..', 'local', 'site', 'chars');
 const LONG_TASK = 1000; // これより長く画面が止まったら失敗（ミリ秒）
 
 /** 回のフォルダを /_check/ep/<日付>/ に、その1回だけの一覧を /_check/episodes.json に出す vite のプラグイン。Range に対応する。 */
@@ -41,9 +42,11 @@ function checkSite(dir, episode) {
           res.end(JSON.stringify(list));
           return;
         }
-        if (!path.startsWith(prefix)) return next();
-        const file = normalize(join(root, path.slice(prefix.length)));
-        if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
+        // その回のフォルダと、本番の形のキャラクター素材（local/site/chars/。tools/site-assets.mjs が置く）を出す。
+        const mount = [[prefix, root], ['/chars/', SITE_CHARS]].find(([p]) => path.startsWith(p));
+        if (!mount) return next();
+        const file = normalize(join(mount[1], path.slice(mount[0].length)));
+        if (!file.startsWith(mount[1] + sep) || !existsSync(file) || !statSync(file).isFile()) {
           res.statusCode = 404;
           res.end();
           return;

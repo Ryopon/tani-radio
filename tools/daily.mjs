@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { readHistory } from './history.mjs';
 import { todayJst } from './news.mjs';
 import { isDate } from './script.mjs';
+import { SITE_DIR, stageChars } from './site-assets.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -105,11 +106,13 @@ try {
     case 'make': {
       const script = join('local', 'scripts', `${date}.script.json`);
       if (!existsSync(join(ROOT, script))) throw new Error(`${script} がありません。先に台本を書いてください`);
-      process.exitCode = run('make-episode.mjs', [script]);
+      // キャラクター素材は本番の形（/chars/<ハッシュ>/）を指す。
+      const chars = stageChars();
+      process.exitCode = run('make-episode.mjs', [script, '--chars-url', chars.charsUrl, '--emotes-url', chars.emotesUrl, '--chars-dir', chars.dir]);
       break;
     }
     case 'check':
-      process.exitCode = run('check-episode.mjs', [join('episodes', date) + '/']);
+      process.exitCode = run('check-episode.mjs', [join('episodes', date) + '/', '--publish', '--chars-dir', SITE_DIR]);
       break;
     case 'review-input':
       process.stdout.write(reviewInput());

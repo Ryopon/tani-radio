@@ -1,0 +1,22 @@
+// Cloudflare の設定（tasks/16）。殻は dist/（npm run build）、回のファイルは R2 の tani-radio バケット。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tani-radio",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  // workers.dev と、版ごとのプレビューの URL は使わない（番組の URL だけで公開する）。
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // すべての要求をまず Worker に通し、ヘッダーを付ける。
+    "run_worker_first": true,
+    // /custom-frame-v1.html を拡張子なしへ転送させない（仕掛けの枠は .html の URL で開く）。
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "r2_buckets": [{ "binding": "EPISODES", "bucket_name": "tani-radio" }],
+  "routes": [{ "pattern": "tani-radio.gohanokawari.com", "custom_domain": true }],
+  "observability": { "enabled": true }
+}

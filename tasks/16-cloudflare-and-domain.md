@@ -1,6 +1,6 @@
 # 16 Cloudflareアカウントとドメインの設定
 
-状態: 進行中（2026-11-23、β版の公開に向けた作業計画を書いた。アカウント作成とネームサーバー変更は本人の作業待ち）
+状態: 進行中（2026-11-23、アカウント、ドメイン、ネームサーバー、wrangler のログインは済み。Worker と公開の道具を書き、手元の wrangler dev で確かめた。本番へのデプロイは本人の確認待ち）
 
 ## 決まっていること
 
@@ -36,6 +36,7 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 | Worker のコード | `/`、`/ep/<日付>/` に殻を返す。`/episodes.json` と `/ep/*`、`/chars/*` を R2 から返す（Range 対応）。全応答にヘッダーを付ける | — |
 
 - エンジンを回ごとに固定する仕組み（`/engine/<ハッシュ>/`。[engine-design.md](../docs/engine-design.md)）は、β版では作らない。殻と番組の画面は同じ版のコードで動く。β版の間にエンジンを変えるときは、過去回が再生できるかを通し再生テストで確かめる。
+- 置き場の形: R2 のキーと同じ形で `local/site/` に並べる（`chars/<ハッシュ>/chars/{ryopon,mui}/`、`chars/<ハッシュ>/emotes/`、`ep/<日付>/`、`episodes.json`）。
 - 費用: Workers の無料枠（1日10万リクエスト）と R2 の無料枠（保存10GB、転送料なし）に収まる見込み。1回分の音声と画像を合わせて10MB前後なら、1年で4GB弱。
 
 ## Worker が付けるヘッダー（2026-11-23 の脆弱性の審査から）
@@ -60,22 +61,23 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 
 アカウント作成とネームサーバー変更は本人が行う。
 
-- [ ] Cloudflareアカウントを作る（2段階認証を有効にする）
-- [ ] Cloudflareにドメイン `gohanokawari.com` を追加する（Free プラン）。読み込まれたDNSレコードを確認する
-- [ ] お名前.comでネームサーバーをCloudflare指定の2つに変更する（反映に数時間〜1日）
-- [ ] R2を有効にする（支払い方法の登録を求められる。無料枠の中なら請求は0円）
-- [ ] wrangler 用のAPIトークンを発行し、ローカルに設定する（権限は上の「秘密情報」。発行の画面は本人が操作する）
+- [x] Cloudflareアカウントを作る（2段階認証を有効にする）
+- [x] Cloudflareにドメイン `gohanokawari.com` を追加する（Free プラン）
+- [x] お名前.comでネームサーバーをCloudflare指定の2つに変更する（2026-11-23、反映を確かめた）
+- [x] R2を有効にする（2026-11-23、`wrangler r2 bucket list` が通ることを確かめた）
+- [x] `npx.cmd wrangler login` でログインする（2026-11-23。無人で公開するときの API トークンは、スケジュールに公開を入れるときに発行する）
+- [ ] SSL/TLS が「フル（厳密）」、「常に HTTPS を使用」がオンになっているか確かめる
 - [ ] 予算の通知を設定する（請求が発生したら知らせる）
 
 ## やること（Claude Code側）
 
 本人の作業のあと、本人に確かめながら進める（デプロイは公開の作業なので、各段階で確認をとる）。
 
-- [ ] `wrangler.toml` と Worker のコード（`worker/`）を書く。殻と静的アセット、R2 の配信、Range、ヘッダー、非公開の回の 404、`X-Robots-Tag`
-- [ ] Worker をローカル（`wrangler dev`）で動かし、通し再生テスト（`tools/playthrough.mjs`）を本番と同じヘッダーのもとで通す
-- [ ] R2 バケットを作る（例: `tani-radio`）
-- [ ] 公開の道具を作る（`tools/publish.mjs`）: `check-episode.mjs --publish` に合格した回だけを R2 に上げ、`episodes.json` を更新し、記録の `status` を `published` にする。非公開化（`public: false` と purge）も同じ道具で行う
-- [ ] 生成ツールの書き出しを本番の素材の URL（`/chars/<ハッシュ>/`）に向ける（`--chars-url`、`--emotes-url`）。キャラクター素材をハッシュ付きのフォルダで R2 に上げる
+- [x] `wrangler.jsonc` と Worker のコード（`worker/index.js`）を書く。殻と静的アセット、R2 の配信、Range、ETag、ヘッダー、非公開の回の 404、`X-Robots-Tag`（2026-11-23）
+- [x] Worker を手元（`wrangler dev`、`.claude/launch.json` の `worker`）で動かして確かめる（2026-11-23。各 URL の応答とヘッダー、Range の 206 と 416、ETag の 304、POST の 405、アーカイブから回を開いて再生、キャラクター素材、Service Worker の登録、CSP 違反なし、非公開にした回の 404）
+- [ ] R2 バケット `tani-radio` を作る
+- [x] 公開の道具を作る（`tools/publish.mjs`）: `check-episode.mjs --publish` に合格した回だけを R2 に上げ、`episodes.json` を最後に更新し、記録の `status` を `published` にする。`--unpublish` で非公開。`--local` で手元の R2 に上げて試せる。Worker の応答は Cloudflare の配信網にキャッシュしないので、非公開にするときの purge は要らない
+- [x] 生成ツールの書き出しを本番の素材の URL に向ける（`tools/site-assets.mjs` が `local/site/chars/<ハッシュ>/` に素材を置き、`tools/daily.mjs make` が `--chars-url /chars/<ハッシュ>/chars/` などを渡す）
 - [ ] Worker に `tani-radio.gohanokawari.com` を割り当てる（Custom Domain）
 - [ ] 本番の URL で通し再生テストを1回通す（[19](19-launch-checklist.md)）
 - [ ] 本番の URL で、ヘッダーと CSP を確かめる（securityheaders.com などで見るのは本人の判断）
