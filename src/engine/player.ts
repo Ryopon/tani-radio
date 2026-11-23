@@ -59,12 +59,13 @@ export const positionKey = (date: string): string => `tani-radio:position:${date
 const VOLUME_KEY = 'tani-radio:volume';
 
 /**
- * ページから音量を変えられるか。iPhone と iPad は本体のボタンでしか変えられない。
- * 新しい iOS は volume に書いた値を読み返せるのに音は変わらないので、値の読み返しだけでは見分けられない。
- * Web Audio を通せば変えられるが、画面を消すと音が止まるので使わない（ロック画面で聞けることを優先する）。
+ * 音量のボタンを出すか。PC（マウスで操作する画面）だけに出す。スマホとタブレットは本体のボタンで変える（2026-11-23 本人の指示）。
+ * iPhone と iPad はページから音量を変えられない。新しい iOS は volume に書いた値を読み返せるのに音は変わらないので、
+ * 値の読み返しだけでは見分けられない。Web Audio を通せば変えられるが、画面を消すと音が止まるので使わない。
  */
 function volumeAdjustable(): boolean {
-  // iPadOS の Safari は Mac と名乗るので、タッチの点の数で見分ける。
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return false;
+  // iPadOS の Safari は Mac と名乗るので、タッチの点の数で見分ける（マウスをつないだ iPad など）。
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return false;
   try {
     const probe = new Audio();
@@ -250,7 +251,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   };
 
   // ---------- ボタンの段 ----------
-  // 再生ボタンを真ん中に置き、左に速度、右に音量（出せる環境だけ）。時間は常には出さず、バーをなぞるあいだだけつまみの上に出す。
+  // 再生ボタンを真ん中に置き、左に音量（PC だけ）、右に速度。時間は常には出さず、バーをなぞるあいだだけつまみの上に出す。
   const keys = h('div', 'keys');
   const prev = iconButton('prev', '前の話題', 'btn-glass btn-step');
   const play = iconButton('play', '再生', 'btn-play');
@@ -258,6 +259,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const center = h('div', 'keys-center');
   center.append(prev, play, next);
   const speed = h('button', 'btn btn-glass btn-speed', '1x', { type: 'button', 'aria-label': '再生速度 1倍', title: '再生速度' });
+  const lead = h('div', 'keys-lead');
   const side = h('div', 'keys-side');
   // 音量。iPhone と iPad は音声の音量をページから変えられない（本体のボタンだけ）ので、変えられる環境でだけ出す。
   if (volumeAdjustable()) {
@@ -321,10 +323,9 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     });
     const wrap = h('div', 'volume');
     wrap.append(pop, volumeButton);
-    side.append(wrap);
+    lead.append(wrap);
   }
-  const lead = h('div', 'keys-lead');
-  lead.append(speed);
+  side.append(speed);
   keys.append(lead, center, side);
 
   const track = h('div', 'track');

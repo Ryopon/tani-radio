@@ -870,7 +870,7 @@ a {
   font-weight: 500;
 }
 
-/* 左に速度、右に音量（iPhone と iPad では出さない）。音量のボタンを押すと、上に音量のバーが出る。 */
+/* 左に音量（PC だけ）、右に速度。音量のボタンを押すと、上に音量のバーが出る。 */
 .keys-lead {
   justify-self: start;
 }
@@ -893,7 +893,7 @@ a {
 
 .volume-pop {
   position: absolute;
-  right: -6px;
+  left: -6px;
   bottom: calc(100% + 10px);
   z-index: 3;
   display: flex;
@@ -901,6 +901,7 @@ a {
   gap: 6px;
   padding: 6px 14px 6px 6px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
 .volume-pop[hidden] {
