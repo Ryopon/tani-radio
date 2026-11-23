@@ -29,3 +29,6 @@ Thumbs.db
 
 # 外部から導入したスキル（各スキルのライセンスに従う。リポジトリには入れない）
 .claude/skills/
+
+# Claude Code のサブエージェント用のワークツリー
+.claude/worktrees/
