@@ -529,3 +529,62 @@
   background: var(--red, #d63a2c);
   vertical-align: 0.1em;
 }
+
+/* ---------- 広い画面（PC、タブレット） ----------
+ * スマホの見た目を正とする（docs/ui-design.md）。画面がスマホより横に広いときは、番組をスマホの縦横比（390×844）の列に収めて
+ * 真ん中に置き、左右には今の回の背景をぼかして敷く。高さが低い画面（スマホの横向き）は、今までどおり全面に出す。 */
+
+.site-backdrop {
+  display: none;
+}
+
+@media (min-aspect-ratio: 390/844) and (min-width: 600px) and (min-height: 560px) {
+  :root {
+    --app-w: min(100vw, calc(100dvh * 390 / 844));
+    --app-side: calc((100vw - var(--app-w)) / 2);
+  }
+
+  html,
+  body {
+    background: #1d1f20;
+  }
+
+  .site {
+    inset: 0 auto 0 var(--app-side);
+    width: var(--app-w);
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.45);
+  }
+
+  .site-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #1d1f20;
+  }
+
+  .site-backdrop img {
+    position: absolute;
+    inset: -80px;
+    width: calc(100% + 160px);
+    height: calc(100% + 160px);
+    object-fit: cover;
+    filter: blur(48px) saturate(1.15) brightness(0.72);
+    opacity: 0;
+    transition: opacity 0.6s var(--ease);
+  }
+
+  .site-backdrop img.ready {
+    opacity: 1;
+  }
+
+  /* 下から出る面とサイドメニューは画面の最前面（top layer）に出るので、列の幅と位置に合わせ直す。 */
+  .sheet {
+    max-width: var(--app-w);
+  }
+
+  .menu {
+    width: calc(var(--app-w) * 0.82);
+    margin-right: var(--app-side);
+  }
+}

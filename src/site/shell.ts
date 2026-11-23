@@ -290,6 +290,29 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     latestSlot.hidden = false;
   }
 
+  // PC など横に広い画面では、番組をスマホの縦横比の列に収め、左右には今の回の背景をぼかして敷く（site.css の「広い画面」）。
+  const backdrop = h('div', 'site-backdrop', '', { 'aria-hidden': 'true' });
+  let backdropUrl: string | undefined;
+  const setBackdrop = (url: string | undefined): void => {
+    if (!url || url === backdropUrl) return;
+    backdropUrl = url;
+    const img = h('img', '', '', { alt: '', decoding: 'async' });
+    img.addEventListener('load', () => {
+      if (backdropUrl !== url) return;
+      img.classList.add('ready');
+      const old = [...backdrop.children].filter((el) => el !== img);
+      window.setTimeout(() => old.forEach((el) => el.remove()), 700);
+    });
+    img.src = url;
+    backdrop.append(img);
+  };
+  /** アーカイブを見ているあいだは、最新の回のサムネイル。 */
+  const backdropOfLatest = (): void => {
+    const latest = entries.filter(aired).at(-1);
+    if (latest) setBackdrop(thumbnailOf(latest, listUrl));
+  };
+  root.parentElement?.insertBefore(backdrop, root);
+
   root.className = 'site';
   root.replaceChildren(archive.el, dim, letterSheet.dialog, aboutSheet.dialog, legalSheet.dialog, noticeSheet.dialog, menu);
 
@@ -367,6 +390,9 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       return;
     }
     player = next;
+    // 背景の静止画（img/bg.webp）があればそれを、なければ一覧のサムネイルを敷く。
+    const stillImage = loaded.episode.tracks.scene?.find((seg) => seg.background)?.background;
+    setBackdrop((stillImage && safeUrl(stillImage, loaded.base)) || (entry ? thumbnailOf(entry, listUrl) : undefined));
     root.insertBefore(next.el, letterSheet.dialog);
     previous?.destroy();
     document.title = `${loaded.episode.title} | ${SITE_TITLE}`;
@@ -397,6 +423,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     document.title = `アーカイブ | ${SITE_TITLE}`;
     closing.el.classList.add('leaving');
     archive.refresh();
+    backdropOfLatest();
     const target = archive.reveal(closing.episode.date);
     setDim(0, 400);
     let finished = false;
@@ -524,6 +551,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       entries = list;
       archive.setEntries(list, listUrl);
       renderLatest();
+      if (!player) backdropOfLatest();
     })
     .catch((error: unknown) => {
       console.error(error);
