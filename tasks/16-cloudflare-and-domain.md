@@ -1,6 +1,6 @@
 # 16 Cloudflareアカウントとドメインの設定
 
-状態: 進行中（2026-11-23、アカウント、ドメイン、ネームサーバー、wrangler のログインは済み。Worker と公開の道具を書き、手元の wrangler dev で確かめた。本番へのデプロイは本人の確認待ち）
+状態: 進行中（2026-11-23、β版を公開した。`https://tani-radio.gohanokawari.com/` で第1回が再生できる。HSTS と、無人で公開するための API トークンが残り）
 
 ## 決まっていること
 
@@ -77,12 +77,17 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 
 - [x] `wrangler.jsonc` と Worker のコード（`worker/index.js`）を書く。殻と静的アセット、R2 の配信、Range、ETag、ヘッダー、非公開の回の 404、`X-Robots-Tag`（2026-11-23）
 - [x] Worker を手元（`wrangler dev`、`.claude/launch.json` の `worker`）で動かして確かめる（2026-11-23。各 URL の応答とヘッダー、Range の 206 と 416、ETag の 304、POST の 405、アーカイブから回を開いて再生、キャラクター素材、Service Worker の登録、CSP 違反なし、非公開にした回の 404）
-- [ ] R2 バケット `tani-radio` を作る
+- [x] R2 バケット `tani-radio` を作る（2026-11-23。R2 を有効にしたときに作られていた `taniradio` バケットと、それを `tani-radio.gohanokawari.com` で直接公開する設定は、本人が消した。バケットを直接公開すると Worker のヘッダーと非公開の 404 を通らないので、使わない）
 - [x] 公開の道具を作る（`tools/publish.mjs`）: `check-episode.mjs --publish` に合格した回だけを R2 に上げ、`episodes.json` を最後に更新し、記録の `status` を `published` にする。`--unpublish` で非公開。`--local` で手元の R2 に上げて試せる。Worker の応答は Cloudflare の配信網にキャッシュしないので、非公開にするときの purge は要らない
 - [x] 生成ツールの書き出しを本番の素材の URL に向ける（`tools/site-assets.mjs` が `local/site/chars/<ハッシュ>/` に素材を置き、`tools/daily.mjs make` が `--chars-url /chars/<ハッシュ>/chars/` などを渡す）
-- [ ] Worker に `tani-radio.gohanokawari.com` を割り当てる（Custom Domain）
-- [ ] 本番の URL で通し再生テストを1回通す（[19](19-launch-checklist.md)）
+- [x] Worker に `tani-radio.gohanokawari.com` を割り当てる（Custom Domain。2026-11-23、`npx wrangler deploy`）
+- [x] 本番の URL で確かめる（2026-11-23。各 URL の応答とヘッダー、http から https への転送、音声の 206、公開していない回の 404、ブラウザでアーカイブから第1回を開いて再生、キャラクター素材、Service Worker の登録、CSP 違反なし。ただし Cloudflare の Web Analytics が自動で差し込むスクリプトを CSP が止めている。下の「本人の判断が要ること」）
 - [ ] 本番の URL で、ヘッダーと CSP を確かめる（securityheaders.com などで見るのは本人の判断）
+
+## 本人の判断が要ること
+
+- **Cloudflare の Web Analytics**: ゾーンの設定で、ページに `static.cloudflareinsights.com` のスクリプトが自動で差し込まれ、CSP で止まっている（番組は問題なく動く）。使わないなら、ダッシュボードの Web Analytics で自動の設定を切る。使うなら CSP の `script-src` と `connect-src` に足し、免責事項の「受け取る情報」に書く。
+- **HSTS**: 本番の表示を確かめたので、SSL/TLS の「エッジ証明書」で有効にしてよい（max-age は短めから）。
 
 ## 完了条件
 
