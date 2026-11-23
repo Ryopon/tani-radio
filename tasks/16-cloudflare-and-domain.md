@@ -25,6 +25,7 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 - その回だけの仕掛け（`custom`）は作らない（[09](09-generation-pipeline.md)。脆弱性の審査で、静的チェックを抜ける書き方が見つかったため）。
 - これまで試しに作った回（`episodes/` にある 2026-11-17 などの回）は公開しない。公開するのは、β版の初回（紹介の回、`local/scripts/beta-intro.script.json`）とそれ以降だけ。
   - 初回の前に `local/history.json` を `local/history-prebeta.json` に移して、記録を空から始める（番号を第1回から振り直すため）。試しの回の `episodes/` も `local/prebeta/` などに移し、公開の処理が拾わないようにする。
+  - 2026-11-23 に済ませた。試しの回は `local/prebeta/episodes/`、記録は `local/history-prebeta.json`。初回（第1回、2026-11-23、2分32秒）を本番の形で作り、`check-episode --publish` と手元の Worker で確かめた。
 - PWA の対応を入れてからデプロイする（[23](23-pwa.md)）。
 
 ## 作りの全体（β版）
