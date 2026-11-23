@@ -37,7 +37,7 @@ node tools/make-episode.mjs local/scripts/2026-11-18.script.json
 生成ツールは、VOICEVOX エンジンの HTTP API（既定は `http://127.0.0.1:50021`）で読み上げる。
 
 1. VOICEVOX を入れる。Windows なら [公式サイト](https://voicevox.hiroshiba.jp/) のインストーラか、`winget install HiroshibaKazuyuki.VOICEVOX`。エンジンだけを使う場合は [voicevox_engine のリリース](https://github.com/VOICEVOX/voicevox_engine/releases) から、使う OS 向けのものを入れる。
-2. 起動する。アプリを起動すると、エンジンも一緒に立ち上がる。エンジンだけなら、入れたフォルダの `run`（Windows は `run.exe`）を実行する。
+2. 起動する。アプリを起動すると、エンジンも一緒に立ち上がる。エンジンだけなら、入れたフォルダの `run`（Windows は `run.exe`）を実行する。winget で入れた場合、エンジンは `%LOCALAPPDATA%MicrosoftWinGetPackagesHiroshibaKazuyuki.VOICEVOX_<ID>VOICEVOXv-engineun.exe` にある。PowerShell なら `Start-Process -FilePath <run.exe> -WindowStyle Hidden` で、画面を出さずに起動できる。
 3. 動いているか確かめる。`curl http://127.0.0.1:50021/version` で版の番号が返ればよい。
 4. 声の設定は `tools/voice.config.json`。声の名前とスタイルがエンジンに無いと、生成ツールはその旨を出して止まる。
 5. 別の場所のエンジンを使うときは、環境変数 `VOICEVOX_URL` で URL を変える。

@@ -44,6 +44,12 @@ function Test-Voicevox {
   }
 }
 if (-not (Test-Voicevox)) {
+  # VOICEVOX_RUN がなければ、winget で入れたときの場所（%LOCALAPPDATA%\Microsoft\WinGet\Packages\HiroshibaKazuyuki.VOICEVOX_*）を探す。
+  if (-not $env:VOICEVOX_RUN) {
+    $found = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Directory -Filter 'HiroshibaKazuyuki.VOICEVOX_*' -ErrorAction SilentlyContinue |
+      ForEach-Object { Join-Path $_.FullName 'VOICEVOX\vv-engine\run.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($found) { $env:VOICEVOX_RUN = $found }
+  }
   if ($env:VOICEVOX_RUN -and (Test-Path $env:VOICEVOX_RUN)) {
     Write-Log 'VOICEVOX を起動します'
     Start-Process -FilePath $env:VOICEVOX_RUN -WindowStyle Hidden | Out-Null
