@@ -6,11 +6,14 @@
 //   node tools/publish.mjs og <画像> [--local]          共有用の画像（OGP、1200×630 の PNG）を R2 の og.png に置く。Worker が /og.png で返す
 //   --local  wrangler dev の手元の R2 に上げる（試し）。付けなければ本物の R2（--remote）
 //
+// 本物の R2 に新しく公開できたら、.env の DISCORD_WEBHOOK_URL に告知を送る（tools/announce.mjs）。上げ直しと --local では送らない。
+//
 // 一度上げた回のファイルは書き換えない（docs/engine-design.md の柱3）。キャラクター素材は中身のハッシュ名のフォルダに置くので、
 // 同じものは二度上げない。上げたキーは local/site/uploaded-<local|remote>.json に残す。
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { announce } from './announce.mjs';
 import { setStatus } from './history.mjs';
 import { isDate } from './script.mjs';
 import { SITE_DIR, ensureSiteDir, siteFiles } from './site-assets.mjs';
@@ -42,21 +45,23 @@ function readJson(file, fallback) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
 }
 
-/**
- * 無人で公開するときの API トークン（tasks/16 の「秘密情報」）。リポジトリ直下の .env（.gitignore 済み、毎朝の AI は読めない）の
- * CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID だけを、wrangler に渡す。なければ wrangler login のログインで動く。
- */
-function cloudflareEnv() {
+/** リポジトリ直下の .env（.gitignore 済み、毎朝の AI は読めない）から、決めた名前の値だけを読む。 */
+function readDotEnv(names) {
   const file = join(ROOT, '.env');
-  const env = { ...process.env };
-  if (!existsSync(file)) return env;
+  const values = {};
+  if (!existsSync(file)) return values;
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = /^\s*(CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID)\s*=\s*(.*?)\s*$/.exec(line);
-    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m && names.includes(m[1])) values[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
-  return env;
+  return values;
 }
-const ENV = cloudflareEnv();
+const DOT_ENV = readDotEnv(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'DISCORD_WEBHOOK_URL']);
+
+// 無人で公開するときの API トークン（tasks/16 の「秘密情報」）。CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID だけを wrangler に渡す。
+// なければ wrangler login のログインで動く。
+const ENV = { ...process.env };
+for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) if (DOT_ENV[name]) ENV[name] = DOT_ENV[name];
 
 /** 1つのファイルを R2 に置く。 */
 function put(key, file) {
@@ -139,11 +144,15 @@ function main() {
     ...(episode.tracks?.scene?.[0]?.procedural ? { scene: episode.tracks.scene[0].procedural } : {}),
     ...(existsSync(join(siteEp, 'img', 'thumb.jpg')) ? { thumbnail: `ep/${date}/img/thumb.jpg` } : {}),
   };
+  // すでに公開していた回を上げ直したときは、告知を重ねない。
+  const wasPublic = list.some((e) => e.date === date && e.public);
   const next = [...list.filter((e) => e.date !== date), entry].sort((a, b) => a.date.localeCompare(b.date));
   writeJson(listFile, next);
   put('episodes.json', listFile);
   if (!local) setStatus(date, 'published');
   console.log(`${date} の回を公開しました（${target}）`);
+  return local || wasPublic ? null : entry;
 }
 
-main();
+const published = main();
+if (published) await announce(published, DOT_ENV.DISCORD_WEBHOOK_URL);

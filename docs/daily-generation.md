@@ -27,6 +27,7 @@ Windows のタスクスケジューラが、下の時刻に起動スクリプト
 - `claude` にログインしておく（スクリプトは対話なしで動く）。
 - 自動で公開するときは、`local/auto-publish` という空のファイルを置く（中身は見ない）。消せば、合格しても公開せずに止まる（手で `node tools/publish.mjs <日付>`）。
 - 公開は `wrangler login` のログインで動く。無人で動かすなら、権限を絞った API トークン（番組のバケットの R2 の書き込み）を作り、リポジトリ直下の `.env` に `CLOUDFLARE_API_TOKEN=…` と `CLOUDFLARE_ACCOUNT_ID=…` を書く（[16](../tasks/16-cloudflare-and-domain.md) の「秘密情報」）。公開の道具だけが読んで wrangler に渡す。毎朝の AI は `.env` を読めない。
+- 新しい回を公開できたら、Discord に告知する。チャンネルの設定の「連携サービス」で Webhook を作り、その URL を `.env` に `DISCORD_WEBHOOK_URL=…` で書く。書かなければ送らない。送れなくても公開は失敗にしない（`tools/announce.mjs`）。
 
 ## 時刻
 
