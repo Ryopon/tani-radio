@@ -16,6 +16,8 @@ const SEG_TRACKS = ['subtitle', 'ryoponMouth', 'ryoponFace', 'ryoponPose', 'muiF
 /** コーナーの長さの目安と許す幅（秒、docs/script-format.md の「尺」）。 */
 export const LENGTH = {
   total: { target: 600, min: 540, max: 660 },
+  /** 特別回（intro のコーナーがある回。β版の紹介など）の全体の長さ。 */
+  specialTotal: { target: 210, min: 90, max: 360 },
   op: { target: 30, min: 15, max: 50 },
   news: { target: 180, min: 120, max: 240 },
   newsNoLetters: { target: 240, min: 180, max: 300 },
@@ -176,7 +178,8 @@ export function checkLength(episode) {
     const rule = chapter.id === 'news' && !hasLetters ? LENGTH.newsNoLetters : LENGTH[chapter.id];
     return { id: chapter.id, length, rule };
   });
-  rows.push({ id: '全体', length: episode.duration, rule: LENGTH.total });
+  const special = chapters.some((c) => c.id === 'intro');
+  rows.push({ id: '全体', length: episode.duration, rule: special ? LENGTH.specialTotal : LENGTH.total });
   const errors = [];
   const warnings = [];
   const fmt = (s) => `${Math.floor(s / 60)}分${String(Math.round(s % 60)).padStart(2, '0')}秒`;

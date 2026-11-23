@@ -36,6 +36,7 @@ AI が毎朝書く台本ファイルの形式。生成ツール（`tools/make-ep
 | `title` | ○ | 回のタイトル。30字まで。アーカイブのカードと見出しに出る |
 | `scene` | | 窓の外の景色（[engine-design.md](engine-design.md) の「背景の描き方」）。`kind` は今は `valley` だけ。`season` を省くと日付の季節、`time` は `morning`・`noon`・`evening`、`weather` は `clear`・`cloudy`・`rain`・`snow` |
 | `corners` | ○ | コーナーの並び。下の順で、`otayori` は省いてよい |
+| `special` | | 特別回の種類。今は `"intro"`（番組の紹介の回。β版の初回で使う）だけ。下の「特別回」 |
 | `note` | | 書き手のメモ。どこにも出力しない。全体、コーナー、話題に書ける |
 
 ここに書いていない項目はエラーにする（`emotion` のような書き間違いを拾うため）。
@@ -43,6 +44,10 @@ AI が毎朝書く台本ファイルの形式。生成ツール（`tools/make-ep
 ## コーナー
 
 コーナーは `op`、`news`、`trivia`、`otayori`、`ed` の順に並べる。おたよりが0通の日は `otayori` を省き、その分ニュースを増やす。
+
+### 特別回
+
+`"special": "intro"` の台本は、`op`、`intro`（この番組について）、`ed` の3つだけで作る。`intro` には `topics`（見出しとセリフ）を書く。ニュース、雑学、おたよりは置けない。長さの見積もりは1.5〜6分、仕上がりの尺は1分30秒〜6分で確かめ、mui の心の声の回数は外れても警告にとどめる。β版の初回の台本は `local/scripts/beta-intro.script.json`。
 
 | 項目 | 中身 |
 |---|---|

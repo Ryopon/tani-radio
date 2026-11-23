@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { MUI_SOUNDS } from './audio.mjs';
 import { CUSTOM_NAME, isStageRect } from './custom-check.mjs';
 
-export const CORNER_ORDER = ['op', 'news', 'trivia', 'otayori', 'ed'];
-export const CORNER_TITLES = { op: 'オープニング', news: 'ニュース', trivia: '知らないことを知ろう', otayori: 'おたより', ed: 'エンディング' };
+export const CORNER_ORDER = ['op', 'intro', 'news', 'trivia', 'otayori', 'ed'];
+export const CORNER_TITLES = { op: 'オープニング', intro: 'この番組について', news: 'ニュース', trivia: '知らないことを知ろう', otayori: 'おたより', ed: 'エンディング' };
 export const FACES = {
   ryopon: ['neutral', 'smile', 'surprise', 'cry', 'void'],
   mui: ['neutral', 'smile', 'surprise', 'cry', 'void', 'jito'],
@@ -35,6 +35,10 @@ export function splitSentences(text) {
   return parts.length ? parts : [text];
 }
 const ESTIMATE_RANGE = [480, 720];
+/** 特別回（special。β版の紹介の回など）の見積もりの幅。ニュースと雑学がなく短い。 */
+const SPECIAL_ESTIMATE_RANGE = [90, 360];
+/** 特別回の種類。intro は番組の紹介の回で、op、intro、ed のコーナーだけで作る。 */
+export const SPECIALS = ['intro'];
 
 const len = (s) => [...s].length;
 /** 制御文字、文字の向きを変える制御文字、幅のない文字。字幕の見た目の偽装や、端末の表示崩れを防ぐ。 */
@@ -181,7 +185,9 @@ export function checkScript(script, options = {}) {
   };
 
   if (!isObject(script)) return { errors: ['台本: JSON のオブジェクトではありません'], warnings, stats: {} };
-  keys('台本', script, ['format', 'version', 'date', 'title', 'scene', 'corners', 'note']);
+  keys('台本', script, ['format', 'version', 'special', 'date', 'title', 'scene', 'corners', 'note']);
+  const special = script.special;
+  if (special !== undefined && !SPECIALS.includes(special)) err('special', `${SPECIALS.join('、')} のどれかにしてください`);
   if (script.format !== 'tani-radio-script') err('format', '"tani-radio-script" にしてください');
   if (script.version !== 1) err('version', 'この生成ツールが読めるのは 1 だけです');
   if (!isDate(script.date)) err('date', '実在する日付を YYYY-MM-DD で書いてください');
@@ -206,7 +212,11 @@ export function checkScript(script, options = {}) {
   if (ids.join() !== expected.join() || ids.length !== new Set(ids).size) {
     err('corners', `コーナーは ${CORNER_ORDER.join('、')} の順に1つずつ並べてください（今は ${ids.join('、') || 'なし'}）`);
   }
-  for (const id of ['op', 'news', 'trivia', 'ed']) if (!ids.includes(id)) err('corners', `「${id}」がありません`);
+  // 通常の回は op、news、trivia、ed が必ず要る。特別回（special: intro）は op、intro、ed だけで作る。
+  const required = special ? ['op', 'intro', 'ed'] : ['op', 'news', 'trivia', 'ed'];
+  for (const id of required) if (!ids.includes(id)) err('corners', `「${id}」がありません`);
+  for (const id of ids) if (!required.includes(id) && (special || id === 'intro') && id !== 'otayori') err('corners', special ? `特別回に「${id}」は置けません（op、intro、ed だけ）` : '「intro」は特別回（special）にだけ置けます');
+  if (special && ids.includes('otayori')) err('corners', '特別回におたよりは置けません');
   const hasLetters = ids.includes('otayori');
 
   let previousWho = null;
@@ -370,7 +380,7 @@ export function checkScript(script, options = {}) {
   });
 
   if (stats.mui < COUNTS.muiMin || stats.mui > COUNTS.muiMax) {
-    (options.skipLength ? warn : err)('台本', `mui の心の声は ${COUNTS.muiMin}〜${COUNTS.muiMax} 回にしてください（今は ${stats.mui} 回）`);
+    (options.skipLength || special ? warn : err)('台本', `mui の心の声は ${COUNTS.muiMin}〜${COUNTS.muiMax} 回にしてください（今は ${stats.mui} 回）`);
   }
   if (stats.mentions > COUNTS.mentionMax) err('台本', `ryopon が mui に触れるのは ${COUNTS.mentionMax} 回までです（今は ${stats.mentions} 回。「むい」を含むセリフの数）`);
 
@@ -379,8 +389,9 @@ export function checkScript(script, options = {}) {
   // 読み上げる前の長さの見積もり。大きく外れていれば、音声を作る前に止める。
   const lineCount = Object.values(stats.corners).reduce((n, c) => n + c.ryopon + c.mui, 0);
   stats.estimate = Math.round(stats.ryoponChars / CHARS_PER_SECOND + stats.muiLines * 1.1 + lineCount * LINE_GAP + stats.sentenceBreaks * SENTENCE_GAP + stats.pauses + 4.5 + 7 + 2 * (corners.length - 1));
-  if (!options.skipLength && (stats.estimate < ESTIMATE_RANGE[0] || stats.estimate > ESTIMATE_RANGE[1])) {
-    err('台本', `字数から見積もった長さが約 ${Math.round(stats.estimate / 60 * 10) / 10} 分です。9〜11分になるよう、セリフを増減してください（ryopon の字数 ${stats.ryoponChars} 字）`);
+  const range = special ? SPECIAL_ESTIMATE_RANGE : ESTIMATE_RANGE;
+  if (!options.skipLength && (stats.estimate < range[0] || stats.estimate > range[1])) {
+    err('台本', `字数から見積もった長さが約 ${Math.round(stats.estimate / 60 * 10) / 10} 分です。${special ? '特別回は1.5〜6分' : '9〜11分'}になるよう、セリフを増減してください（ryopon の字数 ${stats.ryoponChars} 字）`);
   }
   return { errors, warnings, stats };
 }

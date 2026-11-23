@@ -37,7 +37,7 @@ interface Topic {
 }
 
 /** 話題の帯とバーに出すコーナーの短い名前。台本の short がなければ id で引き、なければ title。 */
-const SHORT: Record<string, string> = { op: 'OP', news: 'ニュース', trivia: '雑学', otayori: 'おたより', ed: 'ED' };
+const SHORT: Record<string, string> = { op: 'OP', intro: '紹介', news: 'ニュース', trivia: '雑学', otayori: 'おたより', ed: 'ED' };
 const SPEAKER = { ryopon: 'りょぽん', mui: 'むい' } as const;
 const RATES = [1, 1.5, 2];
 /** 会話枠に1字ずつ出す間隔（秒、再生位置で数えるので、再生速度に合わせて速まる）。 */

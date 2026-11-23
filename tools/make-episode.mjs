@@ -99,7 +99,7 @@ export async function makeEpisode(script, options) {
   // 出典の媒体名は、AI が書いた名前ではなく、許可リストの名前にする。
   if (newsSources) {
     script = structuredClone(script);
-    for (const topic of script.corners.find((c) => c.id === 'news').topics) topic.source.name = newsSourceOf(cleanUrl(topic.source.url), newsSources).name;
+    for (const topic of script.corners.find((c) => c.id === 'news')?.topics ?? []) topic.source.name = newsSourceOf(cleanUrl(topic.source.url), newsSources).name;
   }
   if (!skipLength) log(`  台本チェック: 合格（字数から見積もった長さ 約${Math.round(checked.stats.estimate)}秒、mui ${checked.stats.mui}回）`);
 
