@@ -25,7 +25,7 @@
 - [ ] おたよりの判定の道具を作る（おたよりを再開して、送信先ができてから）
 - [ ] 記事の本文と台本を比べ、20字以上続けて同じ部分があれば止める（`local/news/<日付>/articles/` に残した本文を使う）
 - [x] 毎朝の AI の権限を設定で縛る（2026-11-23、本人の判断。`.claude/daily-settings.json`、`tools/daily-guard.mjs`、入口 `tools/daily.mjs`、起動スクリプト `tools/daily.ps1`。[daily-generation.md](../docs/daily-generation.md) の「AI の権限」）
-- [ ] タスクスケジューラに起動スクリプトを登録する（本人の作業。[daily-generation.md](../docs/daily-generation.md) の「起動スクリプトの準備」）
+- [x] タスクスケジューラに起動スクリプトを登録する（2026-11-23。[daily-generation.md](../docs/daily-generation.md) の「起動スクリプトの準備」）
 - [ ] 公開の手順で、記録の `status` を `published` にする（デプロイの作業）
 - [x] 過去回の記録を残す場所と形式を決める（ニュースと雑学の重複回避に使う。下の「過去回の記録」）
 - [ ] 生成に使う道具は [17](17-episode-generator.md)、スケジュールタスクの登録と試験運用は [19](19-launch-checklist.md)

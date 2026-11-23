@@ -16,7 +16,7 @@
 
 ### 運用
 
-- [ ] タスクスケジューラに `tools/daily.ps1` を登録する（[docs/daily-generation.md](../docs/daily-generation.md) の「起動スクリプトの準備」）
+- [x] タスクスケジューラに `tools/daily.ps1` を登録する（2026-11-23。[docs/daily-generation.md](../docs/daily-generation.md) の「起動スクリプトの準備」）
 - [ ] 生成に失敗した日や休止の日を、本人に知らせる方法を決める
 - [ ] 公開せずに数日間、毎朝の生成を試す
 - [ ] 試した回を本人が通して聞き、内容・声・尺・演出を確認する
