@@ -343,6 +343,8 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       }
       audio.pause();
       if (entry && !aired(entry)) notice('お休みの日', `${dayLabel(date)}はお休みでした。`);
+      // 通信できなかった（fetch は TypeError で失敗する）。ホーム画面から開くと、殻だけはつながらなくても出る（tasks/23）。
+      else if (error instanceof TypeError || !navigator.onLine) notice('つながっていません', 'インターネットにつながると、番組を聞けます。');
       else notice('この回は見つかりませんでした', `${dayLabel(date)}の回は、まだないか、公開をやめました。`);
       return;
     }

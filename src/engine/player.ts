@@ -46,6 +46,8 @@ const TYPE_STEP = 0.038;
 const RESTART_WINDOW = 1.5;
 /** 番組表の下に出す、AI 生成の表示（文面は src/site/notices.ts の SHORT_NOTICE と同じ。エンジンは殻に依存しないので持つ）。 */
 const AI_NOTICE = '番組の台本と声は、AIと合成音声で作っています。内容が正しいとは限りません。';
+/** ロック画面の表示と操作をいま持っている回（mountPlayer ごとの印）。 */
+let sessionOwner: symbol | undefined;
 /** 聞き終えたとみなす割合。 */
 export const FINISHED = 0.97;
 
@@ -428,22 +430,51 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
 
   // ロック画面や通知からの操作
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: episode.title, artist: SHOW_NAME, album: episode.number ? `第${episode.number}回・${day}` : day });
-    const handlers: [MediaSessionAction, () => void][] = [
+    const session = navigator.mediaSession;
+    // ロック画面の絵はサイトのアイコン（正方形で、どの回にもある）。
+    const artwork = [192, 512].map((size) => ({ src: new URL(`/icon-${size}.png`, location.href).href, sizes: `${size}x${size}`, type: 'image/png' }));
+    session.metadata = new MediaMetadata({ title: episode.title, artist: SHOW_NAME, album: episode.number ? `第${episode.number}回・${day}` : day, artwork });
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ['play', () => void audio.play().catch(() => {})],
       ['pause', () => audio.pause()],
-      ['seekbackward', () => seekTo(audio.currentTime - 10)],
-      ['seekforward', () => seekTo(audio.currentTime + 10)],
+      ['seekbackward', (details) => seekTo(audio.currentTime - (details.seekOffset ?? 10))],
+      ['seekforward', (details) => seekTo(audio.currentTime + (details.seekOffset ?? 10))],
+      ['seekto', (details) => seekTo(details.seekTime ?? audio.currentTime)],
       ['previoustrack', () => chapterStep(-1)],
       ['nexttrack', () => chapterStep(1)],
     ];
-    for (const [action, handler] of handlers) {
-      try {
-        navigator.mediaSession.setActionHandler(action, handler);
-      } catch {
-        /* 対応していない操作は無視する */
+    const setHandlers = (on: boolean): void => {
+      for (const [action, handler] of handlers) {
+        try {
+          session.setActionHandler(action, on ? handler : null);
+        } catch {
+          /* 対応していない操作は無視する */
+        }
       }
-    }
+    };
+    setHandlers(true);
+    // ロック画面の再生位置のバーと、再生中かどうか。
+    const syncSession = (): void => {
+      session.playbackState = audio.paused ? 'paused' : 'playing';
+      try {
+        session.setPositionState?.({ duration, playbackRate: audio.playbackRate, position: Math.min(Math.max(audio.currentTime, 0), duration) });
+      } catch {
+        /* 長さが読めていないあいだなどは出さない */
+      }
+    };
+    const events = ['play', 'pause', 'seeked', 'ratechange', 'loadedmetadata'] as const;
+    for (const type of events) audio.addEventListener(type, syncSession);
+    const owner = Symbol(episode.date);
+    sessionOwner = owner;
+    cleanups.push(() => {
+      for (const type of events) audio.removeEventListener(type, syncSession);
+      // 次の回を開いてから前の回を閉じることがあるので、ロック画面がまだこの回のときだけ片付ける。
+      if (sessionOwner !== owner) return;
+      sessionOwner = undefined;
+      setHandlers(false);
+      session.metadata = null;
+      session.playbackState = 'none';
+    });
   }
 
   // つつきの反応音。番組の音声とは別に鳴らす。
