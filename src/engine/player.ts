@@ -27,6 +27,9 @@ export interface Player {
   destroy(): void;
 }
 
+/** 共有の音声要素を、いまどの回の画面が使っているか。前の回を片付けるときに、次の回の再生を止めないために見る。 */
+const audioOwners = new WeakMap<HTMLAudioElement, symbol>();
+
 /** 番組表の行と、前後の話題への移動の単位。 */
 interface Topic {
   chapter: number;
@@ -70,6 +73,8 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const duration = episode.duration;
   const audio = host.audio;
   audio.pause();
+  const owner = Symbol(episode.date);
+  audioOwners.set(audio, owner);
   audio.src = new URL(episode.audio, base).href;
   audio.playbackRate = 1;
   const stage = await Stage.create(episode, base);
@@ -630,9 +635,12 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     episode,
     tune: (length, strength) => stage.tune(length, strength),
     destroy: () => {
-      // 閉じる直前の位置を保存してから止める。
-      if (audio.currentTime > 0) savePosition(audio.currentTime >= duration - 0.25 ? duration : audio.currentTime);
-      audio.pause();
+      // 閉じる直前の位置を保存してから止める。音声要素は殻と共有なので、次の回がもう自分の音声を入れていたら触らない
+      // （「次の回」やメニューの最新の回で切り替えたとき、次の回を止めたり、次の回の位置をこの回に保存したりしないように）。
+      if (audioOwners.get(audio) === owner) {
+        if (audio.currentTime > 0) savePosition(audio.currentTime >= duration - 0.25 ? duration : audio.currentTime);
+        audio.pause();
+      }
       for (const cleanup of cleanups) cleanup();
       if (programSheet.dialog.open) programSheet.dialog.close();
       root.remove();
