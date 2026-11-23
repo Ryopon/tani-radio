@@ -3,10 +3,13 @@
 //
 // 使い方: node tools/check-episode.mjs <回のフォルダ> [--chars-dir <サイトの頭に当たるフォルダ>]
 //   --chars-dir を省くと public/（開発サーバーと同じ。episode.json の /_sample/chars/ などを public/_sample/chars/ で探す）
+//   --publish  公開の直前に使う。見本の素材（/_sample/）を指す回を不合格にする
+// 出典は、許可リスト（tools/news-sources.json）の媒体の記事でなければ不合格（見本の回は出典が架空なので通らない）。
 // 終了コード: 0 合格、2 仕掛けを外した通常版で合格、1 不合格（公開しない）。
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { newsSourceOf } from './script.mjs';
 import { checkLength, validateEpisode } from './validate-episode.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -40,6 +43,7 @@ function main() {
   const args = process.argv.slice(2);
   const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--chars-dir');
   const charsDir = args.includes('--chars-dir') ? args[args.indexOf('--chars-dir') + 1] : join(ROOT, 'public');
+  const publish = args.includes('--publish');
   if (!dir || !existsSync(join(dir, 'episode.json'))) {
     console.error('使い方: node tools/check-episode.mjs <回のフォルダ> [--chars-dir <素材のフォルダ>]');
     return 1;
@@ -88,6 +92,28 @@ function main() {
   // 画像の出典。画像の取り込みを作るまでは、カードの画像そのものを公開しない（docs/news-sources.md の「画像」）。
   for (const [i, card] of (episode.tracks?.card ?? []).entries()) {
     if (card.image) problems.push(`カード${i + 1}に画像があります。画像の出典の確認ができるまでは使えません`);
+  }
+
+  // 出典の許可リスト。生成ツールでも確かめるが、--sample で外せるので、公開前の関門でもう一度照らす（docs/news-sources.md）。
+  const allowed = JSON.parse(readFileSync(join(ROOT, 'tools', 'news-sources.json'), 'utf8')).sources;
+  // 雑学の参考ページ（episode.sources に混ざる）は許可リストの対象外なので、ニュースのカードの出典だけを見る。
+  const newsCards = (episode.tracks?.card ?? []).filter((c) => c.kind === 'news');
+  for (const [i, card] of newsCards.entries()) {
+    const where = `ニュースのカード${i + 1}の出典`;
+    const url = card.source?.url;
+    let ok = false;
+    try {
+      ok = Boolean(newsSourceOf(url, allowed));
+    } catch {
+      ok = false;
+    }
+    if (!ok) problems.push(`${where}が許可リスト（tools/news-sources.json）の媒体の記事ではありません: ${url}`);
+  }
+
+  // 公開するときは、見本の素材（/_sample/）を指していないこと。
+  if (publish) {
+    const refs = [episode.engine, episode.emotes, ...Object.values(episode.characters ?? {})].filter(Boolean);
+    for (const ref of refs) if (String(ref).includes('_sample')) problems.push(`見本の素材を指しています: ${ref}`);
   }
 
   if (problems.length) {
