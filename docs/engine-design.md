@@ -160,7 +160,7 @@ export default {
 - 枠のページの中身やメッセージの形を変えるときは、過去回を壊さないよう、版を上げた新しいファイル（`custom-frame-v2.html`）を作る。エンジンをハッシュ付きのフォルダに置く段階5で、枠のページもそこへ移す。
 - 公開前に、仕掛けのソースを静的に調べる（`tools/custom-check.mjs`。import、eval、通信、保存、location、外の URL などを含むものは、生成ツールがその仕掛けを外して警告を出す。64KB まで）。難読化すれば破れるので、多層の守りの一つ。
 
-本番で Worker が付ける CSP の案（デプロイの作業で入れる）: ページ全体に `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src https://<ホスト>/custom-frame-v1.html; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`。枠のページ（`/custom-frame-v1.html`）には、ページ全体の CSP を付けず（付けると CSP が重なって、ハッシュで許した橋渡しと `blob:` の仕掛けが止まる）、枠専用のヘッダーとして、meta と同じ内容に `sandbox allow-scripts; frame-ancestors 'self'` を足したものだけを付ける（直接開かれても、ほかのサイトに埋め込まれても、このサイトの権限で動かないように）。デプロイのあと、本番の URL で通し再生テストを1回通して確かめる。
+本番で Worker が付ける CSP の案（デプロイの作業で入れる）: ページ全体に `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src https://<ホスト>/custom-frame-v1.html; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`（`worker-src 'self'` は、ホーム画面用の Service Worker `/sw.js` のため。[タスク23](../tasks/23-pwa.md)）。枠のページ（`/custom-frame-v1.html`）には、ページ全体の CSP を付けず（付けると CSP が重なって、ハッシュで許した橋渡しと `blob:` の仕掛けが止まる）、枠専用のヘッダーとして、meta と同じ内容に `sandbox allow-scripts; frame-ancestors 'self'` を足したものだけを付ける（直接開かれても、ほかのサイトに埋め込まれても、このサイトの権限で動かないように）。デプロイのあと、本番の URL で通し再生テストを1回通して確かめる。
 
 ### 壊れたときの扱い
 

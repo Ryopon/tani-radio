@@ -2,6 +2,7 @@
 // マークの形を変えたら npm run icons で作り直し、生成物もコミットする。
 // 地は明るい灰色で塗り、マークは中央に置く。端末が角を丸めたり円く切り抜いたりしても欠けないよう、
 // マークは一辺の62%に収める（PWAの maskable は中央80%が安全な範囲）。
+// 地まで塗った正方形なので、public/manifest.webmanifest では同じPNGを any と maskable の両方に使う（tasks/23）。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
