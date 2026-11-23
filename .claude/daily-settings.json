@@ -1,0 +1,43 @@
+{
+  "$comment": "毎朝の生成の AI だけに使う権限（tools/daily.ps1 が claude -p --restricted --settings で読み込む）。対話で使うときの設定とは別。docs/daily-generation.md の「AI の権限」。",
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(node tools/daily.mjs:*)",
+      "Read",
+      "Glob",
+      "Grep",
+      "Edit(./local/scripts/**)",
+      "WebSearch",
+      "WebFetch"
+    ],
+    "deny": [
+      "Read(./local/otayori/**)",
+      "Read(./local/*.md)",
+      "Read(./local/moduradio/**)",
+      "Read(./local/history*.json)",
+      "Read(./local/logs/**)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./.dev.vars)",
+      "Read(./**/.dev.vars)",
+      "Read(./.wrangler/**)",
+      "Read(./.claude/**)",
+      "Read(./.git/**)",
+      "Edit(./.claude/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node tools/daily-guard.mjs"
+          }
+        ]
+      }
+    ]
+  }
+}

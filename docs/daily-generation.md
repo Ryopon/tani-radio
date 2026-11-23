@@ -2,7 +2,25 @@
 
 状態: 案（2026-11-17）。本人の確認待ち（[タスク09](../tasks/09-generation-pipeline.md)）。公開（R2 への配置、`episodes.json` の更新）はデプロイの作業なので、ここでは「公開前のチェックに合格した回ができる」までを書く。
 
-Claude Code のスケジュールタスクが、下の手順を毎朝1回行う。AI に渡す指示の下書きは [prompts/daily.md](prompts/daily.md)。
+Windows のタスクスケジューラが、下の時刻に起動スクリプト `tools/daily.ps1` を動かす。スクリプトが準備と後の確かめを行い、台本づくりだけを、権限を絞った AI（`claude -p`）に任せる。AI に渡す指示は [prompts/daily.md](prompts/daily.md)。
+
+## AI の権限（2026-11-23）
+
+指示の文面で頼むだけでなく、設定で縛る。
+
+- `claude -p --restricted --strict-mcp-config --settings .claude/daily-settings.json --permission-mode dontAsk` で動かす。ユーザーやプロジェクトの設定、MCP は読み込まない。
+- 実行できるコマンドは `node tools/daily.mjs` の `history`、`news collect`、`news read <番号>`、`make`、`check` だけ。許可の設定だけでは `ls` や `git log` のような読むだけのコマンドが通るので、実行の直前のフック（`tools/daily-guard.mjs`）で、この形以外を止める。
+- `tools/daily.mjs` が日付（起動スクリプトが `TANI_DATE` で渡す）と生成ツールのオプションを決め打ちにする。検査を外すオプション（`--sample`、`--force`、`--out`、`--allow-placeholder`、`--skip-length`、`--no-history`）は AI から渡せない。
+- 書けるのは `local/scripts/` の下だけ。`local/otayori/`、`local/history.json`、`local/logs/`、`local/*.md`、`.env`、`.dev.vars`、`.claude/`、`.git/` は読めない。
+- Web の検索と取得は、雑学の裏取りのために許す（取得先は絞れない。読めるファイルに秘密を置かないことで守る）。
+- 最後の見直しは、道具を1つも持たせない別の `claude -p` に、字幕の全文だけを渡す（`node tools/daily.mjs review-input`）。
+- 2026-11-23 に、許可していないコマンド（`ls`、`git log`、`curl`、`cat`）、読めないファイル、`local/scripts/` の外への書き込みが止まることを確かめた。
+
+## 起動スクリプトの準備（本人の作業）
+
+- 環境変数 `VOICEVOX_RUN` に、VOICEVOX のエンジンの実行ファイル（`run.exe`）の場所を入れる。エンジンが動いていなければ、スクリプトがこれで起動する。
+- タスクスケジューラに、6:30、8:30、10:00 の3回、`powershell -NoProfile -ExecutionPolicy Bypass -File <リポジトリ>	oolsdaily.ps1` を登録する（作業フォルダはリポジトリ）。今日の回がもう記録にあれば、2回目以降は何もしない。
+- `claude` にログインしておく（スクリプトは対話なしで動く）。
 
 ## 時刻
 
@@ -18,7 +36,7 @@ Claude Code のスケジュールタスクが、下の手順を毎朝1回行う�
 
 ## 手順
 
-1. **準備**: VOICEVOX エンジンが動いているかを確かめ、動いていなければ起動する（[17](../tasks/17-episode-generator.md) の「VOICEVOXエンジン」）。`local/history.json` を読み、今日の回がもうあれば終わる。
+1. **準備**（起動スクリプト）: 今日の回がもう記録（`local/history.json`）にあれば終わる。VOICEVOX エンジンが動いていなければ起動する（[17](../tasks/17-episode-generator.md) の「VOICEVOXエンジン」）。
 2. **ニュースを集める**: `node tools/news.mjs collect` で、`tools/news-sources.json` の RSS から、許すパスの記事で公開3日以内、過去回で扱っていないものを `local/news/<日付>/candidates.json` に集める。候補の見出しから選び、記事は `node tools/news.mjs read <候補の番号>` で1回だけ読む（URL は渡せない。robots.txt と、同じホストへ1秒あけることは道具が守る）。[news-sources.md](news-sources.md) のチェックリストで選ぶ。おたよりがある日は2〜3本、ない日は2〜4本。
 3. **雑学のテーマを決めて裏取りする**: [trivia.md](trivia.md) の手順。過去回のテーマとジャンルを記録から読み、重ならないものを選ぶ。
 4. **おたよりを読む**: β版では止めている（[11](../tasks/11-otayori.md)）。この手順を飛ばし、おたより0通の日として作る。再開したら、締切までのものを [otayori.md](otayori.md) の1段目と2段目で判定し、最大2通を選ぶ。
