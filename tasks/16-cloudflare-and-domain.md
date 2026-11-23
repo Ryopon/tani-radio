@@ -86,7 +86,7 @@ Workerに独自ドメインを割り当てるには、そのドメインのDNS�
 
 ## 本人の判断が要ること
 
-- **Cloudflare の Web Analytics**: ゾーンの設定で、ページに `static.cloudflareinsights.com` のスクリプトが自動で差し込まれ、CSP で止まっている（番組は問題なく動く）。使わないなら、ダッシュボードの Web Analytics で自動の設定を切る。使うなら CSP の `script-src` と `connect-src` に足し、免責事項の「受け取る情報」に書く。
+- **Cloudflare の Web Analytics**: 切る（2026-11-23、本人の判断）。ゾーンの設定で、ページに `static.cloudflareinsights.com` のスクリプトが自動で差し込まれ、CSP で止まっていた（番組は動くが、コンソールにエラーが出る）。ダッシュボードの Web Analytics で自動の設定を切る（本人の作業）。
 - **HSTS**: 本番の表示を確かめたので、SSL/TLS の「エッジ証明書」で有効にしてよい（max-age は短めから）。
 
 ## 完了条件
