@@ -58,8 +58,14 @@ export const FINISHED = 0.97;
 export const positionKey = (date: string): string => `tani-radio:position:${date}`;
 const VOLUME_KEY = 'tani-radio:volume';
 
-/** ページから音量を変えられるか。iOS の Safari は volume を書いても 1 のまま。 */
+/**
+ * ページから音量を変えられるか。iPhone と iPad は本体のボタンでしか変えられない。
+ * 新しい iOS は volume に書いた値を読み返せるのに音は変わらないので、値の読み返しだけでは見分けられない。
+ * Web Audio を通せば変えられるが、画面を消すと音が止まるので使わない（ロック画面で聞けることを優先する）。
+ */
 function volumeAdjustable(): boolean {
+  // iPadOS の Safari は Mac と名乗るので、タッチの点の数で見分ける。
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return false;
   try {
     const probe = new Audio();
     probe.volume = 0.5;
@@ -213,7 +219,8 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     return { seg, fill, label };
   });
   const knob = h('div', 'bar-knob');
-  segs.append(knob);
+  const scrubTime = h('span', 'bar-time', '', { 'aria-hidden': 'true' });
+  segs.append(knob, scrubTime);
   bar.append(segs);
 
   /** バーの区切りの位置（px）。描き直しのたびに測らないよう、大きさが変わったときだけ測る。 */
@@ -243,10 +250,8 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   };
 
   // ---------- ボタンの段 ----------
+  // 再生ボタンを真ん中に置き、左に速度、右に音量（出せる環境だけ）。時間は常には出さず、バーをなぞるあいだだけつまみの上に出す。
   const keys = h('div', 'keys');
-  const clock = h('div', 'clock');
-  const clockNow = h('span', 'clock-now', '0:00');
-  clock.append(clockNow, h('span', 'clock-total', formatTime(duration)));
   const prev = iconButton('prev', '前の話題', 'btn-glass btn-step');
   const play = iconButton('play', '再生', 'btn-play');
   const next = iconButton('next', '次の話題', 'btn-glass btn-step');
@@ -318,8 +323,9 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     wrap.append(pop, volumeButton);
     side.append(wrap);
   }
-  side.append(speed);
-  keys.append(clock, center, side);
+  const lead = h('div', 'keys-lead');
+  lead.append(speed);
+  keys.append(lead, center, side);
 
   const track = h('div', 'track');
   track.append(bar, labels);
@@ -527,6 +533,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   };
   bar.addEventListener('pointerdown', (event) => {
     scrubbing = true;
+    bar.classList.add('scrubbing');
     bar.setPointerCapture(event.pointerId);
     scrubTo(event);
   });
@@ -536,6 +543,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   const endScrub = (): void => {
     if (!scrubbing) return;
     scrubbing = false;
+    bar.classList.remove('scrubbing');
     stage.tune(0.1, 0.22);
   };
   bar.addEventListener('pointerup', endScrub);
@@ -735,12 +743,16 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     if (Math.abs(x - shownKnob) > 0.2) {
       shownKnob = x;
       knob.style.left = `${x.toFixed(1)}px`;
+      // なぞるあいだの時間の札。バーの端ではみ出さないよう、札の幅の半分だけ内側に寄せる。
+      const half = scrubTime.offsetWidth / 2;
+      const width = segs.clientWidth;
+      scrubTime.style.left = `${Math.min(Math.max(x, half), Math.max(width - half, half)).toFixed(1)}px`;
     }
 
     const second = Math.floor(t);
     if (second !== shownSecond) {
       shownSecond = second;
-      clockNow.textContent = formatTime(t);
+      scrubTime.textContent = `${formatTime(t)} / ${formatTime(duration)}`;
       bar.setAttribute('aria-valuenow', String(second));
       bar.setAttribute('aria-valuetext', `${formatTime(t)}、全体 ${formatTime(duration)}`);
     }

@@ -67,6 +67,18 @@ const rectInset = (el: Element, radius: number): string => {
 };
 
 /**
+ * ステータスバーやツールバーの色（<meta name="theme-color">）。番組の画面のあいだは、ページの地と同じ舞台の色
+ * （style.css の --page-player）にそろえ、閉じたら元の色（ライトとダークそれぞれ）に戻す。
+ */
+function setChrome(playerOpen: boolean): void {
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--page-player').trim();
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.dataset.base ??= meta.content;
+    meta.content = playerOpen && color ? color : meta.dataset.base;
+  }
+}
+
+/**
  * サイトの殻。アーカイブ、サイドメニュー、下から出る面を持ち、番組の画面をその上に開く。
  * URL は / がアーカイブ、/ep/<日付>/ がその回。どちらを直接開いても、もう一方へ行き来できる。
  */
@@ -392,6 +404,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       return;
     }
     player = next;
+    setChrome(true);
     // 背景の静止画（img/bg.webp）があればそれを、なければ一覧のサムネイルを敷く。
     const stillImage = loaded.episode.tracks.scene?.find((seg) => seg.background)?.background;
     setBackdrop((stillImage && safeUrl(stillImage, loaded.base)) || (entry ? thumbnailOf(entry, listUrl) : undefined));
@@ -420,6 +433,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       return;
     }
     player = undefined;
+    setChrome(false);
     openToken++;
     if (!fromHistory) history.replaceState(null, '', ARCHIVE_PATH);
     document.title = `アーカイブ | ${SITE_TITLE}`;
