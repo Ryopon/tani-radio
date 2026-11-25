@@ -2,7 +2,7 @@
 
 状態: 下書き（2026-11-17、2026-11-23 に権限の絞り込みに合わせて直した）。手順の全体は [daily-generation.md](../daily-generation.md)。
 
-起動スクリプト（`tools/daily.ps1`）が、下の `---` より後ろを `node tools/daily.mjs prompt` で取り出し、`{今日の日付}` と `{曜日}` を埋めて AI に渡す。AI が使えるのは `node tools/daily.mjs` の決まった形のコマンドと、ファイルを読む道具、`local/scripts/` への書き込み、Web の検索と取得だけ（`.claude/daily-settings.json` と `tools/daily-guard.mjs` で絞る）。
+起動スクリプト（`tools/daily.ps1`）が、下の `---` より後ろを `node tools/daily.mjs prompt` で取り出し、`{今日の日付}` と `{曜日}` を埋めて AI に渡す。`local/requests/<日付>.md` があれば、その中身を最後に「今日のリクエスト」として足す。AI が使えるのは `node tools/daily.mjs` の決まった形のコマンドと、ファイルを読む道具、`local/scripts/` への書き込み、Web の検索と取得だけ（`.claude/daily-settings.json` と `tools/daily-guard.mjs` で絞る）。
 
 最後の見直し（字幕の全文を、道具を持たせない別の AI に見せる）は、起動スクリプトが `node tools/daily.mjs review-input` で行う。指示の文は `tools/daily.mjs` の `REVIEW`。
 

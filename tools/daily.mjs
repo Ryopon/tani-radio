@@ -59,7 +59,22 @@ function prompt() {
   const body = text.split(/\r?\n---\r?\n/).slice(1).join('\n---\n');
   if (!body.trim()) throw new Error('docs/prompts/daily.md に --- の区切りと本文がありません');
   const weekday = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
-  return body.replaceAll('{今日の日付}', date).replaceAll('{曜日}', `${weekday}曜日`);
+  const filled = body.replaceAll('{今日の日付}', date).replaceAll('{曜日}', `${weekday}曜日`);
+  // 本人がその日の回に頼みたいこと（雑学のテーマなど）。local/requests/<日付>.md があるときだけ足す。
+  const requestFile = join(ROOT, 'local', 'requests', `${date}.md`);
+  if (!existsSync(requestFile)) return filled;
+  const request = readFileSync(requestFile, 'utf8').trim();
+  if (!request) return filled;
+  return [
+    filled.trimEnd(),
+    '',
+    '## 今日のリクエスト（番組の作り手から）',
+    '',
+    '番組の作り手から、今日の回への頼みごとがあります。手順と「守ること」の範囲で、できるだけ応えてください。事実の裏取り（`docs/trivia.md`）は省かないでください。',
+    '',
+    request,
+    '',
+  ].join('\n');
 }
 
 function history() {
