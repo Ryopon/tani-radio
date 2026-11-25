@@ -386,7 +386,7 @@ export function checkScript(script, options = {}) {
   }
   if (stats.mentions > COUNTS.mentionMax) err('台本', `ryopon が mui に触れるのは ${COUNTS.mentionMax} 回までです（今は ${stats.mentions} 回。「むい」を含むセリフの数）`);
   if (stats.newsTonokoto > COUNTS.newsTonokotoMax) {
-    (options.skipLength ? warn : err)('ニュース', `「とのことです」が ${stats.newsTonokoto} 回あります（${COUNTS.newsTonokotoMax} 回まで）。「〜だそうです」「〜らしいですよ」などに言い換えるか、事実の間に番組の受け止め（見どころ、発展性、疑問）を挟んでください`);
+    (options.skipLength ? warn : err)('ニュース', `「とのことです」が ${stats.newsTonokoto} 回あります（${COUNTS.newsTonokotoMax} 回まで）。別の伝聞の言い方に変えるか、事実の間に番組の受け止め（見解、発展性、疑問）を挟んでください`);
   }
 
   for (const [name, { effect, count }] of absent) warn('素材', `${name}がありません。${count}か所で${effect}`);
