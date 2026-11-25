@@ -1,3 +1,5 @@
 # 枠のページは、中のスクリプトのハッシュを CSP に書いている。改行が変わるとハッシュが合わなくなるので、LF のまま扱う。
 public/custom-frame-v1.html text eol=lf
 src/engine/custom-frame.js text eol=lf
+# 回ごとに固定したエンジン（tools/engine.mjs）。名前が中身のハッシュなので、改行を変えるとハッシュが合わなくなる。git に手を触れさせない。
+engines/** -text

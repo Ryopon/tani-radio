@@ -4,24 +4,31 @@
 //   node tools/publish.mjs <日付> [--local]          その回を公開する
 //   node tools/publish.mjs <日付> --unpublish [--local]   その回を非公開にする（一覧の public を false にする。Worker がその回のファイルを 404 にする）
 //   node tools/publish.mjs og <画像> [--local]          共有用の画像（OGP、1200×630 の PNG）を R2 の og.png に置く。Worker が /og.png で返す
+//   node tools/publish.mjs engines [--local]            engines/ のエンジン（出してコミットしたもの）のうち、まだ上げていないものを R2 の engine/<ハッシュ>/ に上げる
+//                                                       （殻の LEGACY_ENGINE は、殻をデプロイする前にこれで上げる。docs/release.md）
 //   --local  wrangler dev の手元の R2 に上げる（試し）。付けなければ本物の R2（--remote）
 //
 // 本物の R2 に新しく公開できたら、.env の DISCORD_WEBHOOK_URL に告知を送る（tools/announce.mjs）。上げ直しと --local では送らない。
 //
 // 一度上げた回のファイルは書き換えない（docs/engine-design.md の柱3）。キャラクター素材は中身のハッシュ名のフォルダに置くので、
 // 同じものは二度上げない。上げたキーは local/site/uploaded-<local|remote>.json に残す。
+// エンジン（engines/<ハッシュ>/engine.js、tools/engine.mjs）も同じ。上げる前に、中身がハッシュと合うかを確かめる
+// （Worker は engine.js をこのサイトの権限で動くスクリプトとして返すので、ここが関門になる）。
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { announce } from './announce.mjs';
 import { setStatus } from './history.mjs';
 import { isDate } from './script.mjs';
+import { ENGINES_DIR, ENGINE_URL, checkEngine, engineFile } from './engine.mjs';
 import { SITE_DIR, ensureSiteDir, siteFiles } from './site-assets.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const BUCKET = 'tani-radio';
 const WRANGLER = join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 const TYPES = { json: 'application/json', mp3: 'audio/mpeg', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', js: 'text/plain' };
+/** エンジンのファイルの R2 のキー。Worker はこの形のキーだけを text/javascript で返す。 */
+const engineKey = (hash) => `engine/${hash}/engine.js`;
 
 const args = process.argv.slice(2);
 const date = args.find((a) => !a.startsWith('--'));
@@ -64,8 +71,7 @@ const ENV = { ...process.env };
 for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) if (DOT_ENV[name]) ENV[name] = DOT_ENV[name];
 
 /** 1つのファイルを R2 に置く。 */
-function put(key, file) {
-  const type = TYPES[key.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
+function put(key, file, type = TYPES[key.split('.').pop().toLowerCase()] ?? 'application/octet-stream') {
   const result = spawnSync(process.execPath, [WRANGLER, 'r2', 'object', 'put', `${BUCKET}/${key}`, '--file', file, '--content-type', type, local ? '--local' : '--remote'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -75,7 +81,34 @@ function put(key, file) {
   console.log(`  上げた ${key}`);
 }
 
+/** エンジンを1つ上げる（上げてあれば何もしない）。中身がハッシュと合わなければ止める。 */
+function putEngine(hash, uploaded) {
+  const problem = checkEngine(hash);
+  if (problem) fail(problem);
+  const key = engineKey(hash);
+  if (uploaded.has(key)) return;
+  put(key, engineFile(hash), 'text/javascript');
+  uploaded.add(key);
+  writeJson(uploadedFile, [...uploaded]);
+}
+
 function main() {
+  if (date === 'engines') {
+    ensureSiteDir();
+    const uploaded = new Set(readJson(uploadedFile, []));
+    const hashes = existsSync(ENGINES_DIR) ? readdirSync(ENGINES_DIR).filter((name) => /^[a-f0-9]{16}$/.test(name)) : [];
+    if (!hashes.length) fail('engines/ にエンジンがありません');
+    // まとめて上げるのは、コミットして変更のないものだけ（レビューしていない束を、このサイトの権限で動くスクリプトとして置かないように）。
+    for (const hash of hashes) {
+      const path = `engines/${hash}/engine.js`;
+      const tracked = spawnSync('git', ['ls-files', '--error-unmatch', path], { cwd: ROOT }).status === 0;
+      const clean = spawnSync('git', ['diff', '--quiet', 'HEAD', '--', path], { cwd: ROOT }).status === 0;
+      if (!tracked || !clean) fail(`${path} がコミットされていません。コミットしてから上げてください`);
+    }
+    for (const hash of hashes) putEngine(hash, uploaded);
+    console.log(`エンジンを上げました（${target}、${hashes.length}個。上げてあったものは飛ばしました）`);
+    return null;
+  }
   if (date === 'og') {
     const file = args.filter((a) => !a.startsWith('--'))[1];
     if (!file || !existsSync(file) || !file.toLowerCase().endsWith('.png')) fail('使い方: node tools/publish.mjs og <画像.png> [--local]');
@@ -113,6 +146,12 @@ function main() {
       .filter(Boolean),
   );
   if (!ids.size) fail('episode.json のキャラクター素材が /chars/<ハッシュ>/ を指していません');
+  // エンジン（/engine/<ハッシュ>/）。回のファイルより先に上げる。固定する前に公開した回（engine なし）は、殻の LEGACY_ENGINE で再生する。
+  if (episode.engine !== undefined) {
+    const hash = ENGINE_URL.exec(String(episode.engine))?.[1];
+    if (!hash) fail(`episode.json の engine が /engine/<ハッシュ>/ ではありません（${String(episode.engine).slice(0, 60)}）`);
+    putEngine(hash, uploaded);
+  }
   for (const id of ids) {
     const files = siteFiles(join('chars', id));
     if (!files.length) fail(`local/site/chars/${id}/ がありません`);

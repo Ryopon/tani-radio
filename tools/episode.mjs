@@ -67,6 +67,7 @@ function loadMusic(name) {
  * - outDir: 書き出すフォルダ（呼ぶ側が用意した一時フォルダ）
  * - characters / emotes: episode.json に書く素材のURL（{ ryopon, mui } と記号のフォルダ）
  * - number: 回の番号（省くと書かない）
+ * - engine: この回を再生するエンジンの URL（/engine/<ハッシュ>/。tools/engine.mjs）。省くと書かない（見本の回は作業中のエンジンで再生する）
  * - background: WebGL が使えないときの静止画（回のフォルダからの相対パス）。省くと書かない
  * - allowPlaceholder: VOICEVOX（とキャッシュ）や BGM の曲が無いとき、電子音や合成の仮の曲で代用するか。
  *   既定は false で、代用が要るなら何も書かずに例外で止める（無人の生成で壊れた音声を公開しないため）。
@@ -251,6 +252,7 @@ export async function buildEpisode(script, options) {
 
   const episode = {
     schema: 1,
+    ...(options.engine ? { engine: options.engine } : {}),
     date: script.date,
     ...(options.number ? { number: options.number } : {}),
     title: script.title,

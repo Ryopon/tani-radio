@@ -1,4 +1,4 @@
-import { FINISHED, positionKey } from '../engine/player';
+import { FINISHED, positionKey } from '../engine/progress';
 import { dayLabel, formatTime, h, iconButton, logo } from '../engine/ui';
 import { aired, thumbnailOf, type EpisodeEntry } from './episodes';
 

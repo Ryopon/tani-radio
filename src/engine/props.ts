@@ -112,7 +112,10 @@ export class PropLayer {
       if (active && !shown) shown = this.show(seg);
       else if (!active && shown) {
         // フォーカスしたまま消えると、フォーカスがページの頭に飛ぶので、先に外す。
-        if (shown.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+        // 番組の画面は shadow root の中なので、document ではなくその根からフォーカスのある要素を見る。
+        const root = shown.el.getRootNode() as Document | ShadowRoot;
+        const focused = root.activeElement;
+        if (focused instanceof HTMLElement && shown.el.contains(focused)) focused.blur();
         shown.el.remove();
         this.shown.delete(seg);
         continue;

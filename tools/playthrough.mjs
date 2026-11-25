@@ -24,6 +24,10 @@ import { launchChrome, startServer, trackProgramAudio } from './browser.mjs';
 
 const TYPES = { '.json': 'application/json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.js': 'text/javascript' };
 const SITE_CHARS = resolve(import.meta.dirname, '..', 'local', 'site', 'chars');
+/** 回ごとに固定したエンジン（tools/engine.mjs）。本番の /engine/<ハッシュ>/ と同じ形で出す。出したもの（engines/）になければ、試しに作ったもの（local/engine-builds/）。 */
+const ENGINES = resolve(import.meta.dirname, '..', 'engines');
+const TRIAL_ENGINES = resolve(import.meta.dirname, '..', 'local', 'engine-builds');
+const enginesFor = (path) => (existsSync(join(ENGINES, path.slice('/engine/'.length))) ? ENGINES : TRIAL_ENGINES);
 const LONG_TASK = 1000; // これより長く画面が止まったら失敗（ミリ秒）
 
 /** 回のフォルダを /_check/ep/<日付>/ に、その1回だけの一覧を /_check/episodes.json に出す vite のプラグイン。Range に対応する。 */
@@ -33,7 +37,11 @@ function checkSite(dir, episode) {
   const prefix = `/_check/ep/${episode.date}/`;
   return {
     name: 'tani-radio-check',
-    transformIndexHtml: (html) => html.replace('data-episodes="/_sample/episodes.json"', 'data-episodes="/_check/episodes.json"').replace('data-episode-base="/_sample/ep/"', 'data-episode-base="/_check/ep/"'),
+    // 見本の一覧の代わりにこの回だけの一覧を読ませる。data-dev-engine を外し、回が指すエンジン（なければ殻の LEGACY_ENGINE）で再生する。
+    transformIndexHtml: (html) => html
+      .replace('data-episodes="/_sample/episodes.json"', 'data-episodes="/_check/episodes.json"')
+      .replace('data-episode-base="/_sample/ep/"', 'data-episode-base="/_check/ep/"')
+      .replace(/\s+data-dev-engine(="[^"]*")?(?=[\s>])/, ''),
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = decodeURIComponent((req.url ?? '').split('?')[0]);
@@ -42,8 +50,8 @@ function checkSite(dir, episode) {
           res.end(JSON.stringify(list));
           return;
         }
-        // その回のフォルダと、本番の形のキャラクター素材（local/site/chars/。tools/site-assets.mjs が置く）を出す。
-        const mount = [[prefix, root], ['/chars/', SITE_CHARS]].find(([p]) => path.startsWith(p));
+        // その回のフォルダと、本番の形のキャラクター素材（local/site/chars/。tools/site-assets.mjs が置く）、エンジン（engines/）を出す。
+        const mount = [[prefix, root], ['/chars/', SITE_CHARS], ['/engine/', enginesFor(path)]].find(([p]) => path.startsWith(p));
         if (!mount) return next();
         const file = normalize(join(mount[1], path.slice(mount[0].length)));
         if (!file.startsWith(mount[1] + sep) || !existsSync(file) || !statSync(file).isFile()) {
@@ -153,7 +161,7 @@ async function playthrough(dir, { rate = 16, log = console.log } = {}) {
       // 区間の頭へ移り、枠が出る（mount）か、仕掛けのエラーが記録されるまで待つ。どちらも来なければ仕掛けの問題。
       await seek(seg.start + 0.2);
       const settled = await page
-        .waitForFunction((module) => [...document.querySelectorAll('iframe.custom-frame')].some((f) => f.style.visibility === 'visible') || (window.__taniRadio?.customErrors ?? []).some((e) => e.module === module), seg.module, { timeout: 7000 })
+        .waitForFunction((module) => [...(document.querySelector('.player-frame > div')?.shadowRoot?.querySelectorAll('iframe.custom-frame') ?? [])].some((f) => f.style.visibility === 'visible') || (window.__taniRadio?.customErrors ?? []).some((e) => e.module === module), seg.module, { timeout: 7000 })
         .then(() => true, () => false);
       if (!settled) problems.push(`仕掛け ${seg.module} が、区間に入っても始まりませんでした`);
       for (const t of [mid, Math.max(seg.start, mid - 1)]) {

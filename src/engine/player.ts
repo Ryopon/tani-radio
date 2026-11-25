@@ -1,9 +1,14 @@
 import { playPoke } from './poke-sound';
+import css from './style.css?inline';
+import { FINISHED, positionKey } from './progress';
 import { muiText, Stage } from './stage';
 import type { Episode, SubtitleSeg } from './types';
 import { BOUNCE, EASE, SHOW_NAME, dayLabel, externalLink, formatTime, h, icon, iconButton, makeSheet, safeUrl, still } from './ui';
 
-/** 番組の画面を置く側（サイトの殻）とのつなぎ。 */
+/**
+ * 番組の画面を置く側（サイトの殻）とのつなぎ。エンジンは回ごとに固定され、殻は古いエンジンも動かし続けるので、
+ * PlayerHost と Player の形は、src/engine/index.ts の ENGINE_API ごとに変えない（docs/engine-design.md の「殻とエンジンのつなぎ」）。
+ */
 export interface PlayerHost {
   /** 再生に使う音声要素。押した操作の中で鳴らせる状態にしてから渡すと、そのまま再生を始められる。 */
   audio: HTMLAudioElement;
@@ -20,15 +25,48 @@ export interface PlayerHost {
 }
 
 export interface Player {
+  /** 番組の画面。中身は open の shadow root の中にあり、エンジンの CSS だけで描く。殻は枠に入れて置く（位置は枠いっぱい）。 */
   readonly el: HTMLElement;
   readonly episode: Episode;
   /** 選局の砂嵐を出す。 */
   tune(duration: number, strength: number): void;
+  /** 殻のスワイプ（下に払ってアーカイブへ戻る）を、この操作の上では始めないか。path は event.composedPath()。 */
+  blocksGesture(path: readonly EventTarget[]): boolean;
+  /** 番組の画面の中で、面（番組表など）を開いているか。開いているあいだ、殻はスワイプを始めない。 */
+  hasModal(): boolean;
   destroy(): void;
 }
 
-/** 共有の音声要素を、いまどの回の画面が使っているか。前の回を片付けるときに、次の回の再生を止めないために見る。 */
-const audioOwners = new WeakMap<HTMLAudioElement, symbol>();
+/** このエンジンの CSS。shadow root に付ける。CSP の style-src に関わらないよう、<style> ではなく構築した CSSStyleSheet にする。 */
+let sheet: CSSStyleSheet | undefined;
+function engineSheet(): CSSStyleSheet {
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+  }
+  return sheet;
+}
+
+/** 対応する episode.json の形式の版。殻ではなくエンジンが確かめる（新しいエンジンが新しい形式を読めるように）。 */
+const SUPPORTED_SCHEMA = 1;
+
+/** 操作の起きた要素。shadow root の外で受けると shadow のホストに付け替わるので、composedPath の頭を見る。 */
+const originOf = (event: Event): Element | null => {
+  const first = event.composedPath()[0];
+  return first instanceof Element ? first : null;
+};
+
+/**
+ * 共有の音声要素を、いまどの回の画面が使っているか。前の回を片付けるときに、次の回の再生を止めないために見る。
+ * 前の回と次の回は版の違うエンジン（別のモジュール）のことがあるので、モジュールの中の変数ではなく、
+ * 音声要素とページ全体に Symbol.for のキーで書く（docs/engine-design.md の「殻とエンジンのつなぎ」。キーは変えない）。
+ */
+const AUDIO_OWNER = Symbol.for('tani-radio.audio-owner');
+/** ロック画面の表示と操作をいま持っている回の印（ページ全体に置く）。 */
+const SESSION_OWNER = Symbol.for('tani-radio.session-owner');
+type Marked = Record<symbol, symbol | undefined>;
+const audioOwner = (audio: HTMLAudioElement): symbol | undefined => (audio as unknown as Marked)[AUDIO_OWNER];
+const sessionMarks = globalThis as unknown as Marked;
 
 /** 番組表の行と、前後の話題への移動の単位。 */
 interface Topic {
@@ -49,13 +87,6 @@ const TYPE_STEP = 0.038;
 const RESTART_WINDOW = 1.5;
 /** 番組表の下に出す、AI 生成の表示（文面は src/site/notices.ts の SHORT_NOTICE と同じ。エンジンは殻に依存しないので持つ）。 */
 const AI_NOTICE = '番組の台本と声は、AIと合成音声で作っています。内容が正しいとは限りません。';
-/** ロック画面の表示と操作をいま持っている回（mountPlayer ごとの印）。 */
-let sessionOwner: symbol | undefined;
-/** 聞き終えたとみなす割合。 */
-export const FINISHED = 0.97;
-
-/** 聞いた位置の保存先。アーカイブの進捗の線も同じ値を読む。 */
-export const positionKey = (date: string): string => `tani-radio:position:${date}`;
 const VOLUME_KEY = 'tani-radio:volume';
 
 /**
@@ -108,11 +139,12 @@ function lastStarted<T extends { start: number }>(segs: readonly T[] | undefined
 
 /** 1回分の番組の画面を作る。el を置く場所は呼ぶ側が決め、閉じるときは destroy を呼ぶ。 */
 export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost): Promise<Player> {
+  if (episode.schema !== SUPPORTED_SCHEMA) throw new Error(`対応していない形式です（schema ${episode.schema}）`);
   const duration = episode.duration;
   const audio = host.audio;
   audio.pause();
   const owner = Symbol(episode.date);
-  audioOwners.set(audio, owner);
+  (audio as unknown as Marked)[AUDIO_OWNER] = owner;
   audio.src = new URL(episode.audio, base).href;
   audio.playbackRate = 1;
   const stage = await Stage.create(episode, base);
@@ -307,7 +339,8 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
       if (!pop.hidden) slider.focus();
     });
     const outside = (event: PointerEvent): void => {
-      if (!pop.hidden && !pop.contains(event.target as Node) && !volumeButton.contains(event.target as Node)) close();
+      const at = originOf(event);
+      if (!pop.hidden && !(at && (pop.contains(at) || volumeButton.contains(at)))) close();
     };
     const escape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && !pop.hidden) {
@@ -466,6 +499,11 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   cleanups.push(() => audio.removeEventListener('play', hidePrompt));
 
   root.append(stage.el, head, ending, panel, programSheet.dialog, prompt);
+  // 番組の画面は shadow root の中に作り、このエンジンの CSS だけで描く（殻や別の版のエンジンの CSS と混ざらないように）。
+  const shell = h('div');
+  const shadow = shell.attachShadow({ mode: 'open' });
+  shadow.adoptedStyleSheets = [engineSheet()];
+  shadow.append(root);
 
   // 舞台は操作盤の上端に合わせて置く。
   const relayout = (): void => {
@@ -557,8 +595,8 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   });
 
   const onKey = (event: KeyboardEvent): void => {
-    if ((event.target as HTMLElement).closest('input, textarea, button, a, dialog, [role="slider"]')) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (originOf(event)?.closest('input, textarea, button, a, dialog, [role="slider"]')) return;
+    if (document.querySelector('dialog[open]') || shadow.querySelector('dialog[open]')) return;
     if (event.key === ' ') {
       event.preventDefault();
       toggle();
@@ -605,12 +643,12 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
     const events = ['play', 'pause', 'seeked', 'ratechange', 'loadedmetadata'] as const;
     for (const type of events) audio.addEventListener(type, syncSession);
     const owner = Symbol(episode.date);
-    sessionOwner = owner;
+    sessionMarks[SESSION_OWNER] = owner;
     cleanups.push(() => {
       for (const type of events) audio.removeEventListener(type, syncSession);
       // 次の回を開いてから前の回を閉じることがあるので、ロック画面がまだこの回のときだけ片付ける。
-      if (sessionOwner !== owner) return;
-      sessionOwner = undefined;
+      if (sessionMarks[SESSION_OWNER] !== owner) return;
+      sessionMarks[SESSION_OWNER] = undefined;
       setHandlers(false);
       session.metadata = null;
       session.playbackState = 'none';
@@ -646,7 +684,7 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   if (host.autoplay) {
     void audio.play().catch((error: unknown) => {
       // 押す操作がないまま再生しようとして止められたときだけ促す（回の切り替えで読み込みが中断されたときなどは出さない）。
-      if (error instanceof DOMException && error.name === 'NotAllowedError' && audioOwners.get(audio) === owner) showPrompt();
+      if (error instanceof DOMException && error.name === 'NotAllowedError' && audioOwner(audio) === owner) showPrompt();
     });
   }
 
@@ -676,6 +714,9 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   function frame(): void {
     frameId = requestAnimationFrame(frame);
     if (!root.isConnected) return;
+    // 次の回が音声要素を持っていったあと（次の回を開いてから、この回を片付けるまで）は、描きも保存もしない。
+    // 次の回の再生位置を、この回の位置として保存してしまわないように。
+    if (audioOwner(audio) !== owner) return;
     if (!laidOut) {
       laidOut = true;
       relayout();
@@ -775,19 +816,22 @@ export async function mountPlayer(episode: Episode, base: URL, host: PlayerHost)
   cleanups.push(() => cancelAnimationFrame(frameId));
 
   return {
-    el: root,
+    el: shell,
     episode,
     tune: (length, strength) => stage.tune(length, strength),
+    // バーをなぞる、操作盤のボタンやリンク、終わりの面の一覧のスクロールは、スワイプにしない。
+    blocksGesture: (path) => path.some((target) => target instanceof Element && target.matches('.bar, .panel button, .panel a, .ending-list')),
+    hasModal: () => !!shadow.querySelector('dialog[open]'),
     destroy: () => {
       // 閉じる直前の位置を保存してから止める。音声要素は殻と共有なので、次の回がもう自分の音声を入れていたら触らない
       // （「次の回」やメニューの最新の回で切り替えたとき、次の回を止めたり、次の回の位置をこの回に保存したりしないように）。
-      if (audioOwners.get(audio) === owner) {
+      if (audioOwner(audio) === owner) {
         if (audio.currentTime > 0) savePosition(audio.currentTime >= duration - 0.25 ? duration : audio.currentTime);
         audio.pause();
       }
       for (const cleanup of cleanups) cleanup();
       if (programSheet.dialog.open) programSheet.dialog.close();
-      root.remove();
+      shell.remove();
     },
   };
 }

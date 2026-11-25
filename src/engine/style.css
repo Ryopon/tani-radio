@@ -5,9 +5,19 @@
  * - 見出し、操作盤、浮いたボタンはガラス（半透明の白に、背景のぼかしと彩度上げ）。
  * - ページ自体はスクロールしない。長いものは下から出る面の中だけがスクロールする。
  * - 緩急は「速く出て、ゆっくり止まる」1種類。弾むものだけ少し行き過ぎて戻る。
+ *
+ * この CSS は番組の画面の shadow root の中だけに効く（src/engine/player.ts、docs/engine-design.md の「殻とエンジンのつなぎ」）。
+ * エンジンは回ごとに固定されるので、殻の CSS が変わっても過去回の見た目が変わらないよう、外から受け継ぐものを .player で断ち切る。
  */
 
-:root {
+:host {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+
+.player {
+  all: initial;
   --bg: #f2f2f0;
   --card: #ffffff;
   --text: #1d1f20;
@@ -37,27 +47,13 @@
   --wordmark: 'IBM Plex Sans JP', var(--ui);
   --top: env(safe-area-inset-top, 0px);
   --bottom: env(safe-area-inset-bottom, 0px);
-  /*
-   * ページの地の色。画面の外（ノッチのまわり、ホームバーの下、Safari の浮いたツールバーの下）にはこの色が出るので、
-   * いま出ている画面の端の色に合わせる。番組の画面は舞台の壁と操作盤の下端の、あいだの色。
-   */
-  --page: #f2f2f0;
-  --page-player: #eee9e1;
+  /* ロゴの針。殻が自分の部品に付けている値を受け継がないよう、今までの既定の赤を置く。 */
+  --needle: #d63a2c;
   color-scheme: light;
-}
-
-:root:has(.player:not(.leaving)) {
-  --page: var(--page-player);
 }
 
 /* ダークはサイトの部品（アーカイブ、メニュー、下から出る面）だけ。番組の画面の操作盤と会話枠はライトのまま。 */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --page: #161718;
-  }
-
-  .archive,
-  .menu,
   .sheet {
     --bg: #161718;
     --card: #1f2022;
@@ -73,12 +69,10 @@
   box-sizing: border-box;
 }
 
-html,
-body {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-  background: var(--page);
+.player {
+  display: block;
+  /* all: initial が * の指定より強いので、自分にも書く。 */
+  box-sizing: border-box;
   color: var(--text);
   font-family: var(--ui);
   font-size: 14px;
@@ -162,10 +156,6 @@ a {
   background: #f2f2f0;
   color: #1d1f20;
   transform-origin: 50% 0;
-}
-
-.player.leaving {
-  pointer-events: none;
 }
 
 /* ---------- 舞台 ---------- */
@@ -1593,4 +1583,11 @@ a {
 /* ロゴの針。style 属性にすると本番の CSP（style-src から unsafe-inline を外す）で止まるので、クラスで色を付ける。 */
 .logo-needle {
   stroke: var(--needle, #d63a2c);
+}
+
+/* 広い画面では、殻が番組をスマホの縦横比の列に収める（src/site/site.css の「広い画面」）。下から出る面も列の幅に合わせる。 */
+@media (min-aspect-ratio: 390/844) and (min-width: 600px) and (min-height: 560px) {
+  .sheet {
+    max-width: min(100vw, calc(100dvh * 390 / 844));
+  }
 }

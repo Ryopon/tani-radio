@@ -51,8 +51,10 @@ function main() {
   const episode = JSON.parse(readFileSync(join(dir, 'episode.json'), 'utf8'));
   const problems = [];
 
-  // 形式と尺
-  problems.push(...validateEpisode(episode, { dir, charsDir }));
+  // 形式と尺。公開する新しい回は、エンジンを固定していること（すでに本番に上げた回は、固定する前のものでも通す）。
+  const uploaded = join(ROOT, 'local', 'site', 'uploaded-remote.json');
+  const published = existsSync(uploaded) && JSON.parse(readFileSync(uploaded, 'utf8')).includes(`ep/${episode.date}/episode.json`);
+  problems.push(...validateEpisode(episode, { dir, charsDir, checkEngine: true, requireEngine: publish && !published }));
   const length = checkLength(episode);
   console.log(length.table.join('\n'));
   problems.push(...length.errors.map((e) => `尺: ${e}`));

@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CUSTOM_MODULE as MODULE, checkCustomSource, isStageRect } from './custom-check.mjs';
+import { ENGINE_URL, checkEngine as engineProblem } from './engine.mjs';
 import { VOICE_CREDIT } from './audio.mjs';
 import { ASSET_IMAGE as IMAGE, BACKGROUND_IMAGE, EMOTES, cleanUrl, isDate, isEpisodeAsset, propProblems } from './script.mjs';
 
@@ -32,8 +33,10 @@ export const LENGTH = {
  * - assetPrefix: characters と emotes が指してよいURLの頭（省くと "/"）
  * - charsDir: characters と emotes の URL から assetPrefix を除いた残りを、このフォルダの下として rig.json と emotes.json を探す
  * - allowPlaceholder: 電子音や仮の曲を使った回を通す（サンプル回だけ）。既定では、仮の音を使った回は不合格
+ * - checkEngine: engine が指すエンジン（engines/<ハッシュ>/engine.js）があり、中身がハッシュと合うかも見る
+ * - requireEngine: engine を必須にする（公開する新しい回。エンジンを固定する前に公開した回は持たない）
  */
-export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, allowPlaceholder = false } = {}) {
+export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, allowPlaceholder = false, checkEngine = false, requireEngine = false } = {}) {
   const errors = [];
   const err = (where, message) => errors.push(`${where}: ${message}`);
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -62,6 +65,15 @@ export function validateEpisode(episode, { dir, assetPrefix = '/', charsDir, all
 
   if (!isObject(episode)) return ['episode.json: オブジェクトではありません'];
   if (episode.schema !== 1) err('schema', '1 にしてください');
+  // エンジン（docs/engine-design.md の「エンジンの固定」）。殻はこの URL の engine.js をこのサイトの権限で動かすので、形を厳しく見る。
+  if (episode.engine === undefined) {
+    if (requireEngine) err('engine', '公開する回には、再生するエンジン（/engine/<ハッシュ>/）が要ります。tools/daily.mjs make で作ってください');
+  } else if (typeof episode.engine !== 'string' || !ENGINE_URL.test(episode.engine)) {
+    err('engine', `/engine/<16桁のハッシュ>/ にしてください（${String(episode.engine).slice(0, 60)}）`);
+  } else if (checkEngine) {
+    const problem = engineProblem(ENGINE_URL.exec(episode.engine)[1]);
+    if (problem) err('engine', problem);
+  }
   if (!isDate(episode.date)) err('date', '実在する日付を YYYY-MM-DD で書いてください');
   if (typeof episode.title !== 'string' || !episode.title.trim()) err('title', '必須です');
   if (episode.number !== undefined && !(Number.isInteger(episode.number) && episode.number > 0)) err('number', '1以上の整数にしてください');

@@ -1,6 +1,7 @@
 // 番組の Worker（tasks/16、docs/engine-design.md の「URLとファイルの置き方」）。
 // - 殻（`npm run build` の dist/）は静的アセット（env.ASSETS）から返す。`/` と `/ep/<日付>/` は同じ殻のページ。
 // - `/episodes.json`、`/ep/<日付>/<ファイル>`、`/chars/<ハッシュ>/<ファイル>` は R2（env.EPISODES）から返す。音声の Range に対応する。
+// - `/engine/<ハッシュ>/engine.js`（回ごとに固定したエンジン）も R2 から返す。R2 のファイルのうち、スクリプトとして返すのはこれだけ。
 // - 一覧で公開になっていない回のファイルは 404 にする（URL を推測されても読めないように）。
 // - すべての応答に、決まったセキュリティのヘッダーと noindex を付ける。
 
@@ -103,8 +104,8 @@ function parseRange(header) {
   return end >= offset ? { offset, length: end - offset + 1 } : undefined;
 }
 
-/** R2 のファイルを返す。Range と If-None-Match に対応する。 */
-async function fromR2(env, request, key, cacheControl) {
+/** R2 のファイルを返す。Range と If-None-Match に対応する。type を渡すと、拡張子から決める型の代わりにそれを使う。 */
+async function fromR2(env, request, key, cacheControl, type) {
   const range = request.method === 'GET' ? parseRange(request.headers.get('range')) : undefined;
   let object;
   try {
@@ -118,7 +119,7 @@ async function fromR2(env, request, key, cacheControl) {
   object.writeHttpMetadata(headers);
   const ext = key.split('.').pop().toLowerCase();
   // 置いたときの型より、拡張子で決めた型を優先する（仕掛けの .js は text/plain にして、殻で読み込めないように）。
-  headers.set('Content-Type', TYPES[ext] ?? 'application/octet-stream');
+  headers.set('Content-Type', type ?? TYPES[ext] ?? 'application/octet-stream');
   headers.set('ETag', object.httpEtag);
   headers.set('Accept-Ranges', 'bytes');
   headers.set('Cache-Control', cacheControl);
@@ -205,6 +206,11 @@ export default {
     if (path === '/episodes.json') return fromR2(env, request, 'episodes.json', 'no-cache');
     // 共有用の画像。立ち絵入りの画像はリポジトリに入れないので R2 に置く（tools/publish.mjs og）。なければビルドに入っている仮の画像を返す。
     if (path === '/og.png' && (await env.EPISODES.head('og.png'))) return fromR2(env, request, 'og.png', 'public, max-age=3600');
+    // 回ごとに固定したエンジン（tools/engine.mjs、docs/engine-design.md の「エンジンの固定」）。殻が dynamic import する。
+    // 中身は変わらないので長く置く。この形の engine.js だけを text/javascript で返し、/engine/ のほかのものは返さない。
+    const engine = /^\/engine\/([a-f0-9]{16})\/engine\.js$/.exec(path);
+    if (engine) return fromR2(env, request, `engine/${engine[1]}/engine.js`, 'public, max-age=31536000, immutable', 'text/javascript; charset=utf-8');
+    if (path.startsWith('/engine/')) return notFound();
     const chars = /^\/chars\/([a-f0-9]{8,64})\/(.+)$/.exec(path);
     if (chars) {
       if (!SAFE_PATH.test(chars[2])) return notFound();

@@ -98,6 +98,8 @@ export interface CustomSeg extends Seg {
 
 export interface Episode {
   schema: number;
+  /** この回を再生するエンジン（/engine/<ハッシュ>/）。固定する前に公開した回にはない（殻が LEGACY_ENGINE で再生する）。 */
+  engine?: string;
   date: string;
   /** 回の番号（「第18回」）。休止の日は数えない。 */
   number?: number;

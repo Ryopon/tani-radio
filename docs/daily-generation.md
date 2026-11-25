@@ -56,6 +56,7 @@ Windows のタスクスケジューラが、下の時刻に起動スクリプト
 5. **台本を書く**: [characters.md](characters.md) と [script-format.md](script-format.md) に従って、`local/scripts/<日付>.script.json` に書く。台本は公開するフォルダに置かない。
 6. **台本チェックと尺の見積もり**: `node tools/make-episode.mjs local/scripts/<日付>.script.json` を実行する。台本チェックや尺の見積もりで止まったら、出たメッセージに従って台本を直し、もう一度実行する（最大3回。3回で通らなければ失敗として扱う）。
    - 生成ツールは、そのまま読み上げ、ミックス、背景の静止画、形式チェック、尺のチェックまで行い、`episodes/<日付>/` に書く。
+   - `node tools/daily.mjs make` は、`episode.json` の `engine` に、出したエンジン（`engines/release.json`。[engine-design.md](engine-design.md) の「エンジンの固定」）を書く。背景の静止画も、そのエンジンのシェーダで描く。`engines/release.json` が無ければ止まる。
    - 尺のチェック（9〜11分）で止まったら、表に出たコーナーの字数を増減して直す。
 7. **その回だけの仕掛け**（β版では作らない。2026-11-23、脆弱性の審査で、静的チェックを抜ける書き方が見つかったため。再開は本人が決める）: 作るなら、台本を書いたあとで、ニュースの記事やおたよりの本文を見ずに、台本の話題の見出しと決まった材料だけから書く（[engine-design.md](engine-design.md) の「その回だけの仕掛け」）。`local/scripts/custom/` に置き、台本の話題に `custom` を書いてから 6 をやり直す。
 8. **公開前のチェック**: `node tools/check-episode.mjs episodes/<日付>/`（下の「公開前の自動チェック」）。公開の直前には `--publish` を付け、見本の素材（`/_sample/`）を指していないことも確かめる。

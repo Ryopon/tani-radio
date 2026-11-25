@@ -1,11 +1,57 @@
-import { mountPlayer, type Player } from '../engine/player';
+import type { Player, PlayerHost } from '../engine/player';
 import type { Episode } from '../engine/types';
 import { EASE, SHOW_NAME, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
 import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
 import { CONTACT, LEGAL_SECTIONS, LETTER_DATA, LETTER_NOTES, LETTER_SECTIONS, LETTERS_OPEN, OPERATOR, RIGHTS_TEXT, SHORT_NOTICE } from './notices';
 
-const SUPPORTED_SCHEMA = 1;
+/**
+ * エンジンは回ごとに固定する（docs/engine-design.md の「エンジンの固定」）。回の episode.json の engine が指す
+ * /engine/<ハッシュ>/engine.js を読み込んで、その回を再生する。
+ * engine を持たない回（エンジンを固定する前に公開した回。2026-11-23 から）は、LEGACY_ENGINE で再生する。
+ * LEGACY_ENGINE は、固定する前の殻に入っていたエンジンと同じ見た目のもの（v0.1.0 と撮り比べて確かめた）。変えない。
+ */
+const LEGACY_ENGINE = '/engine/f4297d20328bf568/';
+const ENGINE_PATH = /^\/engine\/[a-f0-9]{16}\/$/;
+/** この殻が動かせるエンジンの、殻とのつなぎの版（src/engine/index.ts の ENGINE_API）。古い版を外さない。 */
+const ENGINE_APIS = [1];
+
+interface EngineModule {
+  ENGINE_API: number;
+  mountPlayer(episode: Episode, base: URL, host: PlayerHost): Promise<Player>;
+}
+
+/** エンジンが読めなかった、または動かせない版だった。 */
+class EngineError extends Error {}
+
+/**
+ * 殻が番組の画面を入れる枠。位置、重なり、開くときと閉じるときの動き、スワイプで動かすのは、この枠（殻の仕事）。
+ * 中のエンジンの画面は、枠いっぱいに置かれる。
+ */
+function framed(player: Player): Player {
+  const frame = h('div', 'player-frame');
+  frame.append(player.el);
+  return {
+    el: frame,
+    episode: player.episode,
+    tune: (duration, strength) => player.tune(duration, strength),
+    blocksGesture: (path) => player.blocksGesture(path),
+    hasModal: () => player.hasModal(),
+    destroy: () => {
+      // 古いエンジンが片付けの途中で投げても、枠は必ず外す。
+      try {
+        player.destroy();
+      } finally {
+        frame.remove();
+      }
+    },
+  };
+}
+
+/** 音声要素の持ち主の印（エンジンが書く。docs/engine-design.md の「殻とエンジンのつなぎ」）。殻は読むだけ。 */
+const AUDIO_OWNER = Symbol.for('tani-radio.audio-owner');
+const audioOwnerOf = (audio: HTMLAudioElement): unknown => (audio as unknown as Record<symbol, unknown>)[AUDIO_OWNER];
+
 /**
  * クレジット（tasks/13）。声と BGM は回ごとの事実なので、番組の画面から開いたときはその回の credits を出す。
  * アーカイブから開いたときは、いまの番組の声と BGM（CURRENT_CREDITS）を出す。声の表記は規約で決まっている（tasks/01）。
@@ -31,6 +77,8 @@ export interface SiteConfig {
   episodes: string;
   /** 各回のデータのフォルダの親。その下の <日付>/episode.json を読む。本番は /ep/。 */
   episodeBase: string;
+  /** 開発中だけ: engine を持たない回（見本の回）を、作業中のソースのエンジンで再生する（index.html の data-dev-engine）。 */
+  devEngine?: boolean;
 }
 
 /** ページのURL。アーカイブは /、各回は /ep/<日付>/。 */
@@ -356,49 +404,100 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     const response = await fetch(new URL('episode.json', base));
     if (!response.ok) throw new Error(`episode.json を読めませんでした（${response.status}）`);
     const episode = (await response.json()) as Episode;
-    if (episode.schema !== SUPPORTED_SCHEMA) throw new Error(`対応していない形式です（schema ${episode.schema}）`);
     return { episode, base };
+  }
+
+  /** 読み込んだエンジン（パスごとに1回だけ読む。失敗したら、次に開くときに読み直す）。 */
+  const engines = new Map<string, Promise<EngineModule>>();
+  /** 読み込みに失敗した回数。ブラウザは失敗したモジュールの URL を覚えているので、読み直すときは ?r= を変える。 */
+  const engineFailures = new Map<string, number>();
+  function loadEngine(episode: Episode): Promise<EngineModule> {
+    if (import.meta.env.DEV && config.devEngine && episode.engine === undefined) return import('../engine/index');
+    const path = episode.engine ?? LEGACY_ENGINE;
+    if (typeof path !== 'string' || !ENGINE_PATH.test(path)) return Promise.reject(new EngineError(`エンジンの場所が正しくありません（${String(path).slice(0, 40)}）`));
+    let loading = engines.get(path);
+    if (!loading) {
+      const url = new URL(`${path}engine.js`, location.origin);
+      const failures = engineFailures.get(path) ?? 0;
+      if (failures > 0) url.searchParams.set('r', String(failures));
+      loading = (import(/* @vite-ignore */ url.href) as Promise<EngineModule>).then(
+        (engine) => {
+          if (!ENGINE_APIS.includes(engine.ENGINE_API)) throw new EngineError(`動かせないエンジンの版です（${String(engine.ENGINE_API)}）`);
+          return engine;
+        },
+        (error: unknown) => {
+          throw new EngineError(`エンジンを読み込めませんでした（${path}）: ${String(error)}`);
+        },
+      );
+      engines.set(path, loading);
+      loading.catch(() => {
+        engines.delete(path);
+        engineFailures.set(path, failures + 1);
+      });
+    }
+    return loading;
   }
 
   async function openEpisode(date: string, options: OpenOptions): Promise<void> {
     const token = ++openToken;
     await listReady;
     const entry = entries.find((e) => e.date === date);
+    const previous = player;
     let loaded: { episode: Episode; base: URL };
+    let next: Player;
+    /** どこまで進んで失敗したか。出す知らせと、片付け方が変わる。 */
+    let step: 'list' | 'episode' | 'engine' | 'mount' = 'list';
+    /** 新しい画面を作る前の、音声要素の持ち主。作りかけで失敗したとき、音声要素を持っていかれたかを見る。 */
+    const ownerBefore = audioOwnerOf(audio);
     try {
       // 一覧にない回（非公開を含む）は開かない。一覧が読めなかったときだけ、そのまま読みにいく。
       if (entries.length > 0 && !(entry && aired(entry))) throw new Error('not listed');
+      step = 'episode';
       loaded = await fetchEpisode(date);
+      step = 'engine';
+      const engine = await loadEngine(loaded.episode);
+      if (token !== openToken) return;
+      step = 'mount';
+      const mounted = await engine.mountPlayer(loaded.episode, loaded.base, {
+        audio,
+        autoplay: options.autoplay,
+        openMenu,
+        close: () => closeEpisode(),
+        openLetter: LETTERS_OPEN ? openLetter : undefined,
+        openLegal,
+        next: () => {
+          const following = entries.filter(aired).find((e) => e.date > date);
+          if (!following) notice('次の回', '新しい回はまだありません。毎朝8時ごろに届きます。');
+          else void openEpisode(following.date, { autoplay: true, history: 'replace' });
+        },
+      });
+      next = framed(mounted);
     } catch (error) {
       console.warn(error);
       if (token !== openToken) return;
+      // 画面を作りかけて失敗し、音声要素がもう次の回のものになっていたら、前の回の画面も閉じてアーカイブへ戻る。
+      // 持っていかれる前に失敗したとき（エンジンを読めなかった、形式の版が違ったなど）は、前の回をそのまま聞ける。
+      const tookAudio = step === 'mount' && audioOwnerOf(audio) !== ownerBefore;
+      if (tookAudio && player) {
+        const old = player;
+        player = undefined;
+        setChrome(false);
+        old.destroy();
+        setDim(0, 200);
+        archive.refresh();
+      }
       if (!player) {
         history.replaceState(null, '', ARCHIVE_PATH);
         document.title = `アーカイブ | ${SITE_TITLE}`;
       }
-      audio.pause();
+      if (!player || tookAudio) audio.pause();
       if (entry && !aired(entry)) notice('お休みの日', `${dayLabel(date)}はお休みでした。`);
       // 通信できなかった（fetch は TypeError で失敗する）。ホーム画面から開くと、殻だけはつながらなくても出る（tasks/23）。
-      else if (error instanceof TypeError || !navigator.onLine) notice('つながっていません', 'インターネットにつながると、番組を聞けます。');
+      else if (!navigator.onLine || (step === 'episode' && error instanceof TypeError)) notice('つながっていません', 'インターネットにつながると、番組を聞けます。');
+      else if (step === 'engine' || step === 'mount') notice('この回を開けませんでした', '時間をおいて、もう一度開いてください。');
       else notice('この回は見つかりませんでした', `${dayLabel(date)}の回は、まだないか、公開をやめました。`);
       return;
     }
-    if (token !== openToken) return;
-
-    const previous = player;
-    const next = await mountPlayer(loaded.episode, loaded.base, {
-      audio,
-      autoplay: options.autoplay,
-      openMenu,
-      close: () => closeEpisode(),
-      openLetter: LETTERS_OPEN ? openLetter : undefined,
-      openLegal,
-      next: () => {
-        const following = entries.filter(aired).find((e) => e.date > date);
-        if (!following) notice('次の回', '新しい回はまだありません。毎朝8時ごろに届きます。');
-        else void openEpisode(following.date, { autoplay: true, history: 'replace' });
-      },
-    });
     if (token !== openToken) {
       next.destroy();
       return;
@@ -438,6 +537,8 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     if (!fromHistory) history.replaceState(null, '', ARCHIVE_PATH);
     document.title = `アーカイブ | ${SITE_TITLE}`;
     closing.el.classList.add('leaving');
+    // 縮んでいるあいだは触らせない（中のエンジンは受け継いだ pointer-events を断ち切っているので、inert で止める）。
+    closing.el.inert = true;
     archive.refresh();
     backdropOfLatest();
     const target = archive.reveal(closing.episode.date);
@@ -496,12 +597,13 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       const base = { x: touch.clientX, y: touch.clientY, at: performance.now(), dx: 0, dy: 0, locked: false };
       if (menu.open) {
         if (menu.contains(target)) gesture = { kind: 'menu', ...base };
-      } else if (document.querySelector('dialog[open]')) {
+      } else if (document.querySelector('dialog[open]') || player?.hasModal()) {
         return;
       } else if (touch.clientX >= innerWidth - EDGE_WIDTH) {
         // 右端の帯から始めた指。動かさずに離せば、帯の下にあるものを押したことになる。
         gesture = { kind: 'edge', ...base };
-      } else if (player && player.el.contains(target) && !target.closest('.bar, .panel button, .panel a, .ending-list')) {
+      } else if (player && player.el.contains(target) && !player.blocksGesture(event.composedPath())) {
+        // 番組の画面の中は shadow root なので、target は画面のホストに付け替わっている。中の要素はエンジンに見てもらう。
         gesture = { kind: 'dismiss', ...base };
       }
     },

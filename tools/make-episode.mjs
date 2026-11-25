@@ -12,6 +12,8 @@
 //   --chars-url <URL>      episode.json に書くキャラクター素材のフォルダ。省くと /_sample/chars/（段階5で決める）
 //   --chars-dir <フォルダ> 上の URL に当たるローカルのフォルダ。rig.json の表情名で台本を確かめる。省くと public/_sample/chars/
 //   --emotes-url <URL>     記号演出の素材のフォルダ。省くと /_sample/emotes/
+//   --engine-url <URL>     この回を再生するエンジン（/engine/<ハッシュ>/。tools/engine.mjs）。省くと書かない（見本の回）。
+//                          公開する回は、毎朝の生成（tools/daily.mjs）が engines/release.json のエンジンを渡す。台本からは受け取らない
 //   --stems <フォルダ>     声と BGM を別々の WAV でも書き出す（tasks/20 の聴き比べ用）
 //   --no-history           過去回の記録（local/history.json）と照らし合わせず、記録にも残さない（試しの生成）
 //   --letters <ファイル>   おたよりを選ぶ道具の結果（local/otayori/selected/<日付>.json）。台本の letter: { slot } に差し込む
@@ -146,6 +148,7 @@ export async function makeEpisode(script, options) {
       outDir: tmp,
       characters: { ryopon: `${charsUrl}ryopon/`, mui: `${charsUrl}mui/` },
       emotes: emotesUrl,
+      engine: options.engineUrl,
       number,
       background: options.stills ? 'img/bg.webp' : options.background,
       allowPlaceholder,
@@ -161,7 +164,7 @@ export async function makeEpisode(script, options) {
       copyFileSync(from, join(tmp, name));
     }
 
-    const errors = validateEpisode(built.episode, { dir: tmp, assetPrefix: commonPrefix(charsUrl, emotesUrl), charsDir: dirname(charsDir), allowPlaceholder });
+    const errors = validateEpisode(built.episode, { dir: tmp, assetPrefix: commonPrefix(charsUrl, emotesUrl), charsDir: dirname(charsDir), allowPlaceholder, checkEngine: !!options.engineUrl });
     if (errors.length) throw new Error(`形式チェックに失敗しました（${errors.length}件）\n${errors.map((e) => `  ${e}`).join('\n')}`);
     if (!skipLength) {
       const length = checkLength(built.episode);
@@ -231,7 +234,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const at = args.indexOf(name);
     return at >= 0 ? args[at + 1] : undefined;
   };
-  const withValue = new Set(['--out', '--number', '--chars-url', '--chars-dir', '--emotes-url', '--stems', '--letters']);
+  const withValue = new Set(['--out', '--number', '--chars-url', '--chars-dir', '--emotes-url', '--engine-url', '--stems', '--letters']);
   const file = args.find((a, i) => !a.startsWith('--') && !withValue.has(args[i - 1]));
   if (!file) {
     console.error('使い方: node tools/make-episode.mjs <台本.json> [--out <フォルダ>] [--number <数>] [--force] [--skip-length] [--allow-placeholder]');
@@ -249,7 +252,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const charsDir = value('--chars-dir') ? resolve(value('--chars-dir')) : join(ROOT, 'public', '_sample', 'chars');
     let stills;
     try {
-      stills = await openStillRenderer(charsDir);
+      stills = await openStillRenderer(charsDir, value('--engine-url'));
     } catch (error) {
       if (!args.includes('--allow-placeholder')) throw error;
       console.warn(`  警告 ${error.message}。静止画の背景なしで作ります`);
@@ -265,6 +268,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       charsUrl: value('--chars-url'),
       charsDir,
       emotesUrl: value('--emotes-url'),
+      engineUrl: value('--engine-url'),
       letters: value('--letters') && JSON.parse(readFileSync(resolve(value('--letters')), 'utf8')),
       stems: value('--stems') && resolve(value('--stems')),
       assetsDir: dirname(resolve(file)),

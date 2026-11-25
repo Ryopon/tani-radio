@@ -37,8 +37,9 @@
     data-episodes: 全回の一覧（/episodes.json）のURL。本番は省く。
     data-episode-base: 各回のフォルダの親（その下の <日付>/episode.json を読む）。本番は省く（/ep/）。
     開発中は npm run sample で作るサンプルの回を読む。
+    data-dev-engine: 開発中だけ。engine を持たない回（見本の回）を、作業中のソースのエンジンで再生する。本番は省く。
   -->
-  <body data-episodes="/_sample/episodes.json" data-episode-base="/_sample/ep/">
+  <body data-episodes="/_sample/episodes.json" data-episode-base="/_sample/ep/" data-dev-engine>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -72,7 +72,7 @@
 - 本人が決めることには手を付けない: ポーズの選定（[04](04-poses.md)）、キャラクターの作画（[05](05-character-assets.md)）、放送場所の基本設定（[14](14-backgrounds-and-props.md)）、ModuRadioの販売者に問い合わせるか（[20](20-radio-sound.md)）。
 - リポジトリは公開される。生成用PCの構成、性能、処理時間、ローカルのパスは、リポジトリのファイルに書かない。再配布できない素材、モデル、生成物は `local/` に置く（`.gitignore` 済み）。
 - 終わった作業はそのままコミットしてよい。push は本人に聞いてからにする。コミットメッセージは英語、報告と質問は日本語。
-- β版は公開済み（2026-11-23）。サイトとエンジン（`src/`、`public/`、`worker/`）に機能を足すとき、見た目や操作を変えるときは、[docs/release.md](../docs/release.md) の手順に従う。`package.json` の版を上げ、[CHANGELOG.md](../CHANGELOG.md) の「未リリース」に書き、デプロイ前の確認を通す。エンジンはまだ回ごとに固定されていないので、`src/engine/` の変更は公開済みのすべての回に効く。過去回の中身（字幕、カード、キャラクター、背景などの出方）を変えないこと。
+- β版は公開済み（2026-11-23）。サイトとエンジン（`src/`、`public/`、`worker/`）に機能を足すとき、見た目や操作を変えるときは、[docs/release.md](../docs/release.md) の手順に従う。`package.json` の版を上げ、[CHANGELOG.md](../CHANGELOG.md) の「未リリース」に書き、手順の確認を通す。エンジン（`src/engine/`）は回ごとに固定されるので、変えても過去回は変わらない（`node tools/engine.mjs release` で出すと、翌朝の回から使われる）。殻（`src/site/` など）はすべての回に効くので、[docs/engine-design.md](../docs/engine-design.md) の「殻とエンジンのつなぎ（約束）」を破らないこと。
 - 画面を確かめるときは、音を消して再生する。
 - 確かめ方: `npm run typecheck`、`npm run sample`、開発サーバー（`npm run dev`）での表示。ほかのセッションの開発サーバーが多く動いていると、新しく起動できないことがある。そのときは本人に伝える。
 - タスクファイルは、作業のたびに更新する（状態、決めたこと、チェックの印）。[tasks/README.md](README.md) の一覧表の状態もそろえる。

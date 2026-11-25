@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { readHistory, setStatus } from './history.mjs';
 import { todayJst } from './news.mjs';
 import { isDate } from './script.mjs';
+import { releasedEngine } from './engine.mjs';
 import { SITE_DIR, stageChars } from './site-assets.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -115,9 +116,10 @@ try {
     case 'make': {
       const script = join('local', 'scripts', `${date}.script.json`);
       if (!existsSync(join(ROOT, script))) throw new Error(`${script} がありません。先に台本を書いてください`);
-      // キャラクター素材は本番の形（/chars/<ハッシュ>/）を指す。
+      // キャラクター素材は本番の形（/chars/<ハッシュ>/）を指す。エンジンは、作業中のソースではなく、出したエンジン（engines/release.json）。
       const chars = stageChars();
-      process.exitCode = run('make-episode.mjs', [script, '--chars-url', chars.charsUrl, '--emotes-url', chars.emotesUrl, '--chars-dir', chars.dir]);
+      const engine = releasedEngine();
+      process.exitCode = run('make-episode.mjs', [script, '--chars-url', chars.charsUrl, '--emotes-url', chars.emotesUrl, '--chars-dir', chars.dir, '--engine-url', engine.url]);
       break;
     }
     case 'check':

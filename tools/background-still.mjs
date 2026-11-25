@@ -6,20 +6,34 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchChrome, startServer } from './browser.mjs';
+import { ENGINE_URL, checkEngine, engineFile } from './engine.mjs';
 
 export const STILL_SIZE = 3000;
 export const STILL_STAGE = [1000, 800, 1000];
 export const THUMB = [640, 360];
 
-/** エンジンの背景だけを読み込むページを出す vite のプラグイン。 */
-const stillPage = {
+/**
+ * エンジンの背景だけを読み込むページを出す vite のプラグイン。
+ * engineHash を渡すと、回が指す固定のエンジン（engines/<ハッシュ>/engine.js）の背景で描く（回の画面と静止画の絵をそろえる）。
+ * 省くと作業中のソース（見本の回）。
+ */
+const stillPage = (engineHash) => ({
   name: 'tani-radio-still',
   configureServer(server) {
+    if (engineHash) {
+      server.middlewares.use(`/engine/${engineHash}/engine.js`, (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.end(readFileSync(engineFile(engineHash)));
+      });
+    }
+    const from = engineHash
+      ? `import { ProceduralBackground, shadowsFor } from '/engine/${engineHash}/engine.js';`
+      : `import { ProceduralBackground } from '/src/engine/background.ts';
+import { shadowsFor } from '/src/engine/stage.ts';`;
     server.middlewares.use('/__still.html', (_req, res) => {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.end(`<!doctype html><meta charset="utf-8"><script type="module">
-import { ProceduralBackground } from '/src/engine/background.ts';
-import { shadowsFor } from '/src/engine/stage.ts';
+${from}
 window.__still = (spec, date, rigs, size, stage, thumb) => {
   const bg = ProceduralBackground.create();
   if (!bg) throw new Error('WebGL が使えません');
@@ -32,18 +46,22 @@ window.__ready = true;
 </script>`);
     });
   },
-};
+});
 
 /**
  * 静止画を描く道具を用意する。charsDir は rig.json のあるフォルダ（足元の影の位置を、立ち絵の大きさから決める）。
  * 返り値の render(spec, date, outDir) で outDir/img/ に2枚を書き、close で片付ける。
  */
-export async function openStillRenderer(charsDir) {
+export async function openStillRenderer(charsDir, engineUrl) {
+  const engineHash = engineUrl === undefined ? undefined : ENGINE_URL.exec(engineUrl)?.[1];
+  if (engineUrl !== undefined && !engineHash) throw new Error(`エンジンの URL が正しくありません（${engineUrl}）`);
+  const problem = engineHash && checkEngine(engineHash);
+  if (problem) throw new Error(problem);
   const rigs = Object.fromEntries(['ryopon', 'mui'].map((who) => {
     const rig = JSON.parse(readFileSync(join(charsDir, who, 'rig.json'), 'utf8'));
     return [who, { width: rig.width, height: rig.height }];
   }));
-  const server = await startServer({ plugins: [stillPage] });
+  const server = await startServer({ plugins: [stillPage(engineHash)] });
   let browser;
   try {
     browser = await launchChrome({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
