@@ -18,7 +18,7 @@ const SCENE = { kind: ['valley'], season: ['spring', 'summer', 'autumn', 'winter
 /** 字数の上限（コードポイントで数える）。 */
 export const LIMITS = { title: 30, ryopon: 60, mui: 12, cardTitle: 40, cardBody: 120, nickname: 20, sourceTitle: 120, sourceName: 40 };
 /** mui の心の声の回数と、ryopon が mui に触れる回数の上限（docs/characters.md）。 */
-export const COUNTS = { muiMin: 10, muiMax: 36, mentionMax: 5 };
+export const COUNTS = { muiMin: 10, muiMax: 36, mentionMax: 5, newsTonokotoMax: 2 };
 /** 読み上げの速さの見積もり（字/秒）と、読む前に止める長さ（秒）。 */
 export const CHARS_PER_SECOND = 7;
 /** セリフとセリフの間（秒）。VOICEVOX の音声には、このほかに前後0.1秒ずつの無音がある。 */
@@ -204,7 +204,7 @@ export function checkScript(script, options = {}) {
     }
   }
 
-  const stats = { mui: 0, mentions: 0, ryoponChars: 0, muiLines: 0, pauses: 0, sentenceBreaks: 0, corners: {} };
+  const stats = { mui: 0, mentions: 0, newsTonokoto: 0, ryoponChars: 0, muiLines: 0, pauses: 0, sentenceBreaks: 0, corners: {} };
   const corners = Array.isArray(script.corners) ? script.corners : [];
   if (!Array.isArray(script.corners)) err('corners', '配列で書いてください');
   const ids = corners.map((c) => c?.id);
@@ -239,6 +239,8 @@ export function checkScript(script, options = {}) {
           stats.ryoponChars += len(line.read ?? line.text);
           stats.sentenceBreaks += splitSentences(line.read ?? line.text).length - 1;
           if (line.text.includes('むい')) stats.mentions++;
+          // ニュースで「とのことです」が続くと、記事を読んでいるだけに聞こえる（docs/characters.md の「話し方」）。
+          if (corner === 'news') stats.newsTonokoto += line.text.match(/とのこと/g)?.length ?? 0;
           // 「〇〇によると」で始めない。出典は画面のカードと番組表に出す（docs/characters.md の「ニュース」）。
           if (`${line.text}${line.read ?? ''}`.includes('によると')) err(`${at}.text`, '「〇〇によると」は使わないでください。出典は画面のカードと番組表に出ます。伝聞は「〜だそうです」「〜と発表しました」で言ってください');
         } else {
@@ -383,6 +385,9 @@ export function checkScript(script, options = {}) {
     (options.skipLength || special ? warn : err)('台本', `mui の心の声は ${COUNTS.muiMin}〜${COUNTS.muiMax} 回にしてください（今は ${stats.mui} 回）`);
   }
   if (stats.mentions > COUNTS.mentionMax) err('台本', `ryopon が mui に触れるのは ${COUNTS.mentionMax} 回までです（今は ${stats.mentions} 回。「むい」を含むセリフの数）`);
+  if (stats.newsTonokoto > COUNTS.newsTonokotoMax) {
+    (options.skipLength ? warn : err)('ニュース', `「とのことです」が ${stats.newsTonokoto} 回あります（${COUNTS.newsTonokotoMax} 回まで）。「〜だそうです」「〜らしいですよ」などに言い換えるか、事実の間に番組の受け止め（見どころ、発展性、疑問）を挟んでください`);
+  }
 
   for (const [name, { effect, count }] of absent) warn('素材', `${name}がありません。${count}か所で${effect}`);
 
