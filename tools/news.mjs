@@ -263,7 +263,10 @@ export async function collect(date, { log = console.log } = {}) {
 
 /** HTML から本文らしい文字列を取り出す（article か main があればその中、なければ body）。 */
 export function articleText(html) {
-  let body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|iframe)[\s>][\s\S]*?<\/\1>/gi, ' ');
+  let body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|nav|header|footer|aside|iframe)[\s>][\s\S]*?<\/\1>/gi, ' ');
+  // form は検索欄などを消す。ページ全体を form で包むサイト（産総研）は、中身ごと消すと本文がなくなるので、ページの半分以上を占める form は枠だけ外す。
+  const whole = body.length;
+  body = body.replace(/<form[\s>][\s\S]*?<\/form>/gi, (form) => (form.length * 2 > whole ? form.replace(/^<form[^>]*>|<\/form>$/gi, ' ') : ' '));
   // article が複数あるページは、関連記事のカードを article で並べていることが多い（ESA、Northwestern Now）。main があればそちらを取る。
   const mainTag = /<main[\s>][\s\S]*<\/main>/i.exec(body)?.[0];
   const articles = body.match(/<article[\s>]/gi)?.length ?? 0;
