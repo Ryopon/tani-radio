@@ -300,6 +300,15 @@
       "terms": "https://www.ucla.edu/terms-of-use"
     },
     {
+      "name": "Northwestern Now",
+      "domains": ["news.northwestern.edu"],
+      "paths": ["/stories/"],
+      "exclude": [],
+      "feeds": ["https://news.northwestern.edu/feeds/allStories"],
+      "images": false,
+      "terms": "https://www.northwestern.edu/disclaimer.html"
+    },
+    {
       "name": "Illinois News Bureau",
       "domains": ["news.illinois.edu"],
       "paths": ["/"],
@@ -343,6 +352,168 @@
       "feeds": ["https://www.sciencealert.com/feed"],
       "images": false,
       "terms": "https://www.sciencealert.com/terms-of-use"
+    },
+    {
+      "name": "ESA",
+      "domains": ["www.esa.int"],
+      "paths": ["/articles/"],
+      "exclude": [],
+      "feeds": ["https://www.esa.int/rss/latest-news-homepage.rss"],
+      "images": false,
+      "terms": "https://www.esa.int/terms-and-conditions"
+    },
+    {
+      "name": "University of Cambridge",
+      "domains": ["www.cam.ac.uk"],
+      "paths": ["/research/news/"],
+      "exclude": [],
+      "feeds": ["https://www.cam.ac.uk/news/feed"],
+      "images": false,
+      "terms": "https://www.cam.ac.uk/about-this-site/terms-and-conditions"
+    },
+    {
+      "name": "ETH Zurich",
+      "domains": ["ethz.ch"],
+      "paths": ["/en/news-and-events/eth-news/news/"],
+      "exclude": [],
+      "feeds": ["https://ethz.ch/en/news-and-events/eth-news/news/_jcr_content.feed"],
+      "images": false,
+      "terms": "https://ethz.ch/en/footer/disclaimer-copyright.html"
+    },
+    {
+      "name": "Fraunhofer",
+      "domains": ["www.fraunhofer.de"],
+      "paths": ["/en/press/research-news/"],
+      "exclude": [],
+      "feeds": ["https://www.fraunhofer.de/en/rss/press.rss"],
+      "images": false,
+      "terms": "https://www.fraunhofer.de/en/publishing-notes.html"
+    },
+    {
+      "name": "Max Planck Society",
+      "domains": ["www.mpg.de"],
+      "paths": ["/"],
+      "exclude": ["/en/"],
+      "feeds": ["https://www.mpg.de/en/research.rss"],
+      "images": false,
+      "terms": "https://www.mpg.de/imprint"
+    },
+    {
+      "name": "EPFL",
+      "domains": ["actu.epfl.ch"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://actu.epfl.ch/feeds/rss/mediacom/en/"],
+      "images": false,
+      "terms": "https://www.epfl.ch/about/overview/regulations-and-guidelines/disclaimer/"
+    },
+    {
+      "name": "New Atlas",
+      "domains": ["newatlas.com"],
+      "paths": ["/"],
+      "exclude": ["/index.rss", "/termsofuse/"],
+      "feeds": ["https://newatlas.com/index.rss"],
+      "images": false,
+      "terms": "https://newatlas.com/termsofuse/"
+    },
+    {
+      "name": "Engadget",
+      "domains": ["www.engadget.com"],
+      "paths": ["/"],
+      "exclude": ["/rss.xml", "/policies/"],
+      "feeds": ["https://www.engadget.com/rss.xml"],
+      "images": false,
+      "terms": "https://www.static.com/terms"
+    },
+    {
+      "name": "Euronews",
+      "domains": ["www.euronews.com"],
+      "paths": ["/20"],
+      "exclude": [],
+      "feeds": ["https://www.euronews.com/rss?level=vertical&name=next"],
+      "images": false,
+      "terms": "https://www.euronews.com/terms-and-conditions"
+    },
+    {
+      "name": "UBC News",
+      "domains": ["news.ubc.ca"],
+      "paths": ["/20"],
+      "exclude": [],
+      "feeds": ["https://news.ubc.ca/feed/"],
+      "images": false,
+      "terms": "https://www.ubc.ca/site/legal.html"
+    },
+    {
+      "name": "UW News",
+      "domains": ["www.washington.edu"],
+      "paths": ["/news/20"],
+      "exclude": [],
+      "feeds": ["https://www.washington.edu/news/feed/"],
+      "images": false,
+      "terms": "https://www.washington.edu/online/terms/"
+    },
+    {
+      "name": "Carnegie Mellon University",
+      "domains": ["www.cmu.edu"],
+      "paths": ["/news/stories/"],
+      "exclude": [],
+      "feeds": ["https://www.cmu.edu/news/feeds/news.rss"],
+      "images": false,
+      "terms": "https://www.cmu.edu/legal/"
+    },
+    {
+      "name": "Purdue University",
+      "domains": ["www.purdue.edu"],
+      "paths": ["/newsroom/20"],
+      "exclude": [],
+      "feeds": ["https://www.purdue.edu/newsroom/feed/"],
+      "images": false,
+      "terms": "https://www.purdue.edu/purdue/disclaimer.php"
+    },
+    {
+      "name": "UT News",
+      "domains": ["news.utexas.edu"],
+      "paths": ["/20"],
+      "exclude": [],
+      "feeds": ["https://news.utexas.edu/feed/"],
+      "images": false,
+      "terms": "https://www.utexas.edu/site-policies"
+    },
+    {
+      "name": "SLAC",
+      "domains": ["www6.slac.stanford.edu"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://www6.slac.stanford.edu/rss.xml"],
+      "images": false,
+      "terms": "https://www6.slac.stanford.edu/privacy-policy"
+    },
+    {
+      "name": "Sandia National Laboratories",
+      "domains": ["newsreleases.sandia.gov"],
+      "paths": ["/"],
+      "exclude": ["/feed/"],
+      "feeds": ["https://newsreleases.sandia.gov/feed/"],
+      "images": false,
+      "terms": "https://www.sandia.gov/privacy-and-security/"
+    },
+    {
+      "name": "Eos",
+      "domains": ["eos.org"],
+      "paths": ["/articles/", "/features/", "/research-spotlights/"],
+      "exclude": [],
+      "feeds": ["https://eos.org/feed"],
+      "images": false,
+      "terms": "https://eos.org/about-eos"
+    },
+    {
+      "name": "UKRI",
+      "domains": ["www.ukri.org"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://www.ukri.org/feed/?post_type=news"],
+      "images": false,
+      "terms": "https://www.ukri.org/who-we-are/terms-of-use/"
     }
   ]
 }

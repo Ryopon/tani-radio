@@ -52,7 +52,13 @@ async function politeFetch(url, accept, { follow = false } = {}) {
     signal: AbortSignal.timeout(TIMEOUT),
   });
   if (follow && !res.url.startsWith('https://')) throw new Error(`https でない先へ転送されました: ${res.url}`);
-  if (res.status >= 300 && res.status < 400) throw new Error(`転送されたので読みません（${res.status} → ${res.headers.get('location') ?? '?'}）`);
+  if (res.status >= 300 && res.status < 400) {
+    // 末尾の / を足すだけの転送（EPFL、Purdue）は、1回だけ追う。ほかの転送は追わない。
+    const location = res.headers.get('location');
+    const target = location ? new URL(location, url) : null;
+    if (!follow && target && target.href === `${u.origin}${u.pathname}/${u.search}`) return politeFetch(target.href, accept);
+    throw new Error(`転送されたので読みません（${res.status} → ${location ?? '?'}）`);
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const reader = res.body.getReader();
   const chunks = [];
@@ -258,7 +264,10 @@ export async function collect(date, { log = console.log } = {}) {
 /** HTML から本文らしい文字列を取り出す（article か main があればその中、なければ body）。 */
 export function articleText(html) {
   let body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|iframe)[\s>][\s\S]*?<\/\1>/gi, ' ');
-  const main = /<article[\s>][\s\S]*<\/article>/i.exec(body)?.[0] ?? /<main[\s>][\s\S]*<\/main>/i.exec(body)?.[0] ?? /<body[\s>][\s\S]*<\/body>/i.exec(body)?.[0] ?? body;
+  // article が複数あるページは、関連記事のカードを article で並べていることが多い（ESA、Northwestern Now）。main があればそちらを取る。
+  const mainTag = /<main[\s>][\s\S]*<\/main>/i.exec(body)?.[0];
+  const articles = body.match(/<article[\s>]/gi)?.length ?? 0;
+  const main = (articles > 1 && mainTag) || (/<article[\s>][\s\S]*<\/article>/i.exec(body)?.[0] ?? mainTag ?? /<body[\s>][\s\S]*<\/body>/i.exec(body)?.[0] ?? body);
   return decodeEntities(main.replace(/<(br|\/p|\/h[1-6]|\/li|\/div|\/tr)[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' '))
     .split('\n')
     .map((line) => line.replace(/[ \t　]+/g, ' ').trim())
