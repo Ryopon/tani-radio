@@ -89,15 +89,15 @@ async function robotsRules(origin) {
     const text = await politeFetch(`${origin}/robots.txt`, 'text/plain', { follow: true });
     rules = parseRobots(text);
   } catch (error) {
-    rules = /HTTP 404|HTTP 410/.test(error.message) ? [] : null;
+    rules = /HTTP 404|HTTP 410/.test(error.message) ? {} : null;
   }
   robotsCache.set(origin, rules);
   return rules;
 }
 
-/** 従う名前に当たるグループの規則を集める（[{ allow, path }]）。 */
+/** 従う名前ごとに、その名前のグループの規則を集める（{ 名前: [{ allow, path }] }）。同じ名前のグループが複数あればまとめる。 */
 export function parseRobots(text) {
-  const rules = [];
+  const groups = {};
   let agents = [];
   let inRules = false;
   for (const raw of text.split(/\r?\n/)) {
@@ -112,16 +112,19 @@ export function parseRobots(text) {
       agents.push(value.toLowerCase());
     } else if (key === 'allow' || key === 'disallow') {
       inRules = true;
-      if (!agents.some((a) => ROBOT_NAMES.includes(a))) continue;
-      if (key === 'disallow' && value === '') continue;
-      rules.push({ allow: key === 'allow', path: value });
+      for (const agent of agents) {
+        if (!ROBOT_NAMES.includes(agent)) continue;
+        groups[agent] ??= [];
+        if (key === 'disallow' && value === '') continue;
+        groups[agent].push({ allow: key === 'allow', path: value });
+      }
     }
   }
-  return rules;
+  return groups;
 }
 
-/** パスが規則で許されるか。一番長く当たる規則に従う（同じ長さなら Allow）。* と $ に対応。 */
-export function robotsAllows(rules, path) {
+/** 1つのグループの規則で、パスが許されるか。一番長く当たる規則に従う（同じ長さなら Allow）。* と $ に対応。 */
+function groupAllows(rules, path) {
   let best = null;
   for (const rule of rules) {
     const pattern = new RegExp(`^${rule.path.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$').replace(/\$$/, '$')}`);
@@ -129,6 +132,14 @@ export function robotsAllows(rules, path) {
     if (!best || rule.path.length > best.path.length || (rule.path.length === best.path.length && rule.allow)) best = rule;
   }
   return !best || best.allow;
+}
+
+/**
+ * パスが robots.txt で許されるか。従う名前ごとに、その名前のグループ（なければ * のグループ）で判定し（RFC 9309）、
+ * どれか1つでも止められていたら許さない。グループどうしの規則は混ぜない（* の Allow: / で ClaudeBot の Disallow: / が消えないように）。
+ */
+export function robotsAllows(groups, path) {
+  return ROBOT_NAMES.filter((name) => name !== '*').every((name) => groupAllows(groups[name] ?? groups['*'] ?? [], path));
 }
 
 async function allowedByRobots(url) {
@@ -170,6 +181,8 @@ export function parseFeed(xml) {
     let url = tag(block, 'link');
     if (!url) url = /<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(block)?.[1] ?? /<link[^>]*href=["']([^"']+)["']/i.exec(block)?.[1] ?? '';
     if (!url) url = /rdf:about=["']([^"']+)["']/i.exec(block)?.[1] ?? '';
+    // link がなく、guid に記事の URL を入れるフィードがある（Northwestern Now）。
+    if (!url && /^https?:\/\//i.test(tag(block, 'guid'))) url = tag(block, 'guid');
     const date = tag(block, 'pubDate') || tag(block, 'dc:date') || tag(block, 'published') || tag(block, 'updated');
     const time = Date.parse(date);
     items.push({ title: tag(block, 'title').slice(0, 200), url: decodeEntities(url.trim()), published: Number.isNaN(time) ? null : new Date(time).toISOString() });
@@ -211,8 +224,10 @@ export async function collect(date, { log = console.log } = {}) {
       let added = 0;
       for (const item of items) {
         if (added >= PER_FEED) break;
-        const url = cleanUrl(item.url);
+        let url = cleanUrl(item.url);
         if (!url || !item.title) continue;
+        // http:// で記事を載せるフィードがある（NOIRLab、KIT、Nature Asia）。その媒体のホストなら https で読む。
+        if (url.startsWith('http://') && source.domains.includes(new URL(url).hostname.toLowerCase())) url = `https://${url.slice('http://'.length)}`;
         // 一つのフィードに、ほかの媒体の記事が混ざることがある（ITmedia AI+ など）。そのフィードの媒体の記事だけを取る。
         if (newsSourceOf(url, [source]) !== source) continue;
         if (!item.published) continue;
