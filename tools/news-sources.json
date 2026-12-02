@@ -1,6 +1,6 @@
 {
-  "note": "ニュースの情報源の許可リスト（docs/news-sources.md）。規約を確かめた媒体だけを入れる。足すときは同じ確認をしてから。paths は許す URL のパスの頭、exclude は除くパスの頭。",
-  "checked": "2026-11-18",
+  "note": "ニュースの情報源の許可リスト（docs/news-sources.md）。規約を確かめた媒体を入れる（規約が見つからない媒体は、本人が決めたものだけ）。足すときは同じ確認をしてから。paths は許す URL のパスの頭、exclude は除くパスの頭。",
+  "checked": "2026-12-02",
   "sources": [
     {
       "name": "ITmedia NEWS",
@@ -136,6 +136,213 @@
       "feeds": ["https://www.nao.ac.jp/atom.xml"],
       "images": false,
       "terms": "https://www.nao.ac.jp/terms/copyright.html"
+    },
+    {
+      "name": "ESO",
+      "domains": ["www.eso.org"],
+      "paths": ["/public/news/"],
+      "exclude": [],
+      "feeds": ["https://www.eso.org/public/news/feed/"],
+      "images": false,
+      "terms": "https://www.eso.org/public/copyright/"
+    },
+    {
+      "name": "NOIRLab",
+      "domains": ["noirlab.edu"],
+      "paths": ["/public/news/"],
+      "exclude": [],
+      "feeds": ["https://noirlab.edu/public/news/feed/"],
+      "images": false,
+      "terms": "https://noirlab.edu/public/copyright/"
+    },
+    {
+      "name": "ESA/Hubble",
+      "domains": ["esahubble.org"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://esahubble.org/news/feed/"],
+      "images": false,
+      "terms": "https://esahubble.org/copyright/"
+    },
+    {
+      "name": "ESA/Webb",
+      "domains": ["esawebb.org"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://esawebb.org/news/feed/"],
+      "images": false,
+      "terms": "https://esawebb.org/copyright/"
+    },
+    {
+      "name": "ALMA",
+      "domains": ["www.almaobservatory.org"],
+      "paths": ["/en/press-releases/", "/en/audiences/"],
+      "exclude": [],
+      "feeds": ["https://www.almaobservatory.org/en/feed/"],
+      "images": false,
+      "terms": "https://www.almaobservatory.org/en/copyright-notice/"
+    },
+    {
+      "name": "MIT News",
+      "domains": ["news.mit.edu"],
+      "paths": ["/"],
+      "exclude": ["/rss/", "/topic/", "/about/"],
+      "feeds": ["https://news.mit.edu/rss/research"],
+      "images": false,
+      "terms": "https://news.mit.edu/terms-of-use"
+    },
+    {
+      "name": "Universe Today",
+      "domains": ["www.universetoday.com"],
+      "paths": ["/articles/"],
+      "exclude": [],
+      "feeds": ["https://www.universetoday.com/rss.xml"],
+      "images": false,
+      "terms": "https://www.universetoday.com/"
+    },
+    {
+      "name": "NIST",
+      "domains": ["www.nist.gov"],
+      "paths": ["/news-events/news/"],
+      "exclude": [],
+      "feeds": ["https://www.nist.gov/news-events/news/rss.xml"],
+      "images": false,
+      "terms": "https://www.nist.gov/copyrights-disclaimers"
+    },
+    {
+      "name": "NSF",
+      "domains": ["www.nsf.gov"],
+      "paths": ["/news/"],
+      "exclude": ["/news/podcast-"],
+      "feeds": ["https://www.nsf.gov/rss/rss_www_news.xml"],
+      "images": false,
+      "terms": "https://www.nsf.gov/policies/digital"
+    },
+    {
+      "name": "KIT",
+      "domains": ["www.kit.edu"],
+      "paths": ["/kit/english/pi_"],
+      "exclude": [],
+      "feeds": ["https://www.kit.edu/english/pi.rss"],
+      "images": false,
+      "terms": "https://www.kit.edu/legals.php"
+    },
+    {
+      "name": "TUM",
+      "domains": ["www.tum.de"],
+      "paths": ["/en/news-and-events/"],
+      "exclude": [],
+      "feeds": ["https://www.tum.de/en/news.rss"],
+      "images": false,
+      "terms": "https://www.tum.de/en/about-tum/contact-directions/legal-notice"
+    },
+    {
+      "name": "Caltech",
+      "domains": ["www.caltech.edu"],
+      "paths": ["/about/news/"],
+      "exclude": [],
+      "feeds": ["https://www.caltech.edu/about/news/rss"],
+      "images": false,
+      "terms": "https://www.caltech.edu/claimed-copyright-infringement"
+    },
+    {
+      "name": "Harvard Gazette",
+      "domains": ["news.harvard.edu"],
+      "paths": ["/gazette/story/"],
+      "exclude": [],
+      "feeds": ["https://news.harvard.edu/gazette/feed/"],
+      "images": false,
+      "terms": "https://news.harvard.edu/gazette/"
+    },
+    {
+      "name": "Berkeley News",
+      "domains": ["news.berkeley.edu"],
+      "paths": ["/20"],
+      "exclude": [],
+      "feeds": ["https://news.berkeley.edu/feed/"],
+      "images": false,
+      "terms": "https://news.berkeley.edu/about/"
+    },
+    {
+      "name": "NUS News",
+      "domains": ["news.nus.edu.sg"],
+      "paths": ["/"],
+      "exclude": ["/feed/"],
+      "feeds": ["https://news.nus.edu.sg/feed/"],
+      "images": false,
+      "terms": "https://nus.edu.sg/legal-information-notices"
+    },
+    {
+      "name": "Nature Asia",
+      "domains": ["www.natureasia.com"],
+      "paths": ["/ja-jp/nature/highlights/"],
+      "exclude": [],
+      "feeds": ["https://www.natureasia.com/ja-jp/rss/nature"],
+      "images": false,
+      "terms": "https://www.natureasia.com/ja-jp"
+    },
+    {
+      "name": "Georgia Tech News",
+      "domains": ["news.gatech.edu"],
+      "paths": ["/news/"],
+      "exclude": [],
+      "feeds": ["https://news.gatech.edu/rss/all"],
+      "images": false,
+      "terms": "https://www.gatech.edu/legal"
+    },
+    {
+      "name": "UCLA Newsroom",
+      "domains": ["newsroom.ucla.edu"],
+      "paths": ["/releases/", "/stories/"],
+      "exclude": [],
+      "feeds": ["https://newsroom.ucla.edu/rss.xml"],
+      "images": false,
+      "terms": "https://www.ucla.edu/terms-of-use"
+    },
+    {
+      "name": "Illinois News Bureau",
+      "domains": ["news.illinois.edu"],
+      "paths": ["/"],
+      "exclude": ["/feed/", "/about/"],
+      "feeds": ["https://news.illinois.edu/feed/"],
+      "images": false,
+      "terms": "https://news.illinois.edu/about/"
+    },
+    {
+      "name": "EMBL",
+      "domains": ["www.embl.org"],
+      "paths": ["/news/science-technology/"],
+      "exclude": [],
+      "feeds": ["https://www.embl.org/news/feed/"],
+      "images": false,
+      "terms": "https://www.embl.org/"
+    },
+    {
+      "name": "Norwegian SciTech News",
+      "domains": ["norwegianscitechnews.com"],
+      "paths": ["/20"],
+      "exclude": [],
+      "feeds": ["https://norwegianscitechnews.com/feed/"],
+      "images": false,
+      "terms": "https://norwegianscitechnews.com/"
+    },
+    {
+      "name": "University of Manchester",
+      "domains": ["www.manchester.ac.uk"],
+      "paths": ["/about/news/"],
+      "exclude": [],
+      "feeds": ["https://www.manchester.ac.uk/about/news/feed/"],
+      "images": false,
+      "terms": "https://www.manchester.ac.uk/"
+    },
+    {
+      "name": "ScienceAlert",
+      "domains": ["www.sciencealert.com"],
+      "paths": ["/"],
+      "exclude": ["/feed", "/terms-of-use"],
+      "feeds": ["https://www.sciencealert.com/feed"],
+      "images": false,
+      "terms": "https://www.sciencealert.com/terms-of-use"
     }
   ]
 }

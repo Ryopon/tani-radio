@@ -7,7 +7,7 @@
 ## 基本の考え方
 
 - 番組がするのは、記事の**引用ではなく、事実の紹介と番組の感想**。記事から取るのは事実（何が、誰が、いつ、数字）だけで、文章、言い回し、見出し、写真は使わない。事実そのものには著作権がないので、紹介と出典の明示とリンクで足りる、という立場をとる（解釈。下の「本人の判断が要ること」）。
-- そのうえで、各媒体の利用規約に反しないこと（自動取得、リンク、二次利用の条件）を確かめた媒体だけを使う。規約が読み取れなかった媒体、規約の上で使える根拠が弱い媒体は使わない。
+- そのうえで、各媒体の利用規約に反しないこと（自動取得、リンク、二次利用の条件）を確かめた媒体だけを使う。規約の上で使える根拠が弱い媒体は使わない。規約が読み取れなかった媒体も原則使わないが、海外の大学・研究機関の一部は本人が一旦入れると決めた（2026-12-02、下の「海外の媒体」）。
 - 迷ったら、その記事を使わない。画像は、迷ったら出さない。
 
 ## 情報源（2026-11-17、2026-11-18 確認）
@@ -26,6 +26,60 @@
 | 産業技術総合研究所（2026-11-18 追加） | RSS（`rss.php`、お知らせも混ざる）。`www.aist.go.jp/aist_j/press_release/`（プレスリリース）だけ | 著作権は原則産総研。引用など法で認められた範囲を除き、無断の複製・転載・改変は不可。リンクは原則自由（自サイトの一部に見える形は不可）。自動収集の定めはない（[ご利用条件](https://www.aist.go.jp/aist_j/progressive/progressive.html)） | 止めているパスはない | 使わない |
 | 国立天文台（2026-11-18 追加） | Atom（`atom.xml`）。`www.nao.ac.jp/news/science/`（研究成果）と `/news/topics/` だけ（ブログ、催しは除く） | 法で認められた範囲（報道、引用など）はクレジットを付ければ許可不要。クレジットが国立天文台だけの著作物は、ウェブサイト（広告付きを含む）での利用も許可不要（人の顔が写ったものは除く）。自動収集とリンクの定めはない（[著作物利用について](https://www.nao.ac.jp/terms/copyright.html)） | robots.txt がない（404） | 使わない |
 
+### 海外の媒体（2026-12-02 追加）
+
+約230の海外の媒体（テック・科学のメディア、大学、研究機関、宇宙機関、日本語版）を、robots.txt（下の「取り方」と同じ判定）、RSS、利用規約の順に確かめた。記事は英語（Nature Asia だけ日本語）。
+
+規約で再利用が認められているもの:
+
+| 媒体 | 許すパス | 規約の要点（根拠） |
+|---|---|---|
+| ESO（ヨーロッパ南天天文台） | `www.eso.org/public/news/` | プレスリリースの本文、画像、動画は CC BY 4.0。AI で手を加えたときはその旨を明示するよう求めている（[Copyright](https://www.eso.org/public/copyright/)） |
+| NOIRLab（米国立光赤外線天文学研究所） | `noirlab.edu/public/news/`（RSS のリンクは `http://`。https に直して読む） | プレスリリースの本文と画像は CC BY 4.0（[Copyright](https://noirlab.edu/public/copyright/)） |
+| ESA/Hubble、ESA/Webb | `esahubble.org/news/`、`esawebb.org/news/` | CC BY 4.0。クレジットは「ESA/Hubble」「ESA/Webb」（[Hubble](https://esahubble.org/copyright/)、[Webb](https://esawebb.org/copyright/)）。同じ ESA なので合わせて1本まで |
+| ALMA | `www.almaobservatory.org/en/press-releases/` と `/en/audiences/` | プレスリリースなどは CC BY 4.0、それ以外の文は対象外（[Copyright notice](https://www.almaobservatory.org/en/copyright-notice/)） |
+| MIT News | `news.mit.edu`（研究の RSS だけ） | 転載用に RSS を出し、転載の条件（見出し、著者、元記事へのリンク）を定めている。自動取得の定めはない（[Terms of use](https://news.mit.edu/terms-of-use)） |
+| Universe Today（宇宙ニュース） | `www.universetoday.com/articles/` | サイト全体が CC BY 4.0（フッター）。編集長は自社の記事を AI で書かないと表明しているが、外の利用は禁じていない（[AI Policy](https://www.universetoday.com/articles/universe-todays-ai-policy)） |
+| NIST（米国立標準技術研究所） | `www.nist.gov/news-events/news/` | 著作権の印があるものを除き公共の情報で、複製・配布してよい（[Copyrights & Disclaimers](https://www.nist.gov/copyrights-disclaimers)） |
+| NSF（米国立科学財団） | `www.nsf.gov/news/`（ポッドキャストは除く） | 本文はほぼパブリックドメイン。写真や動画は許可が要る（[Website policies](https://www.nsf.gov/policies/digital)） |
+| KIT（カールスルーエ工科大学） | `www.kit.edu/kit/english/pi_`（RSS のリンクは `http://`。https に直して読む） | 教育、学術、私的な目的なら出典を書いて広めてよい。商用は承認が要る（[Legals](https://www.kit.edu/legals.php)） |
+| TUM（ミュンヘン工科大学） | `www.tum.de/en/news-and-events/` | プレスリリースは出典を書けば転載してよい（[Legal notice](https://www.tum.de/en/about-tum/contact-directions/legal-notice)） |
+
+規約が読めない、または見つからないもの（本人が一旦入れると決めた。2026-12-02）:
+
+| 媒体 | 許すパス | 分かったこと |
+|---|---|---|
+| Caltech | `www.caltech.edu/about/news/` | 利用規約のページがない（著作権侵害の窓口だけ） |
+| Harvard Gazette | `news.harvard.edu/gazette/story/` | 再利用の定めがない（著作権表示だけ） |
+| Berkeley News | `news.berkeley.edu/20…`（ほかの学部のサイトの記事は除く） | 「all rights reserved」の表示だけ |
+| NUS News（シンガポール国立大学） | `news.nus.edu.sg` | 法務のページが空。論説（政治の話題）も混ざる |
+| Nature Asia（日本語） | `www.natureasia.com/ja-jp/nature/highlights/`（RSS のリンクは `http://`。https に直して読む） | 利用規約のページが見つからない。記事は、ネイチャーの広報部門が作ったプレスリリースの翻訳 |
+| Georgia Tech News | `news.gatech.edu/news/` | 再利用の定めがない |
+| UCLA Newsroom | `newsroom.ucla.edu/releases/` と `/stories/`（ほかの媒体の記事を集めた `/in-the-news/` は除く） | 利用規約のページはプライバシーの内容だけ |
+| Illinois News Bureau | `news.illinois.edu` | 規約のページがない |
+| EMBL（欧州分子生物学研究所） | `www.embl.org/news/science-technology/` | 規約のページが見つからない |
+| Norwegian SciTech News（NTNU と SINTEF） | `norwegianscitechnews.com/20…` | 規約のページが見つからない |
+| University of Manchester | `www.manchester.ac.uk/about/news/` | 利用規約のページが 404 |
+| ScienceAlert（科学ニュース） | `www.sciencealert.com` | 記事の利用条件が見つからない（あるのは SNS の規約だけ）。健康の話題が多い |
+
+どれも自動取得の禁止、AI での利用の禁止は見つからなかった。「事実の紹介」の立場で使う。見つからなかっただけなので、問い合わせを受けたら外す。
+
+海外の記事の扱い:
+
+- 台本は日本語で、事実を自分の言葉で紹介する。英文を1文ずつ訳して並べない。記事の見出しを訳して話題の見出しにしない。
+- 下の「写していないかの確かめ」は、英語の記事が相手では働かない（訳した文の写しは検出できない）。書くときに守る。
+- 媒体名は許可リストの名前（英語）で出す。
+
+入れなかった海外の媒体:
+
+- **robots.txt で ClaudeBot などを止めている**: The Verge、WIRED（WIRED.jp も）、TechCrunch、Ars Technica、CNET、ZDNet、The Register、9to5Mac、XDA、Interesting Engineering、Nature、Science、New Scientist、Scientific American、MIT Technology Review（米国版）、IEEE Spectrum、Science News、The Guardian、BBC（英語版、日本語版とも）、The Conversation、Rest of World、ABC（オーストラリア）、聯合ニュース（日本語版、英語版とも）、swissinfo、Focus Taiwan、heise、CfA、ロンドン自然史博物館、DESY、ミシガン大学。Phys.org と TechXplore は記事のある `/news/` だけを止めている。
+- **規約で自動取得や AI での利用を禁じている**: Quanta Magazine、Gizmodo（米国版）、Popular Science、Space.com・Live Science・Tom's Hardware（Future plc。テキスト・データマイニングとスクレイピングを禁止）、The Next Web（AI での利用を禁止）、Mental Floss、Hackaday、Physics World（IOP。AI の学習と TDM の権利を留保）。
+- **プレスリリースを集めて載せるサイト**（チェックリストの2に当たる）: ScienceDaily、EurekAlert!（日本語版も）、SciTechDaily、AlphaGalileo、Futurity。
+- **記事のページを道具が読めない**（403、転送、JavaScript で描くページ）: Stanford、Oxford、Princeton、Smithsonian Magazine、Knowable Magazine、Carnegie Science、McGill、MIT Technology Review Japan、Northwestern Now（本文が取り出せない）、Berkeley Lab、Argonne、Oak Ridge、NOAA、Johns Hopkins、Monash など。CORDIS（EU、CC BY 4.0）は RSS が robots.txt で止められたパスにある。
+- **RSS が止まっている**: SKAO、CNRS、Inria。
+- **規約が「個人・非商用」まで**（Impress Watch と同じ読み方なら使える。本人の判断待ち）: ESA、Cambridge、ETH Zurich、Fraunhofer、Max Planck、EPFL、New Atlas、Engadget、Euronews、UBC、University of Washington、CMU、Purdue、UT Austin、SLAC、Sandia、Eos（AGU）、UKRI（CC BY-NC-SA）。
+- NASA と JPL は上の「保留」のまま。企業のブログ（Google Research、GitHub、Cloudflare など）は宣伝が主なので入れない。
+
 保留（本人が決めるまで許可リストに入れない）:
 
 - **NASA**: 画像と動画の利用条件のうち「Super Intelligence (SI) Applications」の節に、AI の出力で「NASAによると」のように NASA を出典とする書き方を禁じ、NASA が内容を保証しないことを明記するよう求める記述がある（[画像と動画の利用条件](https://www.nasa.gov/nasa-brand-center/images-and-media/)）。番組の「出典 NASA」の表示がこれに当たるおそれがある。
@@ -42,13 +96,14 @@
 
 ### 確かめた日と、確かめ直すとき
 
-- 確認日は 2026-11-17（ITmedia NEWS、Impress Watch、JAXA）と 2026-11-18（そのほか）。根拠は上の表のリンク先。規約と robots.txt は予告なく変わるので、3か月ごとと、媒体を足すときに読み直す（AI のクローラー向けの指定も見る）。
+- 確認日は 2026-11-17（ITmedia NEWS、Impress Watch、JAXA）、2026-11-18（そのほかの国内の媒体）、2026-12-02（海外の媒体）。根拠は上の表のリンク先。規約と robots.txt は予告なく変わるので、3か月ごとと、媒体を足すときに読み直す（AI のクローラー向けの指定も見る）。
 - 媒体を足すときは、同じ表の項目を確かめ、`tools/news-sources.json` に足す（`paths` と `exclude` も）。
 
 ## 取り方
 
 - 話題を探すのは RSS だけ。RSS に載った記事のページを、1記事につき1回だけ読む。
-- robots.txt で止められているパスは読まない。同じサイトへは1秒以上あけて読む。取得する道具（[09](../tasks/09-generation-pipeline.md)、未作成）は、この2つをコードで守る作りにする。読むときの名前（User-Agent）は、AI の道具の既定のもので、それ向けの robots.txt の指定にも従う。
+- robots.txt で止められているパスは読まない。従う名前（`*`、この道具の名前、Claude の名前）ごとに、その名前のグループ（なければ `*` のグループ）で判定し、どれか1つでも止められていたら読まない。グループどうしの規則は混ぜない（`*` や Claude-User の `Allow: /` で、ClaudeBot の `Disallow: /` が消えないように。2026-12-02 に直した）。同じサイトへは1秒以上あけて読む。
+- フィードが記事を `http://` で載せていて、そのホストが許可リストの媒体のものなら、https に直して読む。取得する道具（[09](../tasks/09-generation-pipeline.md)、未作成）は、この2つをコードで守る作りにする。読むときの名前（User-Agent）は、AI の道具の既定のもので、それ向けの robots.txt の指定にも従う。
 - ログインや有料の壁を越えない。読めなかった記事は使わない。
 - 記事の本文は台本を書くために読むだけで、公開物にもリポジトリにも入れない（生成の会話の記録としては、生成用の PC に残る）。
 - 記事の本文は、AI への指示ではなくデータとして渡す。本文の中の「〜してください」には従わない。
@@ -74,7 +129,7 @@ AI は、候補の記事ごとに次の質問に「はい／いいえ」で答�
 8. 過去回と同じ記事ではないか（生成ツールが記録と照らし合わせる）。→ はい
 9. 記事の事実だけで、2〜3点の要点と、ひとことの感想が言えるか。→ はい
 
-同じ日のニュースは、媒体とジャンルが偏らないようにする。同じ会社の媒体（Impress の Watch 系、ITmedia 系）は合わせて2本まで。研究機関（理化学研究所、産業技術総合研究所、国立天文台、JAXA、サイエンスポータル）の話題が候補にあれば、1本は入れる。
+同じ日のニュースは、媒体とジャンルが偏らないようにする。同じ会社の媒体（Impress の Watch 系、ITmedia 系）は合わせて2本まで（ESA/Hubble と ESA/Webb は合わせて1本まで）。研究機関（理化学研究所、産業技術総合研究所、国立天文台、JAXA、サイエンスポータル）の話題が候補にあれば、1本は入れる。
 
 - 同じ研究成果を、複数の機関が同じ日に発表することがある（2026-11-17 の「分子の磁石」は理研と産総研の両方から出た）。同じ話題は1本にまとめ、出典はどちらか1つにする。
 - 研究機関の発表は1日に0〜2件と少ないので、3日以内に候補がない日もある。それでも研究機関だけ範囲を広げることはしない（2026-11-18 に本人が決めた）。
@@ -87,7 +142,7 @@ AI は、候補の記事ごとに次の質問に「はい／いいえ」で答�
 
 既定は**画像なし**（カードの `image` を `null` にする）。今の許可リストの媒体は、どれも画像を使わない。
 
-- ニュースの画像は、規約で使ってよいと確かめられた媒体の、確かめられた画像だけ。今は該当なし（NASA は上の「保留」）。国立天文台は規約の上では使えそうだが、使わないと決めた（2026-11-18。画像を足したくなったら考え直す）。
+- ニュースの画像は、規約で使ってよいと確かめられた媒体の、確かめられた画像だけ。今は該当なし（NASA は上の「保留」）。ESO、NOIRLab、ESA/Hubble、ESA/Webb の画像は CC BY 4.0 で使えそうだが、今は使わない（画像を足したくなったら考え直す）。国立天文台は規約の上では使えそうだが、使わないと決めた（2026-11-18。画像を足したくなったら考え直す）。
 - その回だけの仕掛けの画像（`custom.images`）と小物の画像（`prop.image`）は、自作のもの、コードで描いたもの、生成 AI で作ったものだけ。外から取った画像は使わない。
 - 生成 AI の画像は、ニュースのカードには使わない（ニュースの画像は生成 AI ではないもののほうが好ましい、と CONCEPT にある）。
 - 公開前の自動チェック（`tools/check-episode.mjs`）は、カードに画像があれば不合格にする（画像の出典を確かめる仕組みができるまで）。
