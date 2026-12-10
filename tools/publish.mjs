@@ -166,6 +166,9 @@ function main() {
   // 回のファイル。手元の置き場（local/site/ep/<日付>/）に写してから上げる。すでに上げた回は書き換えない。
   const siteEp = join(SITE_DIR, 'ep', date);
   if (!existsSync(siteEp)) cpSync(source, siteEp, { recursive: true });
+  // 公開したあとで足した共有用の画像（node tools/episode-og.mjs episodes/<日付>/）は、置き場にも写す。ほかのファイルは写し直さない。
+  const og = join('img', 'og.jpg');
+  if (existsSync(join(source, og)) && !existsSync(join(siteEp, og))) cpSync(join(source, og), join(siteEp, og));
   for (const { file, key } of siteFiles(join('ep', date))) {
     if (uploaded.has(key)) continue;
     put(key, file);
@@ -182,6 +185,8 @@ function main() {
     public: true,
     ...(episode.tracks?.scene?.[0]?.procedural ? { scene: episode.tracks.scene[0].procedural } : {}),
     ...(existsSync(join(siteEp, 'img', 'thumb.jpg')) ? { thumbnail: `ep/${date}/img/thumb.jpg` } : {}),
+    // 回ごとの共有用の画像（tools/episode-og.mjs）。Worker がその回の URL の og:image にする。
+    ...(existsSync(join(siteEp, 'img', 'og.jpg')) ? { og: `ep/${date}/img/og.jpg` } : {}),
   };
   // すでに公開していた回を上げ直したときは、告知を重ねない。
   const wasPublic = list.some((e) => e.date === date && e.public);

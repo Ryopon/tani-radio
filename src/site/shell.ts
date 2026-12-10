@@ -3,6 +3,7 @@ import type { Episode } from '../engine/types';
 import { EASE, SHOW_NAME, dayLabel, externalLink, h, icon, leaveDialog, logo, makeSheet, safeUrl, still, type IconName } from '../engine/ui';
 import { createArchive } from './archive';
 import { aired, loadEpisodes, thumbnailOf, type EpisodeEntry } from './episodes';
+import { createShareSheet } from './share';
 import { CONTACT, LEGAL_SECTIONS, LETTER_DATA, LETTER_NOTES, LETTER_SECTIONS, LETTERS_OPEN, OPERATOR, RIGHTS_TEXT, SHORT_NOTICE } from './notices';
 
 /**
@@ -157,6 +158,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   const aboutSheet = makeSheet('この番組について');
   const legalSheet = makeSheet('免責事項とクレジット');
   const noticeSheet = makeSheet('');
+  const shareSheet = createShareSheet();
   const notice = (title: string, text: string): void => {
     noticeSheet.heading.textContent = title;
     noticeSheet.body.replaceChildren(h('p', 'sheet-text', text));
@@ -296,8 +298,9 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       closeEpisode();
     } else closeMenu();
   });
+  const shareItem = menuItem('share', 'シェア', thenSheet(() => openShare()));
   const group1 = h('div', 'menu-group');
-  group1.append(archiveItem);
+  group1.append(archiveItem, shareItem);
   if (LETTERS_OPEN) group1.append(menuItem('mail', 'おたよりを送る', thenSheet(() => openLetter(player?.episode))));
   const group2 = h('div', 'menu-group');
   group2.append(
@@ -309,9 +312,37 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   menu.addEventListener('click', (event) => {
     if (event.target === menu) closeMenu();
   });
+  /** シェアの面を開く。番組の画面ではその回を、アーカイブでは番組そのものをシェアする。 */
+  function openShare(): void {
+    if (player) {
+      const { episode } = player;
+      const entry = entries.find((e) => e.date === episode.date);
+      const label = `${episode.number ? `第${episode.number}回・` : ''}${dayLabel(episode.date)}`;
+      shareSheet.open({
+        heading: 'この回をシェア',
+        label,
+        title: episode.title,
+        text: `${SHOW_NAME} ${label}「${episode.title}」`,
+        url: new URL(episodePath(episode.date), location.origin).href,
+        // 回ごとの共有用の画像（一覧の og）があればそれ、なければ窓の景色のサムネイル。
+        image: (entry?.og && safeUrl(entry.og, listUrl)) || (entry ? thumbnailOf(entry, listUrl) : undefined),
+      });
+      return;
+    }
+    shareSheet.open({
+      heading: '番組をシェア',
+      label: '毎朝8時ごろ・約10分',
+      title: SHOW_NAME,
+      text: `${SHOW_NAME} 毎朝8時ごろに届く、約10分のラジオ番組`,
+      url: new URL(ARCHIVE_PATH, location.origin).href,
+      image: '/og.png',
+    });
+  }
+
   /** メニューを開く。番組を聞いている途中でも番組は止めない。 */
   function openMenu(): void {
     if (menu.open) return;
+    shareItem.lastElementChild!.textContent = player ? 'この回をシェア' : '番組をシェア';
     if (player) archiveItem.removeAttribute('aria-current');
     else archiveItem.setAttribute('aria-current', 'page');
     menu.classList.remove('closing');
@@ -374,7 +405,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   root.parentElement?.insertBefore(backdrop, root);
 
   root.className = 'site';
-  root.replaceChildren(archive.el, dim, letterSheet.dialog, aboutSheet.dialog, legalSheet.dialog, noticeSheet.dialog, menu);
+  root.replaceChildren(archive.el, dim, letterSheet.dialog, aboutSheet.dialog, legalSheet.dialog, noticeSheet.dialog, shareSheet.dialog, menu);
 
   // ---------- 番組の画面を開く、閉じる ----------
   /** 押した操作の中で一度鳴らしておく。読み込みを待ってからでも再生を始められるようになる（iOS の自動再生の制限）。 */

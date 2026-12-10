@@ -157,7 +157,7 @@ async function fromR2(env, request, key, cacheControl, type) {
 const SHOW_NAME = 'わくてく たにらじお！';
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
-/** 殻のページ。回の URL なら、共有したときにその回のタイトルが出るよう、タイトルと OGP を書き換える。 */
+/** 殻のページ。回の URL なら、共有したときにその回のタイトルと画像が出るよう、タイトルと OGP を書き換える。 */
 async function shell(env, request, date) {
   const response = await env.ASSETS.fetch(new URL('/index.html', request.url));
   const headers = { 'Content-Security-Policy': SHELL_CSP, 'Cache-Control': 'no-cache' };
@@ -168,7 +168,10 @@ async function shell(env, request, date) {
   const day = `${m}/${d}（${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}）`;
   const label = Number.isInteger(entry.number) ? `第${entry.number}回・${day}` : day;
   const description = `${label}の放送。毎朝8時ごろに届く、約10分のラジオ番組。`;
-  const url = `https://${new URL(request.url).host}/ep/${date}/`;
+  const origin = `https://${new URL(request.url).host}`;
+  const url = `${origin}/ep/${date}/`;
+  // 回ごとの共有用の画像（一覧の og。tools/episode-og.mjs）。決まった形のときだけ使い、なければ番組共通の og.png のまま。
+  const image = entry.og === `ep/${date}/img/og.jpg` ? `${origin}/${entry.og}` : undefined;
   // 値は setAttribute と setInnerContent で入れる（HTML として解釈させない）。
   const meta = (attr, name, value) => [`meta[${attr}="${name}"]`, { element: (el) => el.setAttribute('content', value) }];
   const rewriter = new HTMLRewriter()
@@ -178,6 +181,7 @@ async function shell(env, request, date) {
     .on(...meta('name', 'description', description))
     .on(...meta('property', 'og:type', 'article'))
     .on('head', { element: (el) => el.append(`<meta property="og:url" content="${url}" />`, { html: true }) });
+  if (image) rewriter.on(...meta('property', 'og:image', image)).on(...meta('property', 'og:image:alt', `${title}（${label}）`));
   return withHeaders(rewriter.transform(response), headers);
 }
 

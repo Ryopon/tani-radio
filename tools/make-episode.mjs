@@ -58,7 +58,7 @@ export function rigNames(charsDir) {
  * options.letters: おたよりを選ぶ道具の結果（[{ id, nickname, title, lines }]）。台本の letter: { slot } に、受付番号、ニックネーム、
  *   見出し、セリフを差し込む（docs/otayori.md の「流れ」）。台本を書く AI は、おたよりの本文を見ない。
  * options.stills: 背景の静止画を描く道具（tools/background-still.mjs の openStillRenderer）。渡すと img/bg.webp と img/thumb.jpg を書き、
- *   WebGL が使えないときの背景にする。
+ *   WebGL が使えないときの背景にする。回ごとの共有用の画像（img/og.jpg）も一緒に書く。
  */
 export async function makeEpisode(script, options) {
   const { outDir, force = false, skipLength = false, lengthWarnOnly = false, allowPlaceholder = false, sample = false, log = console.log } = options;
@@ -156,7 +156,7 @@ export async function makeEpisode(script, options) {
       log: options.verbose ? log : undefined,
     });
     for (const note of built.notes) log(`  ${note}`);
-    if (options.stills) await options.stills.render(script.scene ?? { kind: 'valley' }, script.date, tmp);
+    if (options.stills) await options.stills.render(script.scene ?? { kind: 'valley' }, script.date, tmp, { title: built.episode.title, number: built.episode.number });
     // 回のフォルダに添えるファイル（背景の静止画、カードの画像）。名前は呼ぶ側と台本チェックが決めたものだけ。
     const extra = { ...options.extraFiles, ...Object.fromEntries([...images, ...modules].map((name) => [name, join(options.assetsDir, name)])) };
     for (const [name, from] of Object.entries(extra)) {
