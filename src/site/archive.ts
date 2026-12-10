@@ -147,8 +147,10 @@ export function createArchive(host: ArchiveHost): ArchiveView {
       // 聞きかけの回は下端に赤い線。97%以上聞いた回は聞き終えたものとして出さない。
       const p = progressOf(entry);
       if (p > 0 && p < FINISHED) {
-        const line = h('span', 'card-progress');
+        const line = h('span', 'card-progress', '', { 'aria-hidden': 'true' });
         line.style.width = `${(p * 100).toFixed(1)}%`;
+        // 線は目で見るだけなので、読み上げには文字で伝える（docs/design-rules.md の「読み上げ」）。
+        text.append(h('span', 'visually-hidden', '途中まで聞きました'));
         card.append(line);
       }
       card.addEventListener('click', () => host.open(entry, card));

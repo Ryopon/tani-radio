@@ -28,7 +28,9 @@ export function createShareSheet(): { dialog: HTMLDialogElement; open: (target: 
   const preview = h('div', 'share-preview');
   const actions = h('div', 'menu-group share-actions');
   const status = h('p', 'sheet-note share-status', '', { role: 'status' });
-  sheet.body.append(preview, actions, status);
+  // コピーできたことは、ボタンのラベルが変わるだけで目には足りる。読み上げにはここで伝える。
+  const announce = h('p', 'visually-hidden', '', { role: 'status' });
+  sheet.body.append(preview, actions, status, announce);
 
   const row = (name: IconName, text: string): { el: HTMLButtonElement; label: HTMLSpanElement } => {
     const el = h('button', 'menu-item', '', { type: 'button' });
@@ -63,6 +65,11 @@ export function createShareSheet(): { dialog: HTMLDialogElement; open: (target: 
     target.el.replaceChildren(icon('check'), target.label);
     target.label.textContent = 'コピーしました';
     status.textContent = '';
+    // 続けて押したときも読み上げるよう、いったん空にしてから入れる。
+    announce.textContent = '';
+    window.setTimeout(() => {
+      announce.textContent = 'リンクをコピーしました。';
+    }, 50);
     copiedTimer = window.setTimeout(() => {
       target.el.replaceChildren(icon('link'), target.label);
       target.label.textContent = 'リンクをコピー';
@@ -72,6 +79,7 @@ export function createShareSheet(): { dialog: HTMLDialogElement; open: (target: 
   function open(target: ShareTarget): void {
     sheet.heading.textContent = target.heading;
     status.textContent = '';
+    announce.textContent = '';
     clearTimeout(copiedTimer);
 
     const card = h('div', 'share-card');
