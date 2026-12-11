@@ -101,6 +101,9 @@ function reviewInput() {
   if (!existsSync(file)) throw new Error(`episodes/${date}/episode.json がありません`);
   const episode = JSON.parse(readFileSync(file, 'utf8'));
   const lines = (episode.tracks?.subtitle ?? []).map((s, i) => `${i + 1}: ${String(s.text).replaceAll('<<<', '＜＜＜')}`);
+  // 共有用の画像に書く「つかみ」も同じ基準で見る（行番号 0）。
+  const hook = episode.share?.hook;
+  if (Array.isArray(hook)) lines.unshift(`0: （共有用の画像の文字）${hook.map(String).join(' ').replaceAll('<<<', '＜＜＜')}`);
   return `${REVIEW}\n<<<字幕ここから>>>\n${lines.join('\n')}\n<<<字幕ここまで>>>`;
 }
 

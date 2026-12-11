@@ -187,6 +187,8 @@ function main() {
     ...(existsSync(join(siteEp, 'img', 'thumb.jpg')) ? { thumbnail: `ep/${date}/img/thumb.jpg` } : {}),
     // 回ごとの共有用の画像（tools/episode-og.mjs）。Worker がその回の URL の og:image にする。
     ...(existsSync(join(siteEp, 'img', 'og.jpg')) ? { og: `ep/${date}/img/og.jpg` } : {}),
+    // その画像の代替テキスト（画像の中の文字。tools/episode-og.mjs）。Worker が og:image:alt にする。
+    ...(existsSync(join(siteEp, 'img', 'og.jpg')) && typeof episode.share?.alt === 'string' ? { ogAlt: episode.share.alt } : {}),
   };
   // すでに公開していた回を上げ直したときは、告知を重ねない。
   const wasPublic = list.some((e) => e.date === date && e.public);

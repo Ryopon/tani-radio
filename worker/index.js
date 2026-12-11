@@ -181,7 +181,9 @@ async function shell(env, request, date) {
     .on(...meta('name', 'description', description))
     .on(...meta('property', 'og:type', 'article'))
     .on('head', { element: (el) => el.append(`<meta property="og:url" content="${url}" />`, { html: true }) });
-  if (image) rewriter.on(...meta('property', 'og:image', image)).on(...meta('property', 'og:image:alt', `${title}（${label}）`));
+  // 画像の代替テキストは、画像の中の文字（つかみと番組名と回。一覧の ogAlt）。古い回は題名と日付。
+  const alt = typeof entry.ogAlt === 'string' && entry.ogAlt.trim() ? entry.ogAlt.slice(0, 120) : `${title}（${label}）`;
+  if (image) rewriter.on(...meta('property', 'og:image', image)).on(...meta('property', 'og:image:alt', alt));
   return withHeaders(rewriter.transform(response), headers);
 }
 

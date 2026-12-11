@@ -142,6 +142,45 @@ export function readScript(file) {
   }
 }
 
+/** 共有用の画像の物の説明（share.art）に書かない語。文字や人の入った絵は使わない（docs/share-image.md の 4）。 */
+const ART_BANNED = /\b(text|letters?|words?|writing|logos?|brand|labels?|signs?|signboard|caption|numbers?|person|people|man|men|woman|women|girl|boy|child|children|kid|human|face of a person|character)\b/i;
+
+/**
+ * 共有用の画像の項目（share）を確かめる（docs/share-image.md の 2 と 4）。
+ * hook はつかみの言葉（1〜2 個、1 個 7 字まで、全体で 14 字まで）、art は真ん中に置く物の英語の説明。
+ * 英数字の全角と !? の半角は描く道具が直すので、ここでは止めない。
+ */
+export function checkShare(share, err, warnings, keys) {
+  if (share === undefined) {
+    warnings.push('share（共有用の画像のつかみと物）がないので、画像は題名とりょぽんの顔で描きます');
+    return;
+  }
+  if (share === null || typeof share !== 'object' || Array.isArray(share)) return err('share', '{ "hook": [...], "art": "..." } で書いてください');
+  keys('share', share, ['hook', 'art']);
+  const hook = share.hook;
+  if (!Array.isArray(hook) || hook.length < 1 || hook.length > 2 || hook.some((h) => typeof h !== 'string' || !h.trim())) {
+    err('share.hook', '1〜2 個の文字列の配列にしてください（例: ["チョコは", "何度でとける？"]）');
+  } else {
+    const n = (t) => Array.from(t).length;
+    hook.forEach((h, i) => {
+      if (n(h) > 7) err(`share.hook[${i}]`, `7 字までです（${n(h)}字）`);
+      if (BAD_CHARS.test(h) || /\s/.test(h)) err(`share.hook[${i}]`, '空白や制御文字を入れないでください');
+    });
+    const all = hook.join('');
+    if (n(all) > 14) err('share.hook', `全体で 14 字までです（${n(all)}字）`);
+    if (/[。．]/.test(all)) err('share.hook', '句点を付けないでください');
+    if (/[!！?？]{2,}/.test(all)) err('share.hook', '！や？を重ねないでください');
+    if ((all.match(/[!！]/g) ?? []).length > 1) err('share.hook', '！は全体で 1 つまでです');
+  }
+  if (typeof share.art !== 'string' || !share.art.trim()) err('share.art', '物の英語の説明を書いてください（例: "a bright blue lobster with big claws"）');
+  else {
+    if (share.art.length > 200) err('share.art', `200 字までです（${share.art.length}字）`);
+    if (!/^[\x20-\x7e]+$/.test(share.art)) err('share.art', '英語（半角の文字）で書いてください');
+    const banned = ART_BANNED.exec(share.art);
+    if (banned) err('share.art', `文字や人の入った絵は使いません（「${banned[1]}」）。物を 1 つだけ説明してください`);
+  }
+}
+
 /**
  * 台本チェック。{ errors, warnings, stats } を返す。errors が1つでもあれば、生成を止める。
  * 表情と記号は docs/characters.md の一覧にあるかで確かめる。
@@ -185,13 +224,14 @@ export function checkScript(script, options = {}) {
   };
 
   if (!isObject(script)) return { errors: ['台本: JSON のオブジェクトではありません'], warnings, stats: {} };
-  keys('台本', script, ['format', 'version', 'special', 'date', 'title', 'scene', 'corners', 'note']);
+  keys('台本', script, ['format', 'version', 'special', 'date', 'title', 'scene', 'share', 'corners', 'note']);
   const special = script.special;
   if (special !== undefined && !SPECIALS.includes(special)) err('special', `${SPECIALS.join('、')} のどれかにしてください`);
   if (script.format !== 'tani-radio-script') err('format', '"tani-radio-script" にしてください');
   if (script.version !== 1) err('version', 'この生成ツールが読めるのは 1 だけです');
   if (!isDate(script.date)) err('date', '実在する日付を YYYY-MM-DD で書いてください');
   text('title', script.title, { max: LIMITS.title });
+  checkShare(script.share, err, warnings, keys);
   if (script.scene !== undefined) {
     if (!isObject(script.scene)) err('scene', 'オブジェクトで書いてください');
     else {

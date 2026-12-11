@@ -24,6 +24,7 @@ Windows のタスクスケジューラが、下の時刻に起動スクリプト
 - タスクスケジューラに、6:30、8:30、10:00 の3回、`powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File <リポジトリ>\tools\daily.ps1` を登録する（作業フォルダはリポジトリ）。今日の回がもう記録にあれば、2回目以降は何もしない。
   - 2026-11-23 に、タスク名 `tani-radio daily` で登録した。ログオン中だけ動く。時刻に PC が眠っていたら、起きたときに動かす（`StartWhenAvailable`）。電池でも動かし、3時間で打ち切る。前の回が動いている間は重ねて起動しない。眠っている PC は起こさない。
   - 登録の直後に手で1回動かし、その日の回がもう記録にあるときに「何もしません」とログに書いて、終了コード 0 で終わることを確かめた。
+- 共有用の画像の物の絵（[share-image.md](share-image.md) の 4）は ComfyUI で描く。動いていなければスクリプトが環境変数 `COMFYUI_RUN` に書いた起動の bat（ComfyUI のフォルダにあるもの）で起動する。`COMFYUI_RUN` が無い、起動できないときも回は作り、画像は物の代わりにりょぽんの顔で描く。ComfyUI に klein 4B（`flux-2-klein-4b-fp8`、`qwen_3_4b`、`flux2-vae`）と BiRefNet のモデルが要る。
 - `claude` にログインしておく（スクリプトは対話なしで動く）。
 - 自動で公開するときは、`local/auto-publish` という空のファイルを置く（中身は見ない）。消せば、合格しても公開せずに止まる（手で `node tools/publish.mjs <日付>`）。
 - その日の回に頼みたいこと（雑学のテーマなど）があれば、`local/requests/<日付>.md` に書く。`node tools/daily.mjs prompt` が、指示の最後に「今日のリクエスト」として足す（2026-11-25）。毎朝の AI はこのフォルダに書けない。

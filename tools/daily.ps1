@@ -4,6 +4,7 @@
 #
 # 1. 今日の回の記録を見る。公開済み、非公開にした、落ちた（rejected）なら何もしない。作ったが公開していない（built）なら 4 から。
 # 2. VOICEVOX のエンジンが動いていなければ、環境変数 VOICEVOX_RUN に書いた実行ファイルで起動する。
+#    ComfyUI（共有用の画像の物の絵）が動いていなければ、環境変数 COMFYUI_RUN に書いた起動の bat で起動する。起動できなくても止めない（物の代わりにりょぽんの顔で描く）。
 # 3. 台本づくりの AI を、権限を絞った状態で動かす（--restricted、.claude/daily-settings.json、MCP なし）。
 #    AI が実行できるのは「node tools/daily.mjs …」だけ。書けるのは local/scripts/ の下だけ。
 # 4. AI の報告をうのみにせず、ここで公開前のチェックをもう一度通す。
@@ -81,6 +82,25 @@ if (-not (Test-Voicevox)) {
     Write-Log 'VOICEVOX のエンジンに接続できないので止めます（環境変数 VOICEVOX_RUN を確かめてください）'
     exit 1
   }
+}
+
+# ComfyUI（共有用の画像の物の絵。tools/og-art.mjs）。届かなくても回は作る。
+$comfy = if ($env:COMFYUI_URL) { $env:COMFYUI_URL } else { 'http://127.0.0.1:8188' }
+function Test-Comfy {
+  try {
+    Invoke-RestMethod -Uri "$comfy/system_stats" -TimeoutSec 3 | Out-Null
+    return $true
+  } catch {
+    return $false
+  }
+}
+if (-not (Test-Comfy)) {
+  if ($env:COMFYUI_RUN -and (Test-Path $env:COMFYUI_RUN)) {
+    Write-Log 'ComfyUI を起動します'
+    Start-Process -FilePath $env:COMFYUI_RUN -WorkingDirectory (Split-Path -Parent $env:COMFYUI_RUN) -WindowStyle Hidden | Out-Null
+    for ($i = 0; $i -lt 90 -and -not (Test-Comfy); $i++) { Start-Sleep -Seconds 2 }
+  }
+  if (-not (Test-Comfy)) { Write-Log 'ComfyUI に接続できないので、共有用の画像は物の代わりにりょぽんの顔で描きます（環境変数 COMFYUI_RUN を確かめてください）' }
 }
 
 # 台本づくりの AI

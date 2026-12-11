@@ -19,7 +19,7 @@
 //   --letters <ファイル>   おたよりを選ぶ道具の結果（local/otayori/selected/<日付>.json）。台本の letter: { slot } に差し込む
 //
 // 番号を省くと、過去回の記録から次の番号を振る。カードの画像（card.image）は、台本と同じフォルダの img/ から写す。
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildEpisode } from './episode.mjs';
@@ -156,7 +156,15 @@ export async function makeEpisode(script, options) {
       log: options.verbose ? log : undefined,
     });
     for (const note of built.notes) log(`  ${note}`);
-    if (options.stills) await options.stills.render(script.scene ?? { kind: 'valley' }, script.date, tmp, { title: built.episode.title, number: built.episode.number });
+    if (options.stills) {
+      const info = { title: built.episode.title, number: built.episode.number, share: script.share };
+      const stills = await options.stills.render(script.scene ?? { kind: 'valley' }, script.date, tmp, info, log);
+      // 共有用の画像のつかみ、物の説明、代替テキスト（docs/share-image.md の 8）を回に持たせる。公開の道具が一覧に写す。
+      if (stills.share) {
+        built.episode.share = stills.share;
+        writeFileSync(join(tmp, 'episode.json'), JSON.stringify(built.episode, null, 1));
+      }
+    }
     // 回のフォルダに添えるファイル（背景の静止画、カードの画像）。名前は呼ぶ側と台本チェックが決めたものだけ。
     const extra = { ...options.extraFiles, ...Object.fromEntries([...images, ...modules].map((name) => [name, join(options.assetsDir, name)])) };
     for (const [name, from] of Object.entries(extra)) {

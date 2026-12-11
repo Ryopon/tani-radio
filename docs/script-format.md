@@ -35,6 +35,7 @@ AI が毎朝書く台本ファイルの形式。生成ツール（`tools/make-ep
 | `date` | ○ | 放送日（`YYYY-MM-DD`）。出力のフォルダ名と `episode.json` の `date` になる |
 | `title` | ○ | 回のタイトル。30字まで。アーカイブのカードと見出しに出る |
 | `scene` | | 窓の外の景色（[engine-design.md](engine-design.md) の「背景の描き方」）。`kind` は今は `valley` だけ。`season` を省くと日付の季節、`time` は `morning`・`noon`・`evening`、`weather` は `clear`・`cloudy`・`rain`・`snow` |
+| `share` | | 回の URL を共有したときの画像（[share-image.md](share-image.md)）。`{ "hook": ["チョコは", "何度でとける？"], "art": "a bar of milk chocolate melting and dripping" }`。`hook` はつかみの言葉で、1〜2 個、1 個 7 字まで、全体で 14 字まで。りょぽんが聞く人に言う話し言葉にし、中身にあることだけを書く。句点、！や？の重ね、2 つ以上の！は台本チェックで止まる。`art` は画像の真ん中に描く物 1 つの英語の説明（文字、ロゴ、人は描かない）。省くと題名とりょぽんの顔で描く（警告が出る） |
 | `corners` | ○ | コーナーの並び。下の順で、`otayori` は省いてよい |
 | `special` | | 特別回の種類。今は `"intro"`（番組の紹介の回。β版の初回で使う）だけ。下の「特別回」 |
 | `note` | | 書き手のメモ。どこにも出力しない。全体、コーナー、話題に書ける |
@@ -149,4 +150,5 @@ VOICEVOX は英字の略語、固有名詞、数字の単位を読み誤るこ�
 | おたよりの `letter.nickname` | 話題の見出しと台詞に出るだけ。`letter.id` は書き出さない |
 | `trivia` の `theme` | 書き出さない。過去回の記録（`episodes/history.json`）に残す |
 | `note` | 書き出さない |
+| `share` | `img/og.jpg`（共有用の画像）と `share`（`hook`、`art`、画像の代替テキスト `alt`） |
 | （生成ツールが付ける） | `duration`、`audio`、`characters`、`emotes`、`credits`、`number`（`--number` で渡す。省くと過去回の記録から次の番号） |

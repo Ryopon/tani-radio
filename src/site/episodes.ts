@@ -14,6 +14,8 @@ export interface EpisodeEntry {
   thumbnail?: string;
   /** 回ごとの共有用の画像（一覧からの相対URL。tools/episode-og.mjs）。Worker がその回の URL の og:image にする。 */
   og?: string;
+  /** その画像の代替テキスト（画像の中の文字）。Worker が og:image:alt にする。 */
+  ogAlt?: string;
   /** 公開フラグ。false の回は一覧にも出さず、直接開いても見つからない扱いにする。 */
   public?: boolean;
   /** サムネイルの画像がないとき、この場面を背景シェーダでその場に描く。省くと日付の季節の朝・晴れ。 */
