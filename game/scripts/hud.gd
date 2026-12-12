@@ -1,37 +1,53 @@
 class_name Hud
 extends CanvasLayer
 ## 画面の文字とボタン。タイトル、プレイ中の表示、レベルアップのカード、一時停止、結果。
+## 画面に貼りつく演出（周りの暗がり、被弾の赤、大量撃破の数、むいちゃんの大きな顔、紙吹雪）もここで描く。
 
 const TEXT := Color("#f3eee4")
 const SUB := Color("#b9bfd3")
 const ACCENT := Color("#ffd45c")
+const DARK := Color("#0b0d16")
+const CARD_GAP := 0.12
 
 var g: Game
 var root: Control
+var overlay: Control
 var top_bar: Control
 var time_label: Label
 var level_label: Label
 var score_label: Label
 var xp_bar: ProgressBar
+var xp_fill: StyleBoxFlat
+var xp_flash := 0.0
 var fps_label: Label
 var announce_label: Label
 var announce_t := 0.0
+var combo_label: Label
+var combo_t := 0.0
+var combo_pop := 0.0
 var pause_btn: Button
 var poke_btn: Button
-var overlay: Control
 var title_panel: Control
 var title_btn: Button
 var level_panel: Control
 var level_title: Label
 var level_buttons: Array[Button] = []
+var card_t := 0.0
+var cards_shown := 0
+var card_styles: Array = []
 var pause_panel: Control
 var pause_resume_btn: Button
+var setting_buttons := {}
 var result_panel: Control
 var result_title: Label
 var result_stats: Label
+var result_best: Label
 var result_btn: Button
 var result_t := 0.0
 var result_data := {}
+var result_tick := -1
+var result_done := false
+var confetti: Array = []
 
 
 func _ready() -> void:
@@ -58,9 +74,20 @@ func _ready() -> void:
 	announce_label.offset_right = 200
 	announce_label.offset_top = 64
 	announce_label.offset_bottom = 94
-	announce_label.add_theme_color_override("font_outline_color", Color("#121729"))
-	announce_label.add_theme_constant_override("outline_size", 6)
+	_outline(announce_label, 6)
 	root.add_child(announce_label)
+
+	combo_label = _label("", 54, ACCENT)
+	combo_label.set_anchors_preset(Control.PRESET_CENTER)
+	combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	combo_label.offset_left = -160
+	combo_label.offset_right = 160
+	combo_label.offset_top = -110
+	combo_label.offset_bottom = -40
+	combo_label.pivot_offset = Vector2(160, 35)
+	_outline(combo_label, 10)
+	root.add_child(combo_label)
 
 	fps_label = _label("", 12, SUB)
 	fps_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -81,17 +108,9 @@ func _make_theme() -> Theme:
 	th.default_font_size = 17
 	if g.font:
 		th.default_font = g.font
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("#26304f")
-	normal.set_corner_radius_all(12)
-	normal.content_margin_left = 16
-	normal.content_margin_right = 16
-	normal.content_margin_top = 10
-	normal.content_margin_bottom = 10
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#33406a")
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#1c2440")
+	var normal := _box(Color("#2a2f45"), 12)
+	var hover := _box(Color("#3a4160"), 12)
+	var pressed := _box(Color("#1c2032"), 12)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.set_border_width_all(3)
@@ -107,22 +126,33 @@ func _make_theme() -> Theme:
 	th.set_color("font_pressed_color", "Button", TEXT)
 	th.set_color("font_focus_color", "Button", TEXT)
 	th.set_color("font_disabled_color", "Button", SUB)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.05, 0.07, 0.13, 0.94)
-	panel.set_corner_radius_all(16)
+	var panel := _box(Color(0.04, 0.05, 0.09, 0.94), 16)
 	panel.content_margin_left = 24
 	panel.content_margin_right = 24
 	panel.content_margin_top = 20
 	panel.content_margin_bottom = 20
+	panel.set_border_width_all(1)
+	panel.border_color = Color(ACCENT, 0.25)
 	th.set_stylebox("panel", "PanelContainer", panel)
 	th.set_color("font_color", "Label", TEXT)
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color("#1c2440")
-	var bar_fg := StyleBoxFlat.new()
-	bar_fg.bg_color = Color("#6fe6f2")
+	bar_bg.bg_color = Color("#1c2032")
+	xp_fill = StyleBoxFlat.new()
+	xp_fill.bg_color = ACCENT
 	th.set_stylebox("background", "ProgressBar", bar_bg)
-	th.set_stylebox("fill", "ProgressBar", bar_fg)
+	th.set_stylebox("fill", "ProgressBar", xp_fill)
 	return th
+
+
+func _box(col: Color, radius: int) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = col
+	b.set_corner_radius_all(radius)
+	b.content_margin_left = 16
+	b.content_margin_right = 16
+	b.content_margin_top = 10
+	b.content_margin_bottom = 10
+	return b
 
 
 func _label(text: String, size: int, col: Color) -> Label:
@@ -132,6 +162,11 @@ func _label(text: String, size: int, col: Color) -> Label:
 	l.add_theme_color_override("font_color", col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+
+func _outline(l: Label, size: int) -> void:
+	l.add_theme_color_override("font_outline_color", DARK)
+	l.add_theme_constant_override("outline_size", size)
 
 
 func _build_top() -> void:
@@ -159,8 +194,7 @@ func _build_top() -> void:
 	level_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	score_label = _label("", 16, TEXT)
 	for l in [time_label, level_label, score_label]:
-		l.add_theme_color_override("font_outline_color", Color("#121729"))
-		l.add_theme_constant_override("outline_size", 5)
+		_outline(l, 5)
 	row.add_child(time_label)
 	row.add_child(level_label)
 	row.add_child(score_label)
@@ -201,17 +235,42 @@ func _center_panel() -> Array:
 	return [c, v]
 
 
+## タイトルのロゴ。「ヤ」の上に小さく「谷」を添える（たにらじおの谷）。
+func _build_logo() -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var a := _label("どぱがき！", 28, TEXT)
+	a.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var ya := VBoxContainer.new()
+	ya.add_theme_constant_override("separation", -8)
+	ya.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tani := _label("谷", 12, ACCENT)
+	tani.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var y := _label("ヤ", 28, ACCENT)
+	y.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ya.add_child(tani)
+	ya.add_child(y)
+	var b := _label("バイバー", 28, TEXT)
+	b.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	for l in [a, y, b, tani]:
+		_outline(l, 6)
+	row.add_child(a)
+	row.add_child(ya)
+	row.add_child(b)
+	return row
+
+
 func _build_title() -> void:
 	var parts := _center_panel()
 	title_panel = parts[0]
 	var v: VBoxContainer = parts[1]
-	var t := _label("どぱがき！ヤバイバー", 24, TEXT)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var s := _label("試作・5分", 15, ACCENT)
+	v.add_child(_build_logo())
+	var s := _label("試作・5分　夜の森で、夜明けまで", 14, ACCENT)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(s)
-	var h := _label("動く：WASD、矢印キー、画面をなぞる\nむいちゃんをつつく：スペース、むいちゃんをタップ\nノイズに近いほど、声がよく届く", 14, SUB)
+	var h := _label("動く：WASD、矢印キー、画面をなぞる\nむいちゃんをつつく：スペース、むいちゃんをタップ\n大剣は自動で振る。影に近いほど、よく効く", 14, SUB)
 	v.add_child(h)
 	title_btn = Button.new()
 	title_btn.text = "はじめる"
@@ -248,10 +307,26 @@ func _build_pause() -> void:
 	pause_resume_btn.text = "つづける"
 	pause_resume_btn.pressed.connect(func(): g.resume())
 	v.add_child(pause_resume_btn)
+	# 企画書「安全の決まり」: 揺れとゆっくりは切れる。演出ひかえめでまとめて弱める
+	for key in Params.SETTINGS:
+		var b := Button.new()
+		b.add_theme_font_size_override("font_size", 14)
+		var k: String = key
+		b.pressed.connect(func():
+			Params.set_flag(k, not Params.flag(k))
+			_update_settings())
+		v.add_child(b)
+		setting_buttons[key] = b
 	var q := Button.new()
 	q.text = "タイトルへ"
 	q.pressed.connect(func(): g.to_title())
 	v.add_child(q)
+
+
+func _update_settings() -> void:
+	for key in setting_buttons.keys():
+		var b: Button = setting_buttons[key]
+		b.text = "%s：%s" % [key, "オン" if Params.flag(key) else "オフ"]
 
 
 func _build_result() -> void:
@@ -263,9 +338,12 @@ func _build_result() -> void:
 	v.add_child(result_title)
 	result_stats = _label("", 16, TEXT)
 	v.add_child(result_stats)
+	result_best = _label("", 18, ACCENT)
+	result_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(result_best)
 	result_btn = Button.new()
 	result_btn.text = "もう一回"
-	result_btn.pressed.connect(func(): g.start_game())
+	result_btn.pressed.connect(_on_result_button)
 	v.add_child(result_btn)
 
 
@@ -282,6 +360,7 @@ func show_title() -> void:
 	_hide_panels()
 	title_panel.visible = true
 	_set_play_ui(false)
+	confetti.clear()
 	title_btn.grab_focus()
 
 
@@ -297,44 +376,93 @@ func _set_play_ui(on: bool) -> void:
 	top_bar.visible = on
 	pause_btn.visible = on
 	poke_btn.visible = on and DisplayServer.is_touchscreen_available()
+	if not on:
+		combo_t = 0.0
 
 
+## カードは1枚ずつ出す。金の縁は新しい武器と、最大レベルに届くもの。
 func show_levelup(options: Array) -> void:
 	_hide_panels()
 	level_panel.visible = true
 	level_title.text = "レベル %d！ 1つ選んでください" % g.level
+	card_t = 0.0
+	cards_shown = 0
 	for i in level_buttons.size():
 		var b := level_buttons[i]
 		if i < options.size():
+			var key: String = options[i]
+			var rare := Upgrades.is_rare(key, g.lv)
+			b.text = "%d. %s\n%s" % [i + 1, Upgrades.card_title(key, g.lv), Upgrades.card_body(key, g.lv)]
+			b.set_meta("rare", rare)
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var base := root.theme.get_stylebox(st, "Button").duplicate() as StyleBoxFlat
+				if rare:
+					base.set_border_width_all(2)
+					base.border_color = ACCENT
+					base.bg_color = base.bg_color.lerp(Color("#4a3a1a"), 0.5)
+				b.add_theme_stylebox_override(st, base)
 			b.visible = true
-			b.text = "%d. %s\n%s" % [i + 1, Upgrades.card_title(options[i], g.lv), Upgrades.card_body(options[i], g.lv)]
+			b.modulate.a = 0.0
+			b.disabled = true
 		else:
 			b.visible = false
 	level_buttons[0].grab_focus()
 
 
+func cards_ready() -> bool:
+	var n := 0
+	for b in level_buttons:
+		if b.visible:
+			n += 1
+	return g.autoplay or cards_shown >= n
+
+
 func show_pause() -> void:
 	_hide_panels()
 	pause_panel.visible = true
+	_update_settings()
 	pause_resume_btn.grab_focus()
 
 
-func show_result(cleared: bool, time_s: float, level: int, listeners: int) -> void:
+func show_result(cleared: bool, time_s: float, level: int, lights: int, new_best: bool) -> void:
 	_hide_panels()
 	_set_play_ui(false)
 	result_panel.visible = true
-	result_title.text = "試作はここまで！" if cleared else "やられてしまった……"
-	result_data = {"time": time_s, "level": level, "listeners": listeners}
+	result_title.text = "夜明けまで、あと少し！（試作はここまで）" if cleared else "影にのまれてしまった……"
+	result_data = {"time": time_s, "level": level, "lights": lights, "best": new_best}
 	result_t = 0.0
+	result_tick = -1
+	result_done = false
+	result_best.text = ""
+	result_best.visible = false
+	result_btn.text = "とばす"
 	# やられた瞬間にスペースを押していても、すぐには次へ進まないようにする
 	result_btn.disabled = true
 	result_btn.grab_focus()
-	get_tree().create_timer(0.6).timeout.connect(func(): result_btn.disabled = false)
+	get_tree().create_timer(0.4).timeout.connect(func(): result_btn.disabled = false)
+
+
+func _on_result_button() -> void:
+	if not result_done:
+		result_t = 99.0
+		return
+	g.start_game()
 
 
 func announce(text: String) -> void:
 	announce_label.text = text
 	announce_t = 2.0
+
+
+## 一度に大量に倒したときの「×24！」。数が増えるたびに弾む。
+func show_combo(n: int) -> void:
+	combo_label.text = "×%d！" % n
+	combo_t = 1.1
+	combo_pop = 0.0 if g.calm() else 1.0
+
+
+func xp_pulse() -> void:
+	xp_flash = 0.12
 
 
 # ---- 毎フレーム ----
@@ -345,29 +473,157 @@ func refresh() -> void:
 		var limit := Params.n("試作の長さ秒")
 		time_label.text = "%s / %s" % [_mmss(g.time_s), _mmss(limit)]
 		level_label.text = "Lv %d" % g.level
-		score_label.text = "リスナー %s人" % _comma(g.listeners())
+		score_label.text = "明かり %s" % _comma(g.lights())
 		xp_bar.max_value = g.xp_need
 		xp_bar.value = g.xp
+		xp_flash = maxf(0.0, xp_flash - dt)
+		xp_fill.bg_color = ACCENT.lerp(Color.WHITE, xp_flash / 0.12 * 0.8)
+		xp_bar.custom_minimum_size.y = 6.0 + 3.0 * xp_flash / 0.12
+	if level_panel.visible:
+		_reveal_cards(dt)
 	if result_panel.visible:
-		result_t += dt
-		var k := clampf(result_t / 0.8, 0.0, 1.0)
-		var shown := int(float(result_data["listeners"]) * k)
-		result_stats.text = "放送した時間  %s\nレベル  %d\n今夜のリスナー  %s人" % [_mmss(result_data["time"]), result_data["level"], _comma(shown)]
+		_count_up(dt)
+	if combo_t > 0.0:
+		combo_t -= dt
+		combo_pop = maxf(0.0, combo_pop - dt * 6.0)
+		var s := (0.7 if g.calm() else 1.0) * (1.0 + 0.45 * combo_pop)
+		combo_label.scale = Vector2(s, s)
+		combo_label.modulate.a = clampf(combo_t / 0.3, 0.0, 1.0)
+	else:
+		combo_label.text = ""
 	if announce_t > 0.0:
 		announce_t -= dt
 		announce_label.modulate.a = clampf(announce_t / 0.5, 0.0, 1.0)
 	else:
 		announce_label.text = ""
-	fps_label.text = "%d fps ・ 処理 %.1fms ・ ノイズ %d体" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, g.e_pos.size()]
+	_update_confetti(dt)
+	fps_label.text = "%d fps ・ 処理 %.1fms ・ 影 %d体" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, g.e_pos.size()]
 	overlay.queue_redraw()
 
 
+func _reveal_cards(dt: float) -> void:
+	card_t += dt
+	for i in level_buttons.size():
+		var b := level_buttons[i]
+		if not b.visible:
+			continue
+		var at := CARD_GAP * (i + 1)
+		var k := clampf((card_t - at) / 0.12, 0.0, 1.0)
+		b.modulate.a = k
+		b.position.x = (1.0 - k) * 24.0
+		if k > 0.0 and i >= cards_shown:
+			cards_shown = i + 1
+			b.disabled = false
+			g.sfx.play("card_new" if b.get_meta("rare", false) else "card", 0, -3.0)
+
+
+## 灯した明かりを数え上げる。桁が進むたびに鳴らし、終わったら自己ベストを出す。
+func _count_up(dt: float) -> void:
+	result_t += dt
+	var dur := 1.2
+	var k := clampf(result_t / dur, 0.0, 1.0)
+	var total: int = result_data["lights"]
+	var shown := int(float(total) * (1.0 - pow(1.0 - k, 2.0)))
+	var tick := int(k * 16.0)
+	if tick != result_tick and k < 1.0:
+		result_tick = tick
+		g.sfx.play("tick", mini(tick, Sfx.PENTA.size() - 1), -6.0)
+	result_stats.text = "生き延びた時間  %s\nレベル  %d\n灯した明かり  %s" % [_mmss(result_data["time"]), result_data["level"], _comma(shown)]
+	if k >= 1.0 and not result_done:
+		result_done = true
+		result_btn.text = "もう一回"
+		if result_data["best"]:
+			result_best.text = "自己ベスト！"
+			result_best.visible = true
+			g.sfx.play("best")
+			if not g.calm():
+				_burst_confetti()
+
+
+func _burst_confetti() -> void:
+	var size := root.size
+	var cols := [ACCENT, Color("#c8f4ff"), Color("#ffb3d1"), Color("#b39cff"), Color.WHITE]
+	for i in 90:
+		confetti.append({
+			"p": Vector2(size.x * 0.5 + randf_range(-40, 40), size.y * 0.35),
+			"v": Vector2(randf_range(-260, 260), randf_range(-420, -120)),
+			"r": randf() * TAU,
+			"w": randf_range(-8, 8),
+			"c": cols[i % cols.size()],
+			"t": 0.0,
+		})
+
+
+func _update_confetti(dt: float) -> void:
+	if confetti.is_empty():
+		return
+	var keep: Array = []
+	for c in confetti:
+		c["v"] = c["v"] * (1.0 - 1.5 * dt) + Vector2(0, 520) * dt
+		c["p"] += c["v"] * dt
+		c["r"] += c["w"] * dt
+		c["t"] += dt
+		if c["t"] < 2.6:
+			keep.append(c)
+	confetti = keep
+
+
 func _draw_overlay() -> void:
-	if g == null or g.stick_index == -1:
+	if g == null:
+		return
+	var size := root.size
+	if g.state != Game.State.TITLE:
+		_draw_vignette(size)
+	if g.cutin_t > 0.0:
+		_draw_cutin(size)
+	for c in confetti:
+		var a := clampf((2.6 - float(c["t"])) / 0.6, 0.0, 1.0)
+		overlay.draw_set_transform(c["p"], c["r"], Vector2.ONE)
+		overlay.draw_rect(Rect2(-4, -2.5, 8, 5), Color(c["c"], a))
+	overlay.draw_set_transform(Vector2.ZERO)
+	if g.stick_index == -1:
 		return
 	overlay.draw_circle(g.stick_origin, Game.STICK_R, Color(1, 1, 1, 0.07))
 	overlay.draw_arc(g.stick_origin, Game.STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 2.0, true)
 	overlay.draw_circle(g.stick_origin + g.stick_vec * Game.STICK_R, 18.0, Color(1, 1, 1, 0.35))
+
+
+## 周りの暗がり（りょぽんの明かりの外は夜）。被弾したときは縁だけ赤くする（画面全体は光らせない）。
+func _draw_vignette(size: Vector2) -> void:
+	var c := size * 0.5
+	var inner := minf(size.x, size.y) * 0.24
+	var outer := size.length() * 0.62
+	var edge := Color(0.02, 0.02, 0.06, 0.88)
+	if g.hurt_t > 0.0:
+		edge = edge.lerp(Color(0.55, 0.05, 0.08, 0.85), g.hurt_t / 0.45)
+	var n := 32
+	for k in n:
+		var a0 := TAU * k / n
+		var a1 := TAU * (k + 1) / n
+		var d0 := Vector2.from_angle(a0)
+		var d1 := Vector2.from_angle(a1)
+		overlay.draw_polygon(
+			PackedVector2Array([c + d0 * inner, c + d1 * inner, c + d1 * outer, c + d0 * outer]),
+			PackedColorArray([Color(edge, 0.0), Color(edge, 0.0), edge, edge]))
+
+
+## つついたとき、むいちゃんの顔が画面の左下に大きく出る。
+func _draw_cutin(size: Vector2) -> void:
+	var t: float = 0.7 - g.cutin_t
+	var slide := clampf(t / 0.12, 0.0, 1.0)
+	var out := clampf(g.cutin_t / 0.15, 0.0, 1.0)
+	var r := 46.0
+	var p := Vector2(-r + (r + 70.0) * (1.0 - pow(1.0 - slide, 3.0)), size.y - 120.0)
+	var a := out
+	overlay.draw_circle(p, r * 1.6, Color(1.0, 0.95, 0.8, 0.18 * a))
+	overlay.draw_colored_polygon(WorldView.ellipse_points(p + Vector2(-20, -52), Vector2(12, 32), -0.15), Color(WorldView.MUI, a))
+	overlay.draw_colored_polygon(WorldView.ellipse_points(p + Vector2(20, -52), Vector2(12, 32), 0.15), Color(WorldView.MUI, a))
+	overlay.draw_circle(p, r, Color(WorldView.MUI, a))
+	WorldView.draw_face(overlay, p + Vector2(0, -2), g.cutin_face, 5.5)
+	var word := "わっ！" if g.cutin_face == "surprise" else "あはは！"
+	var font: Font = g.font if g.font else ThemeDB.fallback_font
+	overlay.draw_string_outline(font, p + Vector2(r + 8, 8), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Color(DARK, a))
+	overlay.draw_string(font, p + Vector2(r + 8, 8), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(ACCENT, a))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

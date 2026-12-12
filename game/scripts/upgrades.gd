@@ -7,20 +7,20 @@ const WEAPON_MAX := 8
 const PASSIVE_MAX := 5
 
 const NAMES := {
-	"voice": "おはようボイス",
-	"mic": "マイクスイング",
-	"volume": "声量",
-	"fast": "早口",
-	"antenna": "アンテナ",
-	"sneaker": "スニーカー",
+	"sword": "大剣",
+	"word": "言霊の光弾",
+	"might": "腕力",
+	"haste": "詠唱短縮",
+	"star": "星読み",
+	"boots": "旅の靴",
 	"breakfast": "朝ごはん",
 }
 
-const PASSIVES := ["volume", "fast", "antenna", "sneaker", "breakfast"]
+const PASSIVES := ["might", "haste", "star", "boots", "breakfast"]
 
 
-static func voice_stats(l: int) -> Dictionary:
-	var p := Params.group("おはようボイス")
+static func word_stats(l: int) -> Dictionary:
+	var p := Params.group("言霊の光弾")
 	var dmg := float(p.get("威力", 10)) + (5.0 if l >= 3 else 0.0) + (5.0 if l >= 7 else 0.0)
 	var count := 1 + (1 if l >= 2 else 0) + (1 if l >= 5 else 0) + (1 if l >= 8 else 0)
 	var interval := float(p.get("間隔", 0.9)) * (0.85 if l >= 4 else 1.0)
@@ -28,12 +28,12 @@ static func voice_stats(l: int) -> Dictionary:
 	return {"威力": dmg, "数": count, "間隔": interval, "貫通": pierce}
 
 
-static func mic_stats(l: int) -> Dictionary:
-	var p := Params.group("マイクスイング")
-	var dmg := float(p.get("威力", 22)) + (8.0 if l >= 2 else 0.0) + (10.0 if l >= 6 else 0.0) + (12.0 if l >= 8 else 0.0)
-	var ang := float(p.get("角度", 110)) + (50.0 if l >= 3 else 0.0)
-	var interval := float(p.get("間隔", 1.4)) * (0.85 if l >= 4 else 1.0)
-	var reach := float(p.get("届く距離", 56)) + (16.0 if l >= 5 else 0.0) + (16.0 if l >= 7 else 0.0)
+static func sword_stats(l: int) -> Dictionary:
+	var p := Params.group("大剣")
+	var dmg := float(p.get("威力", 24)) + (8.0 if l >= 2 else 0.0) + (10.0 if l >= 6 else 0.0) + (12.0 if l >= 8 else 0.0)
+	var ang := float(p.get("角度", 120)) + (50.0 if l >= 3 else 0.0)
+	var interval := float(p.get("間隔", 1.1)) * (0.85 if l >= 4 else 1.0)
+	var reach := float(p.get("届く距離", 58)) + (16.0 if l >= 5 else 0.0) + (16.0 if l >= 7 else 0.0)
 	return {"威力": dmg, "角度": ang, "間隔": interval, "届く距離": reach}
 
 
@@ -50,29 +50,37 @@ static func candidates(lv: Dictionary) -> Array:
 	return out
 
 
+## 金の縁のカード: 新しい武器と、最大レベルに届くもの。
+static func is_rare(key: String, lv: Dictionary) -> bool:
+	var now := int(lv[key])
+	return (now == 0 and not key in PASSIVES) or now + 1 == max_level(key)
+
+
 static func card_title(key: String, lv: Dictionary) -> String:
 	var now := int(lv[key])
 	if now == 0:
 		return "%s（新しい）" % NAMES[key]
+	if now + 1 == max_level(key):
+		return "%s  Lv%d → 最大" % [NAMES[key], now]
 	return "%s  Lv%d → %d" % [NAMES[key], now, now + 1]
 
 
 static func card_body(key: String, lv: Dictionary) -> String:
 	var now := int(lv[key])
 	match key:
-		"voice":
-			return _diff(voice_stats(now), voice_stats(now + 1))
-		"mic":
+		"sword":
+			return _diff(sword_stats(now), sword_stats(now + 1))
+		"word":
 			if now == 0:
-				return "向いている方へマイクを振る。\n近いほど強い"
-			return _diff(mic_stats(now), mic_stats(now + 1))
-		"volume":
+				return "いちばん近い影へ、光の言葉を飛ばす"
+			return _diff(word_stats(now), word_stats(now + 1))
+		"might":
 			return _pct("全部の威力", "+", now, 10)
-		"fast":
-			return _pct("撃つ間隔", "−", now, 8)
-		"antenna":
+		"haste":
+			return _pct("攻撃の間隔", "−", now, 8)
+		"star":
 			return _pct("かけらを拾う範囲", "+", now, 30)
-		"sneaker":
+		"boots":
 			return _pct("歩く速さ", "+", now, 10)
 		"breakfast":
 			return "最大HP +20、HPを20回復"

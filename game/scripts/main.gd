@@ -1,19 +1,21 @@
 class_name Game
 extends Node2D
-## 試作のゲーム全体。状態はここに持ち、絵は WorldView、文字とボタンは Hud が描く。
-## ノイズは数百体になるので、1体ずつノードにせず配列で持ち、格子で近いものだけを調べる。
+## 試作のゲーム全体。状態はここに持ち、絵は WorldView、文字とボタンは Hud、音は Sfx が受け持つ。
+## 影は数百体になるので、1体ずつノードにせず配列で持ち、格子で近いものだけを調べる。
 
 enum State { TITLE, PLAY, LEVELUP, PAUSED, RESULT }
 
-const ZAZA := 0
+const IMP := 0
 const BOSS := 1
 const CELL := 32.0
 const GRID_W := 48
 const PLAYER_R := 11.0
 const MUI_R := 8.0
+const BEST_PATH := "user://best.json"
 
 var state: int = State.TITLE
 var time_s := 0.0
+var real_t := 0.0
 var hitstop := 0.0
 var shake := 0.0
 var rng := RandomNumberGenerator.new()
@@ -40,12 +42,13 @@ var lv := {}
 var options: Array = []
 
 # 武器
-var voice_cd := 0.6
-var mic_cd := 1.0
+var word_cd := 0.6
+var sword_cd := 0.4
 var bullets: Array = []
 var swings: Array = []
+var swing_flip := 1.0
 
-# ノイズ
+# 影
 var e_pos := PackedVector2Array()
 var e_vel := PackedVector2Array()
 var e_hp := PackedFloat32Array()
@@ -64,12 +67,30 @@ var frame_no := 0
 var spawn_cd := 0.0
 var boss_spawned := false
 
-# 電波のかけら
+# 灯のかけら
 var g_pos := PackedVector2Array()
+var g_vel := PackedVector2Array()
 var g_fly := PackedByteArray()
 
 # 演出
 var fx: Array = []
+var slow_t := 0.0
+var slow_scale := 1.0
+var zoom_t := 0.0
+var zoom_focus := Vector2.ZERO
+var chain := 0
+var chain_t := 0.0
+var burst := 0
+var burst_t := 0.0
+var burst_shown := 0
+var pick_step := 0
+var pick_t := 0.0
+var levelup_wait := 0.0
+var hurt_t := 0.0
+var flash_log: Array[float] = []
+var cutin_t := 0.0
+var cutin_face := "smile"
+var best := 0
 
 # むいちゃん
 var m_pos := Vector2(-18, 8)
@@ -95,6 +116,7 @@ var font: Font
 var view: WorldView
 var cam: Camera2D
 var hud: Hud
+var sfx: Sfx
 
 
 func _ready() -> void:
@@ -102,6 +124,9 @@ func _ready() -> void:
 	Params.load_all()
 	_setup_input()
 	_setup_font()
+	_load_best()
+	sfx = Sfx.new()
+	add_child(sfx)
 	cam = Camera2D.new()
 	add_child(cam)
 	view = WorldView.new()
@@ -171,6 +196,21 @@ func _setup_font() -> void:
 	ThemeDB.fallback_font = font
 
 
+func _load_best() -> void:
+	var f := FileAccess.open(BEST_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var d: Variant = JSON.parse_string(f.get_as_text())
+	if d is Dictionary:
+		best = int(d.get("明かり", 0))
+
+
+func _save_best() -> void:
+	var f := FileAccess.open(BEST_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"明かり": best}))
+
+
 func _reset() -> void:
 	time_s = 0.0
 	hitstop = 0.0
@@ -187,9 +227,9 @@ func _reset() -> void:
 	xp_need = _xp_for(level)
 	pending_levelups = 0
 	kills = 0
-	lv = {"voice": 1, "mic": 0, "volume": 0, "fast": 0, "antenna": 0, "sneaker": 0, "breakfast": 0}
-	voice_cd = 0.6
-	mic_cd = 1.0
+	lv = {"sword": 1, "word": 0, "might": 0, "haste": 0, "star": 0, "boots": 0, "breakfast": 0}
+	word_cd = 0.6
+	sword_cd = 0.4
 	bullets.clear()
 	swings.clear()
 	e_pos.clear()
@@ -202,8 +242,21 @@ func _reset() -> void:
 	spawn_cd = 0.3
 	boss_spawned = false
 	g_pos.clear()
+	g_vel.clear()
 	g_fly.clear()
 	fx.clear()
+	slow_t = 0.0
+	zoom_t = 0.0
+	chain = 0
+	chain_t = 0.0
+	burst = 0
+	burst_t = 0.0
+	burst_shown = 0
+	pick_step = 0
+	pick_t = 0.0
+	levelup_wait = 0.0
+	hurt_t = 0.0
+	cutin_t = 0.0
 	m_pos = Vector2(-18, 8)
 	var n := int(Params.sub("むい", "追従の遅れフレーム"))
 	m_hist.resize(maxi(n, 1))
@@ -230,13 +283,28 @@ func _xp_for(l: int) -> int:
 	return int(Params.n("必要経験値の基本値") + l * Params.n("必要経験値の伸び"))
 
 
+## 演出の値（params.json の「演出」）。
+func _fxp(key: String) -> float:
+	return Params.sub("演出", key)
+
+
+func calm() -> bool:
+	return Params.flag("演出ひかえめ")
+
+
 # ---- 毎フレーム ----
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 30.0)
+	real_t += delta
+	sfx.enabled = Params.flag("効果音")
 	if autoplay:
 		_autoplay(delta)
-	_update_fx(delta)
+	var world_dt := delta * (slow_scale if slow_t > 0.0 else 1.0)
+	if state == State.PLAY or state == State.LEVELUP:
+		_update_fx(world_dt if hitstop <= 0.0 else 0.0)
+	else:
+		_update_fx(delta)
 	if state == State.PLAY:
 		if Input.is_action_just_pressed("poke"):
 			poke()
@@ -245,17 +313,38 @@ func _process(delta: float) -> void:
 		elif hitstop > 0.0:
 			hitstop -= delta
 		else:
-			_step(delta)
+			if slow_t > 0.0:
+				slow_t -= delta
+			_step(world_dt)
+			if levelup_wait > 0.0:
+				levelup_wait -= delta
+				if levelup_wait <= 0.0:
+					_open_levelup()
 	elif state == State.PAUSED and Input.is_action_just_pressed("pause"):
 		resume()
 	shake = maxf(0.0, shake - delta * 40.0)
-	cam.position = p_pos
-	if Params.flag("画面のゆれ") and shake > 0.0:
-		cam.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake
-	else:
-		cam.offset = Vector2.ZERO
+	hurt_t = maxf(0.0, hurt_t - delta)
+	cutin_t = maxf(0.0, cutin_t - delta)
+	_update_camera(delta)
 	view.refresh()
 	hud.refresh()
+
+
+func _update_camera(delta: float) -> void:
+	var target_zoom := 1.0
+	var target_pos := p_pos
+	if zoom_t > 0.0:
+		zoom_t -= delta
+		target_zoom = _fxp("ボス撃破の寄り")
+		target_pos = p_pos.lerp(zoom_focus, 0.6)
+	var k := 1.0 - pow(0.001, delta)
+	cam.zoom = cam.zoom.lerp(Vector2.ONE * target_zoom, k)
+	cam.position = cam.position.lerp(target_pos, k) if zoom_t > 0.0 or cam.zoom.x > 1.01 else p_pos
+	var amount := shake * (0.35 if calm() else 1.0)
+	if Params.flag("画面のゆれ") and amount > 0.0:
+		cam.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount
+	else:
+		cam.offset = Vector2.ZERO
 
 
 func _step(delta: float) -> void:
@@ -273,6 +362,7 @@ func _step(delta: float) -> void:
 	_update_gems(delta)
 	_contact_damage()
 	_cleanup_dead()
+	_update_chains(delta)
 	p_inv = maxf(0.0, p_inv - delta)
 	laugh_t = maxf(0.0, laugh_t - delta)
 	p_face_t -= delta
@@ -282,8 +372,26 @@ func _step(delta: float) -> void:
 		_end(false)
 	elif time_s >= Params.n("試作の長さ秒"):
 		_end(true)
-	elif pending_levelups > 0:
-		_open_levelup()
+	elif pending_levelups > 0 and levelup_wait <= 0.0:
+		_arm_levelup()
+
+
+## ゆっくりにする（設定で切れる）。
+func slow(seconds: float, scale: float) -> void:
+	if not Params.flag("ゆっくり演出"):
+		return
+	slow_t = maxf(slow_t, seconds)
+	slow_scale = scale
+
+
+## 光る演出は1秒に3回まで（企画書「安全の決まり」）。光ってよければ true。
+func can_flash() -> bool:
+	while not flash_log.is_empty() and real_t - flash_log[0] > 1.0:
+		flash_log.pop_front()
+	if flash_log.size() >= 3:
+		return false
+	flash_log.append(real_t)
+	return true
 
 
 # ---- りょぽん ----
@@ -292,7 +400,7 @@ func _move_player(delta: float) -> void:
 	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if stick_index != -1:
 		v = stick_vec
-	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["sneaker"]))
+	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["boots"]))
 	p_pos += v * speed * delta
 	if v.length() > 0.2:
 		p_dir = v.normalized()
@@ -304,7 +412,7 @@ func _set_face(face: String, t: float) -> void:
 	p_face_t = t
 
 
-## 電波強度。近いほど強く、近距離の半径の内側で最大、遠距離の半径で1倍。
+## 間合い。近いほど強く、近距離の半径の内側で最大、遠距離の半径で1倍。
 func signal_mult(dist: float) -> float:
 	var near := Params.n("近距離の半径")
 	var far := Params.n("遠距離の半径")
@@ -316,7 +424,7 @@ func signal_mult(dist: float) -> float:
 	return lerpf(top, 1.0, (dist - near) / (far - near))
 
 
-# ---- ノイズ ----
+# ---- 影 ----
 
 func _radius(t: int) -> float:
 	return rad[t]
@@ -324,30 +432,32 @@ func _radius(t: int) -> float:
 
 ## 毎フレーム何百回も読む値は、フレームの頭で写しておく（辞書を引く回数を減らす）。
 func _cache_params() -> void:
-	rad[ZAZA] = Params.sub("ザザ", "半径")
-	rad[BOSS] = Params.sub("大ザザ", "半径")
-	spd[ZAZA] = Params.sub("ザザ", "速さ")
-	spd[BOSS] = Params.sub("大ザザ", "速さ")
+	rad[IMP] = Params.sub("影小鬼", "半径")
+	rad[BOSS] = Params.sub("大影", "半径")
+	spd[IMP] = Params.sub("影小鬼", "速さ")
+	spd[BOSS] = Params.sub("大影", "速さ")
 
 
 func _spawn(delta: float) -> void:
 	spawn_cd -= delta
-	if not boss_spawned and time_s >= Params.sub("大ザザ", "出る秒"):
+	if not boss_spawned and time_s >= Params.sub("大影", "出る秒"):
 		boss_spawned = true
 		_add_enemy(BOSS, _spawn_point())
-		hud.announce("大ザザが来た")
+		hud.announce("大影が来た")
+		sfx.play("boss_come")
+		shake = maxf(shake, 4.0)
 	if spawn_cd > 0.0:
 		return
 	var row := _spawn_row()
 	spawn_cd = float(row.get("間隔", 1.0))
-	var cap := int(Params.n("ザザの上限"))
+	var cap := int(Params.n("影の上限"))
 	var count := int(row.get("一度に", 1))
 	if stress:
 		count = cap
 	for i in count:
 		if e_pos.size() >= cap:
 			break
-		_add_enemy(ZAZA, _spawn_point())
+		_add_enemy(IMP, _spawn_point())
 
 
 func _spawn_row() -> Dictionary:
@@ -367,17 +477,17 @@ func _spawn_point() -> Vector2:
 
 
 func _add_enemy(t: int, pos: Vector2) -> void:
-	var hp := Params.sub("大ザザ" if t == BOSS else "ザザ", "HP")
+	var hp := Params.sub("大影" if t == BOSS else "影小鬼", "HP")
 	e_pos.append(pos)
 	e_vel.append(Vector2.ZERO)
 	e_hp.append(hp)
 	e_max.append(hp)
 	e_type.append(t)
 	e_flash.append(0.0)
-	e_cd.append(Params.sub("大ザザ", "呼ぶ間隔"))
+	e_cd.append(Params.sub("大影", "呼ぶ間隔"))
 
 
-## 格子はりょぽんを中心にした GRID_W × GRID_W 升。外にいるノイズは端の升に入れる（距離は呼ぶ側で確かめる）。
+## 格子はりょぽんを中心にした GRID_W × GRID_W 升。外にいる影は端の升に入れる（距離は呼ぶ側で確かめる）。
 ## 毎フレーム数え上げで並べ直す（辞書を使わない）。
 func _cell_xy(pos: Vector2) -> Vector2i:
 	return Vector2i(clampi(floori((pos.x - grid_origin.x) / CELL), 0, GRID_W - 1), clampi(floori((pos.y - grid_origin.y) / CELL), 0, GRID_W - 1))
@@ -405,7 +515,7 @@ func _rebuild_grid() -> void:
 		cell_fill[k] += 1
 
 
-## pos から radius 以内にいそうなノイズの番号（格子で絞るだけなので、距離は呼ぶ側で確かめる）。
+## pos から radius 以内にいそうな影の番号（格子で絞るだけなので、距離は呼ぶ側で確かめる）。
 func query(pos: Vector2, radius: float) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var a := _cell_xy(pos - Vector2(radius, radius))
@@ -432,7 +542,7 @@ func _move_enemies(delta: float) -> void:
 			e_vel[i] = e_vel[i].move_toward(Vector2.ZERO, 900.0 * delta)
 		var push := Vector2.ZERO
 		# 重なりをほどく。重いので、3分の1ずつ順番のフレームで行い、そのぶん強めに押す
-		if t == ZAZA and i % 3 == parity:
+		if t == IMP and i % 3 == parity:
 			var r := rad[t]
 			var c := _cell_xy(pos)
 			for cy in range(maxi(c.y - 1, 0), mini(c.y + 2, GRID_W)):
@@ -454,21 +564,21 @@ func _move_enemies(delta: float) -> void:
 		if t == BOSS:
 			e_cd[i] -= delta
 			if e_cd[i] <= 0.0:
-				e_cd[i] = Params.sub("大ザザ", "呼ぶ間隔")
+				e_cd[i] = Params.sub("大影", "呼ぶ間隔")
 				boss_summons.append(e_pos[i])
 	for bp in boss_summons:
-		for k in int(Params.sub("大ザザ", "呼ぶ数")):
-			if e_pos.size() < int(Params.n("ザザの上限")):
-				_add_enemy(ZAZA, bp + Vector2.from_angle(rng.randf() * TAU) * 40.0)
+		for k in int(Params.sub("大影", "呼ぶ数")):
+			if e_pos.size() < int(Params.n("影の上限")):
+				_add_enemy(IMP, bp + Vector2.from_angle(rng.randf() * TAU) * 40.0)
 
 
 func hit_enemy(i: int, base: float, kb: Vector2) -> void:
 	if e_hp[i] <= 0.0:
 		return
 	var mult := signal_mult(e_pos[i].distance_to(p_pos))
-	var dmg := base * (1.0 + 0.1 * int(lv["volume"])) * mult
+	var dmg := base * (1.0 + 0.1 * int(lv["might"])) * mult
 	e_hp[i] -= dmg
-	e_flash[i] = 0.08
+	e_flash[i] = 0.09
 	var strong := mult >= Params.n("近距離の威力倍率") - 0.01
 	if e_type[i] == BOSS:
 		e_vel[i] += kb * 0.1
@@ -476,6 +586,8 @@ func hit_enemy(i: int, base: float, kb: Vector2) -> void:
 			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボスへの強打"))
 	else:
 		e_vel[i] += kb
+	if strong:
+		sfx.play("strong", 0, -8.0)
 	fx.append({"kind": "hit", "pos": e_pos[i], "t": 0.0, "life": 0.14 if strong else 0.1, "strong": strong})
 
 
@@ -491,17 +603,27 @@ func _cleanup_dead() -> void:
 		kills += 1
 		var pos := e_pos[i]
 		if e_type[i] == BOSS:
-			for k in int(Params.sub("大ザザ", "落とすかけら")):
-				_drop_gem(pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, 46.0))
-			fx.append({"kind": "boom", "pos": pos, "t": 0.0, "life": 0.6})
-			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボス撃破"))
-			shake = 8.0
-			hud.announce("大ザザを晴らした！")
+			_boss_killed(pos)
 		else:
-			_drop_gem(pos)
-			fx.append({"kind": "pop", "pos": pos, "t": 0.0, "life": 0.18})
+			_drop_gem(pos, Vector2.ZERO)
+			chain = mini(chain + 1, int(_fxp("連続の上限"))) if chain_t > 0.0 else 0
+			chain_t = _fxp("連続の受付秒")
+			burst += 1
+			burst_t = _fxp("大量撃破の受付秒")
+			sfx.play("kill", chain, -2.0)
+			if fx.size() < 500:
+				fx.append({"kind": "pop", "pos": pos, "t": 0.0, "life": 0.32, "seed": rng.randf() * TAU})
 		if pos.distance_to(p_pos) <= near:
 			_add_gauge(Params.sub("むい", "近距離撃破のきもち"))
+	var big := int(_fxp("大量撃破の数"))
+	if burst >= big and burst > burst_shown:
+		if burst_shown < big:
+			sfx.play("big")
+			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "大量撃破"))
+			shake = maxf(shake, 5.0)
+			fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.45, "r": 150.0, "col": WorldView.GLOW})
+		burst_shown = burst
+		hud.show_combo(burst)
 	dead.reverse()
 	for i in dead:
 		var last := e_pos.size() - 1
@@ -521,6 +643,33 @@ func _cleanup_dead() -> void:
 		e_cd.resize(last)
 
 
+func _boss_killed(pos: Vector2) -> void:
+	# かけらを噴水のように出す
+	for k in int(Params.sub("大影", "落とすかけら")):
+		_drop_gem(pos, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(90.0, 260.0))
+	fx.append({"kind": "boom", "pos": pos, "t": 0.0, "life": 0.9, "flash": can_flash()})
+	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボス撃破"))
+	slow(_fxp("ボス撃破のゆっくり秒"), _fxp("ボス撃破のゆっくり速さ"))
+	if Params.flag("ゆっくり演出"):
+		zoom_t = _fxp("ボス撃破のゆっくり秒") + 0.3
+		zoom_focus = pos
+	shake = 9.0
+	sfx.play("boss_kill")
+	hud.announce("大影を払った！")
+	_set_face("smile", 2.0)
+
+
+func _update_chains(delta: float) -> void:
+	chain_t = maxf(0.0, chain_t - delta)
+	burst_t -= delta
+	if burst_t <= 0.0:
+		burst = 0
+		burst_shown = 0
+	pick_t -= delta
+	if pick_t <= 0.0:
+		pick_step = 0
+
+
 func _contact_damage() -> void:
 	if p_inv > 0.0 or debug_invincible:
 		return
@@ -528,45 +677,48 @@ func _contact_damage() -> void:
 		var t: int = e_type[i]
 		var rr := PLAYER_R + _radius(t)
 		if e_pos[i].distance_squared_to(p_pos) < rr * rr:
-			p_hp -= Params.sub("大ザザ" if t == BOSS else "ザザ", "接触ダメージ")
+			p_hp -= Params.sub("大影" if t == BOSS else "影小鬼", "接触ダメージ")
 			p_inv = Params.n("被弾後の無敵秒")
 			_set_face("cry", 0.6)
 			shake = 5.0
+			hurt_t = 0.45
 			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "被弾"))
+			sfx.play("hurt")
 			return
 
 
 # ---- 武器 ----
 
 func _interval_mult() -> float:
-	var m := 1.0 - 0.08 * int(lv["fast"])
+	var m := 1.0 - 0.08 * int(lv["haste"])
 	if laugh_t > 0.0:
 		m *= 1.0 - Params.sub("むい", "笑いの間隔短縮")
 	return m
 
 
 func _weapons(delta: float) -> void:
-	voice_cd -= delta
-	if voice_cd <= 0.0:
-		var s := Upgrades.voice_stats(int(lv["voice"]))
-		var targets := _nearest(int(s["数"]), Params.sub("おはようボイス", "射程"))
-		if targets.is_empty():
-			voice_cd = 0.15
-		else:
-			var speed := Params.sub("おはようボイス", "弾速")
-			for k in int(s["数"]):
-				var ti: int = targets[k % targets.size()]
-				var dir := (e_pos[ti] - p_pos).normalized()
-				if k >= targets.size():
-					dir = dir.rotated(0.25 * (k - targets.size() + 1))
-				bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.6})
-			voice_cd = float(s["間隔"]) * _interval_mult()
-	if int(lv["mic"]) > 0:
-		mic_cd -= delta
-		if mic_cd <= 0.0:
-			var m := Upgrades.mic_stats(int(lv["mic"]))
-			_swing(m)
-			mic_cd = float(m["間隔"]) * _interval_mult()
+	sword_cd -= delta
+	if sword_cd <= 0.0:
+		var m := Upgrades.sword_stats(int(lv["sword"]))
+		_swing(m)
+		sword_cd = float(m["間隔"]) * _interval_mult()
+	if int(lv["word"]) > 0:
+		word_cd -= delta
+		if word_cd <= 0.0:
+			var s := Upgrades.word_stats(int(lv["word"]))
+			var targets := _nearest(int(s["数"]), Params.sub("言霊の光弾", "射程"))
+			if targets.is_empty():
+				word_cd = 0.15
+			else:
+				var speed := Params.sub("言霊の光弾", "弾速")
+				for k in int(s["数"]):
+					var ti: int = targets[k % targets.size()]
+					var dir := (e_pos[ti] - p_pos).normalized()
+					if k >= targets.size():
+						dir = dir.rotated(0.25 * (k - targets.size() + 1))
+					bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.6})
+				sfx.play("voice", 0, -10.0)
+				word_cd = float(s["間隔"]) * _interval_mult()
 
 
 func _nearest(count: int, max_dist: float) -> Array:
@@ -586,7 +738,8 @@ func _nearest(count: int, max_dist: float) -> Array:
 func _swing(m: Dictionary) -> void:
 	var reach := float(m["届く距離"])
 	var half := deg_to_rad(float(m["角度"])) * 0.5
-	var push := Params.sub("マイクスイング", "押し返し")
+	var push := Params.sub("大剣", "押し返し")
+	var hits := 0
 	for i in query(p_pos, reach + 30.0):
 		var off: Vector2 = e_pos[i] - p_pos
 		if off.length() > reach + _radius(e_type[i]):
@@ -594,11 +747,15 @@ func _swing(m: Dictionary) -> void:
 		if absf(p_dir.angle_to(off)) > half and off.length() > PLAYER_R + _radius(e_type[i]):
 			continue
 		hit_enemy(i, float(m["威力"]), off.normalized() * push)
-	swings.append({"dir": p_dir, "reach": reach, "half": half, "t": 0.0, "life": 0.18})
+		hits += 1
+	# 振るたびに向きを入れ替え、往復で切っているように見せる
+	swing_flip = -swing_flip
+	swings.append({"dir": p_dir, "reach": reach, "half": half, "t": 0.0, "life": 0.22, "flip": swing_flip, "hits": hits})
+	sfx.play("slash", 0, -4.0 if hits > 0 else -9.0)
 
 
 func _update_bullets(delta: float) -> void:
-	var r := Params.sub("おはようボイス", "半径")
+	var r := Params.sub("言霊の光弾", "半径")
 	var keep: Array = []
 	for b in bullets:
 		b["pos"] += b["vel"] * delta
@@ -628,28 +785,31 @@ func _update_swings(delta: float) -> void:
 	swings = keep
 
 
-# ---- 電波のかけら ----
+# ---- 灯のかけら ----
 
-func _drop_gem(pos: Vector2) -> void:
+func _drop_gem(pos: Vector2, vel: Vector2) -> void:
 	g_pos.append(pos)
+	g_vel.append(vel)
 	g_fly.append(0)
 
 
 func _update_gems(delta: float) -> void:
-	var magnet := Params.n("拾う半径") * (1.0 + 0.3 * int(lv["antenna"]))
+	var magnet := Params.n("拾う半径") * (1.0 + 0.3 * int(lv["star"]))
 	var speed := Params.n("かけらの飛ぶ速さ")
 	var i := g_pos.size() - 1
 	while i >= 0:
 		var gp := g_pos[i]
-		var got := false
-		if g_fly[i] == 1 or gp.distance_to(p_pos) < magnet:
+		var gv := g_vel[i]
+		if gv != Vector2.ZERO:
+			gp += gv * delta
+			g_vel[i] = gv.move_toward(Vector2.ZERO, 420.0 * delta)
+		elif g_fly[i] == 1 or gp.distance_to(p_pos) < magnet:
 			g_fly[i] = 1
 			gp = gp.move_toward(p_pos, speed * delta)
-			g_pos[i] = gp
-		if gp.distance_to(p_pos) < PLAYER_R + 2.0 or gp.distance_to(m_pos) < MUI_R + 4.0:
-			got = true
-		if got:
+		g_pos[i] = gp
+		if gv == Vector2.ZERO and (gp.distance_to(p_pos) < PLAYER_R + 2.0 or gp.distance_to(m_pos) < MUI_R + 4.0):
 			g_pos.remove_at(i)
+			g_vel.remove_at(i)
 			g_fly.remove_at(i)
 			_collect_gem()
 		i -= 1
@@ -657,6 +817,10 @@ func _update_gems(delta: float) -> void:
 
 func _collect_gem() -> void:
 	xp += 1
+	pick_step = pick_step + 1 if pick_t > 0.0 else 0
+	pick_t = _fxp("回収の音階が戻る秒")
+	sfx.play("pick", pick_step % Sfx.PENTA.size(), -6.0)
+	hud.xp_pulse()
 	_add_gauge(Params.sub("むい", "かけら1つのきもち"))
 	while xp >= xp_need:
 		xp -= xp_need
@@ -667,7 +831,18 @@ func _collect_gem() -> void:
 
 # ---- レベルアップ ----
 
+## 世界が一瞬ゆっくりになってから、カードを出す。
+func _arm_levelup() -> void:
+	levelup_wait = _fxp("レベルアップのゆっくり秒")
+	slow(levelup_wait, _fxp("ゆっくりの速さ"))
+	sfx.play("levelup")
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.5, "r": 90.0, "col": WorldView.GLOW})
+	_set_face("smile", 1.0)
+
+
 func _open_levelup() -> void:
+	if state != State.PLAY:
+		return
 	var cands := Upgrades.candidates(lv)
 	cands.shuffle()
 	options = cands.slice(0, 3)
@@ -676,12 +851,11 @@ func _open_levelup() -> void:
 		p_hp = minf(p_max_hp, p_hp + 30.0)
 		return
 	state = State.LEVELUP
-	_set_face("smile", 1.0)
 	hud.show_levelup(options)
 
 
 func choose(index: int) -> void:
-	if state != State.LEVELUP or index < 0 or index >= options.size():
+	if state != State.LEVELUP or index < 0 or index >= options.size() or not hud.cards_ready():
 		return
 	var key: String = options[index]
 	lv[key] = int(lv[key]) + 1
@@ -689,11 +863,20 @@ func choose(index: int) -> void:
 		p_max_hp += 20.0
 		p_hp = minf(p_max_hp, p_hp + 20.0)
 	pending_levelups -= 1
+	sfx.play("choose")
 	if pending_levelups > 0:
 		_open_levelup()
-	else:
-		state = State.PLAY
-		hud.show_play()
+		return
+	state = State.PLAY
+	hud.show_play()
+	# 選んだ瞬間、まわりの影を押し返す
+	var r := _fxp("選んだときの押し返し半径")
+	var push := _fxp("選んだときの押し返し")
+	for i in query(p_pos, r):
+		var off: Vector2 = e_pos[i] - p_pos
+		if off.length() < r and e_type[i] != BOSS:
+			e_vel[i] += off.normalized() * push
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.GLOW})
 
 
 # ---- むいちゃん ----
@@ -705,6 +888,7 @@ func _add_gauge(v: float) -> void:
 	if m_gauge >= Params.sub("むい", "ゲージ満タン"):
 		m_gauge = Params.sub("むい", "ゲージ満タン")
 		m_ready = true
+		sfx.play("ready")
 		_say("（いけるよ！）", 1.4)
 
 
@@ -719,18 +903,18 @@ func _update_mui(delta: float) -> void:
 	var target := m_hist[m_hist_i] + Vector2(-6, 6)
 	# 近くのかけらを拾いに跳ねていく（りょぽんから離れすぎない範囲で）
 	var reach := Params.sub("むい", "拾いに行く半径")
-	var best := -1
+	var best_k := -1
 	var best_d := reach
 	for k in g_pos.size():
 		var d := g_pos[k].distance_to(m_pos)
 		if d < best_d and g_pos[k].distance_to(p_pos) < 150.0:
 			best_d = d
-			best = k
-	if best != -1:
-		target = g_pos[best]
+			best_k = k
+	if best_k != -1:
+		target = g_pos[best_k]
 	var speed := Params.n("移動速度") * 1.3
 	var to := target - m_pos
-	if best == -1 and m_pos.distance_to(p_pos) < 24.0 and to.length() < 30.0:
+	if best_k == -1 and m_pos.distance_to(p_pos) < 24.0 and to.length() < 30.0:
 		to = Vector2.ZERO
 	if to.length() > 1.0:
 		m_pos += to.normalized() * minf(to.length(), speed * delta)
@@ -739,24 +923,32 @@ func _update_mui(delta: float) -> void:
 	m_bubble_t -= delta
 	m_face_t -= delta
 	if m_ready:
-		var near_count := 0
-		var r := Params.sub("むい", "驚きの半径")
-		for i in query(p_pos, r):
-			if e_pos[i].distance_squared_to(p_pos) < r * r:
-				near_count += 1
-		m_face = "surprise" if near_count >= int(Params.sub("むい", "驚きの数")) else "smile"
+		m_face = _ready_face()
 	elif m_face_t <= 0.0:
 		m_face = "neutral"
+
+
+## ゲージが満タンのときの顔。まわりに影が多ければ驚き、少なければ笑い。
+func _ready_face() -> String:
+	var near_count := 0
+	var r := Params.sub("むい", "驚きの半径")
+	for i in query(p_pos, r):
+		if e_pos[i].distance_squared_to(p_pos) < r * r:
+			near_count += 1
+	return "surprise" if near_count >= int(Params.sub("むい", "驚きの数")) else "smile"
 
 
 func poke() -> void:
 	if state != State.PLAY:
 		return
+	# 前のフレームの格子は、倒した影を消したあとの番号とずれているので作り直す
+	_rebuild_grid()
 	m_jump = 1.0
 	if not m_ready:
 		_say("（まだだよ）", 0.9)
+		sfx.play("poke_no", 0, -4.0)
 		return
-	var used := m_face
+	var used := _ready_face()
 	if used == "surprise":
 		var r := Params.sub("むい", "驚きの効果半径")
 		var dmg := Params.sub("むい", "驚きの威力")
@@ -765,12 +957,17 @@ func poke() -> void:
 			var off: Vector2 = e_pos[i] - p_pos
 			if off.length() < r:
 				hit_enemy(i, dmg, off.normalized() * push)
-		fx.append({"kind": "wave", "pos": p_pos, "t": 0.0, "life": 0.35, "r": r})
+		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.MUI})
 		_say("（わっ！）", 1.2)
+		sfx.play("poke_surprise")
+		shake = maxf(shake, 6.0)
 	else:
 		laugh_t = Params.sub("むい", "笑いの秒")
 		fx.append({"kind": "notes", "pos": m_pos, "t": 0.0, "life": 0.8})
 		_say("（あはは！）", 1.2)
+		sfx.play("poke_laugh")
+	cutin_t = 0.7
+	cutin_face = used
 	m_face = used
 	m_face_t = 1.2
 	m_gauge = 0.0
@@ -817,13 +1014,21 @@ func _end(cleared: bool) -> void:
 	state = State.RESULT
 	stick_index = -1
 	stick_vec = Vector2.ZERO
+	slow_t = 0.0
+	zoom_t = 0.0
 	if not cleared:
 		_set_face("void", 99.0)
-	hud.show_result(cleared, time_s, level, listeners())
+		sfx.play("lose")
+	var score := lights()
+	var new_best := score > best
+	if new_best:
+		best = score
+		_save_best()
+	hud.show_result(cleared, time_s, level, score, new_best)
 
 
-## スコアはリスナー数として見せる（晴らしたぶん聴いてくれる人が増えた、という言い方）。
-func listeners() -> int:
+## スコアは灯した明かりの数として見せる（払った影の分だけ森の明かりが戻る、という言い方）。
+func lights() -> int:
 	return kills * 3 + level * 20 + int(time_s)
 
 
@@ -833,11 +1038,12 @@ func _notification(what: int) -> void:
 
 
 func _autoplay(delta: float) -> void:
+	_autoplay_shot()
 	if state == State.LEVELUP:
 		choose(0)
 	elif state == State.PAUSED:
 		resume()
-	elif state == State.RESULT:
+	elif state == State.RESULT and not "--shot" in OS.get_cmdline_user_args():
 		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f" % [time_s, level, kills, p_hp])
 		get_tree().quit()
 		return
@@ -850,7 +1056,17 @@ func _autoplay(delta: float) -> void:
 	autoplay_log += delta
 	if autoplay_log >= 10.0:
 		autoplay_log = 0.0
-		print("t=%.0f level=%d kills=%d noise=%d hp=%.0f fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, Engine.get_frames_per_second()])
+		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f fx=%d fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, fx.size(), Engine.get_frames_per_second()])
+
+
+## 確かめる用: -- --autoplay --shot 秒 パス で、起動からその秒の画面を PNG に書いて終わる（窓を出して動かすとき）。
+func _autoplay_shot() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--shot")
+	if i < 0 or i + 2 >= args.size() or real_t < float(args[i + 1]):
+		return
+	get_viewport().get_texture().get_image().save_png(args[i + 2])
+	get_tree().quit()
 
 
 # ---- 入力（タッチとデバッグ） ----
