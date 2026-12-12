@@ -328,9 +328,9 @@ func _draw_boss_bars() -> void:
 		var hit := g.e_flash[i] > 0.0
 		draw_sprite(self, "boss", int(g.real_t * 3.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else Color.WHITE)
 		var r := g.rad[Game.BOSS]
-		var bw := 64.0
+		var bw := 40.0
 		var ratio: float = clampf(g.e_hp[i] / g.e_max[i], 0.0, 1.0)
-		var at := (p + Vector2(-bw / 2, -r - 18)).round()
+		var at := (p + Vector2(-bw / 2, -r - 8)).round()
 		draw_rect(Rect2(at, Vector2(bw, 4)), INK)
 		draw_rect(Rect2(at, Vector2(roundf(bw * ratio), 4)), SHADOW_RIM.lightened(0.3))
 

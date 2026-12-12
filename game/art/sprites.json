@@ -24,22 +24,26 @@
   "ryopon": {
    "frame_w": 16,
    "frame_h": 28,
-   "frames": 2
+   "frames": 2,
+   "source": "imported"
   },
   "mui": {
-   "frame_w": 14,
-   "frame_h": 16,
-   "frames": 2
+   "frame_w": 13,
+   "frame_h": 12,
+   "frames": 2,
+   "source": "imported"
   },
   "imp": {
-   "frame_w": 16,
-   "frame_h": 16,
-   "frames": 2
+   "frame_w": 22,
+   "frame_h": 21,
+   "frames": 2,
+   "source": "imported"
   },
   "boss": {
-   "frame_w": 44,
-   "frame_h": 40,
-   "frames": 2
+   "frame_w": 36,
+   "frame_h": 32,
+   "frames": 2,
+   "source": "imported"
   }
  }
 }

@@ -26,7 +26,15 @@ Asks a local vision model through Ollama (`http://127.0.0.1:11434`) a yes/no che
 python sprites.py
 ```
 
-Builds the game's sprites (りょぽん, むいちゃん, 影小鬼, 大影) from text grids into `game/art/`: one PNG strip per sprite with two frames side by side, and `sprites.json` with the frame sizes and the shared palette. One character is one art pixel. The big shadow is drawn from shapes at its own size, never by scaling the small one.
+Builds the game's sprites (りょぽん, むいちゃん, 影小鬼, 大影) from text grids, except those brought in by import_sprite.py, into `game/art/`: one PNG strip per sprite with two frames side by side, and `sprites.json` with the frame sizes and the shared palette. One character is one art pixel. The big shadow is drawn from shapes at its own size, never by scaling the small one.
+
+## import_sprite.py
+
+```powershell
+python import_sprite.py sheet.png ryopon
+```
+
+Brings a sheet drawn by an image model into the game: two frames side by side on a flat green (#00FF00) background, each dot drawn as a big square. It finds the dot size from the runs of equal colour (or takes it from `--dots`, the width of the first frame in dots, which also shrinks a sheet drawn too finely), reads the colour in the middle of every dot, keys out the green and merges only close colours, so small colours like eyes stay. One dot of the sheet becomes one pixel of `game/art/<name>.png`; the entry in `sprites.json` is marked `imported` and sprites.py keeps it (`--all` draws everything from the grids again). `--preview` writes the sheet and the result side by side.
 
 ## dot_check.py
 

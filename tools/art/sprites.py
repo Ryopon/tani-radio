@@ -255,10 +255,20 @@ def render(grid):
 
 
 def main():
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / 'game' / 'art'
+    args = [x for x in sys.argv[1:] if not x.startswith('--')]
+    out = Path(args[0]) if args else Path(__file__).resolve().parents[2] / 'game' / 'art'
     out.mkdir(parents=True, exist_ok=True)
     manifest = {'palette': PALETTE, 'sprites': {}}
+    # sprites brought in by import_sprite.py are kept (pass --all to draw every sprite from the grids again)
+    old = out / 'sprites.json'
+    if old.exists() and '--all' not in sys.argv:
+        for name, d in json.loads(old.read_text(encoding='utf-8'))['sprites'].items():
+            if d.get('source') == 'imported':
+                manifest['sprites'][name] = d
     for name, spec in SPRITES.items():
+        if name in manifest['sprites']:
+            print(f'{name}: kept the imported art')
+            continue
         frames = [render(f) for f in spec['frames']]
         sizes = {f.size for f in frames}
         if len(sizes) != 1:

@@ -1057,7 +1057,7 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|pause|result を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|pause|result|boss を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1077,6 +1077,10 @@ func _autoplay_shot() -> bool:
 			"result":
 				_end(true)
 				hud.result_t = 9.0
+			"boss":
+				# 大影をりょぽんの近くに呼ぶ（絵を確かめるため）
+				boss_spawned = true
+				_add_enemy(BOSS, p_pos + Vector2(70, -30))
 		# 画面が描き直されるまで数フレーム待つ
 		shot_wait = 4
 		return true
