@@ -6,7 +6,7 @@ The drawing is a black outline, beige ears and back, a white belly and two dot e
 transparent. Every pixel of the drawing is sorted into outline / beige / white / outside, then
 each sprite pixel takes the class that covers its area (the outline wins from a third, so lines
 stay unbroken). The eyes are found in the result and redrawn for each face:
-frame 0 as drawn, frame 1 smiling (あはは！), frame 2 surprised (わっ！).
+frame 0 as drawn (あはは！), frame 1 surprised (わっ！).
 Writes game/art/mui_cutin.png and its entry in sprites.json (marked imported, so sprites.py keeps it).
 """
 import argparse
@@ -82,7 +82,7 @@ def main():
     # the two eyes: the largest ink blobs enclosed by white
     eyes = find_eyes(cls)
     frames = []
-    for face in ('neutral', 'smile', 'surprise'):
+    for face in ('neutral', 'surprise'):
         c = cls.copy()
         for (y0, x0, y1, x1) in eyes:
             c[y0:y1 + 1, x0:x1 + 1][c[y0:y1 + 1, x0:x1 + 1] == 3] = 2
@@ -96,9 +96,9 @@ def main():
     Image.fromarray(strip).save(o / 'mui_cutin.png')
     man_path = o / 'sprites.json'
     man = json.loads(man_path.read_text(encoding='utf-8'))
-    man['sprites']['mui_cutin'] = {'frame_w': W, 'frame_h': H, 'frames': 3, 'source': 'imported'}
+    man['sprites']['mui_cutin'] = {'frame_w': W, 'frame_h': H, 'frames': len(frames), 'source': 'imported'}
     man_path.write_text(json.dumps(man, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print(f'mui_cutin: 3 frames of {W}x{H}, eyes at {eyes}')
+    print(f'mui_cutin: {len(frames)} frames of {W}x{H}, eyes at {eyes}')
 
 
 def find_eyes(cls):
@@ -145,16 +145,6 @@ def draw_eye(c, face, cy, cx, eh, ew):
             for x, ch in enumerate(row):
                 if ch == '#':
                     put(cy - 2 + y, cx - 1 + x)
-    elif face == 'smile':
-        # an upside-down U, two dots wider than the eye: ∩
-        half = ew // 2 + 1
-        top = cy - 1
-        for t in range(2):  # two dots thick, like the drawn lines
-            for x in range(-half + 1, half):
-                put(top + t, cx + x)
-            for x in (-half - t, half + t):
-                for y in range(1, 3):
-                    put(top + y + t, cx + x)
     elif face == 'surprise':
         # a bigger round eye, the same shape for both eyes
         shape = ['.##.', '####', '####', '####', '####', '.##.']

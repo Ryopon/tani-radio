@@ -42,7 +42,7 @@ Brings a sheet drawn by an image model into the game: two frames side by side on
 python cutin_sprite.py local/art_src/mui_cutin.png
 ```
 
-Makes the sprite of むいちゃん's cut-in from her line drawing (kept in `local/`, not in the repository): 80 pixels tall, four colours, three frames (as drawn, smiling, surprised). The outline wins a pixel from a third of its area, so lines stay unbroken; the eyes are found in the result and redrawn for each face.
+Makes the sprite of むいちゃん's cut-in from her line drawing (kept in `local/`, not in the repository): 80 pixels tall, four colours, two frames (as drawn, surprised). The outline wins a pixel from a third of its area, so lines stay unbroken; the eyes are found in the result and redrawn for each face.
 
 ## dot_check.py
 

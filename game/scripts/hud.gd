@@ -619,23 +619,23 @@ func _draw_vignette(size: Vector2) -> void:
 			overlay.draw_colored_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]), col)
 
 
-## つついたとき、むいちゃんの顔が画面の左下に大きく出る。
+## つついたとき、むいちゃんが画面の右下に大きく出る（右から滑り込み、言葉は左に出す）。
 func _draw_cutin(size: Vector2) -> void:
 	var t: float = 0.7 - g.cutin_t
 	var slide := clampf(t / 0.12, 0.0, 1.0)
 	var out := clampf(g.cutin_t / 0.15, 0.0, 1.0)
 	var r := 46.0
-	var p := Vector2(-r + (r + 70.0) * (1.0 - pow(1.0 - slide, 3.0)), size.y - 120.0)
+	var p := Vector2(size.x + r - (r + 70.0) * (1.0 - pow(1.0 - slide, 3.0)), size.y - 150.0).round()
 	var a := out
-	p = p.round()
-	overlay.draw_circle(p + Vector2(0, -18), r * 1.6, Color(1.0, 0.95, 0.8, 0.18 * a))
-	# 絵（game/art/mui_cutin.png）の3コマ: 0 ふつう、1 笑う、2 びっくり。拡大せずに描く
-	var frame := 2 if g.cutin_face == "surprise" else 1
-	g.view.draw_sprite(overlay, "mui_cutin", frame, p + Vector2(0, -18), false, Color(1, 1, 1, a))
+	overlay.draw_circle(p, r * 1.6, Color(1.0, 0.95, 0.8, 0.18 * a))
+	# 絵（game/art/mui_cutin.png）の2コマ: 0 ふつう、1 びっくり。拡大せずに描く
+	var frame := 1 if g.cutin_face == "surprise" else 0
+	g.view.draw_sprite(overlay, "mui_cutin", frame, p, false, Color(1, 1, 1, a))
 	var word := "わっ！" if g.cutin_face == "surprise" else "あはは！"
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
-	overlay.draw_string_outline(font, p + Vector2(r + 8, 8), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Color(DARK, a))
-	overlay.draw_string(font, p + Vector2(r + 8, 8), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(ACCENT, a))
+	var at := (p + Vector2(-r - 8 - font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x, 10)).round()
+	overlay.draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Color(DARK, a))
+	overlay.draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(ACCENT, a))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
