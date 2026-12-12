@@ -944,7 +944,6 @@ func poke() -> void:
 	else:
 		laugh_t = Params.sub("むい", "笑いの秒")
 		fx.append({"kind": "notes", "pos": m_pos, "t": 0.0, "life": 0.8})
-		sfx.play("poke_laugh")
 	cutin_t = 0.7
 	cutin_face = used
 	m_face = used
