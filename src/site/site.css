@@ -350,9 +350,21 @@
   }
 }
 
-/* ---------- サイドメニュー ---------- */
+/* ---------- サイドメニュー ----------
+ * 右から滑り出る。ずれた分（--menu-dx と、出入りの動き）だけ右端を切り取るので、右端より外には描かない。
+ * 広い画面では右端が列の右端になり、左右の無地の領域にメニューがはみ出さない。
+ * 指でずらす量は src/site/shell.ts が --menu-dx に入れる。動きで戻せるように型を登録しておく。 */
+
+@property --menu-dx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 
 .menu {
+  translate: var(--menu-dx) 0;
+  /* 左と上下は影のぶん広げる。 */
+  clip-path: inset(-80px var(--menu-dx) -80px -80px);
   width: 82vw;
   max-width: 380px;
   height: 100dvh;
@@ -377,12 +389,14 @@
 @keyframes menu-in {
   from {
     transform: translateX(100%);
+    clip-path: inset(-80px calc(var(--menu-dx) + 100%) -80px -80px);
   }
 }
 
 @keyframes menu-out {
   to {
     transform: translateX(100%);
+    clip-path: inset(-80px calc(var(--menu-dx) + 100%) -80px -80px);
   }
 }
 
@@ -532,7 +546,7 @@
 
 /* ---------- 広い画面（PC、タブレット） ----------
  * スマホの見た目を正とする（docs/ui-design.md）。画面がスマホより横に広いときは、番組をスマホの縦横比（390×844）の列に収めて
- * 真ん中に置き、左右には今の回の背景をぼかして敷く。高さが低い画面（スマホの横向き）は、今までどおり全面に出す。 */
+ * 真ん中に置く。左右は無地にして、左下の隅に番組名を小さく置くだけにする。高さが低い画面（スマホの横向き）は、今までどおり全面に出す。 */
 
 .site-backdrop {
   display: none;
@@ -542,40 +556,59 @@
   :root {
     --app-w: min(100vw, calc(100dvh * 390 / 844));
     --app-side: calc((100vw - var(--app-w)) / 2);
+    --side: #e6e6e3;
+    --side-ink: #8a8e8c;
   }
 
   html,
   body {
-    background: #1d1f20;
+    background: var(--side);
   }
 
   .site {
     inset: 0 auto 0 var(--app-side);
     width: var(--app-w);
-    box-shadow: 0 0 80px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.1);
   }
 
   .site-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    overflow: hidden;
-    background: #1d1f20;
+    background: var(--side);
   }
 
-  .site-backdrop img {
+  /* 番組名は左の領域の左下の隅に、ロゴと並べて控えめに。領域が狭いときは「わくてく」と「たにらじお！」で折り返す。 */
+  .site-mark {
     position: absolute;
-    inset: -80px;
-    width: calc(100% + 160px);
-    height: calc(100% + 160px);
-    object-fit: cover;
-    filter: blur(48px) saturate(1.15) brightness(0.72);
-    opacity: 0;
-    transition: opacity 0.6s var(--ease);
+    left: 32px;
+    bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(var(--app-side) - 64px);
+    color: var(--side-ink);
   }
 
-  .site-backdrop img.ready {
-    opacity: 1;
+  .site-mark .logo {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    color: var(--side-ink);
+  }
+
+  .site-mark-name {
+    margin: 0;
+    font-family: var(--wordmark);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  .site-mark-name span {
+    display: inline-block;
+    white-space: nowrap;
   }
 
   /* 下から出る面とサイドメニューは画面の最前面（top layer）に出るので、列の幅と位置に合わせ直す。 */
@@ -586,6 +619,17 @@
   .menu {
     width: calc(var(--app-w) * 0.82);
     margin-right: var(--app-side);
+  }
+}
+
+@media (min-aspect-ratio: 390/844) and (min-width: 600px) and (min-height: 560px) and (prefers-color-scheme: dark) {
+  :root {
+    --side: #0f1011;
+    --side-ink: #5d6160;
+  }
+
+  .site {
+    box-shadow: 0 0 48px rgba(0, 0, 0, 0.5);
   }
 }
 

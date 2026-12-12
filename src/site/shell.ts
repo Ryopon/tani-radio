@@ -312,6 +312,7 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
   menu.addEventListener('click', (event) => {
     if (event.target === menu) closeMenu();
   });
+  menu.addEventListener('close', () => menu.style.removeProperty('--menu-dx'));
   /** シェアの面を開く。番組の画面ではその回を、アーカイブでは番組そのものをシェアする。 */
   function openShare(): void {
     if (player) {
@@ -381,27 +382,13 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     latestSlot.hidden = false;
   }
 
-  // PC など横に広い画面では、番組をスマホの縦横比の列に収め、左右には今の回の背景をぼかして敷く（site.css の「広い画面」）。
+  // PC など横に広い画面では、番組をスマホの縦横比の列に収め、左右は無地にして端に番組名だけを置く（site.css の「広い画面」）。
   const backdrop = h('div', 'site-backdrop', '', { 'aria-hidden': 'true' });
-  let backdropUrl: string | undefined;
-  const setBackdrop = (url: string | undefined): void => {
-    if (!url || url === backdropUrl) return;
-    backdropUrl = url;
-    const img = h('img', '', '', { alt: '', decoding: 'async' });
-    img.addEventListener('load', () => {
-      if (backdropUrl !== url) return;
-      img.classList.add('ready');
-      const old = [...backdrop.children].filter((el) => el !== img);
-      window.setTimeout(() => old.forEach((el) => el.remove()), 700);
-    });
-    img.src = url;
-    backdrop.append(img);
-  };
-  /** アーカイブを見ているあいだは、最新の回のサムネイル。 */
-  const backdropOfLatest = (): void => {
-    const latest = entries.filter(aired).at(-1);
-    if (latest) setBackdrop(thumbnailOf(latest, listUrl));
-  };
+  const markName = h('p', 'site-mark-name');
+  markName.append(h('span', '', 'わくてく'), ' ', h('span', '', 'たにらじお！'));
+  const mark = h('div', 'site-mark');
+  mark.append(logo(), markName);
+  backdrop.append(mark);
   root.parentElement?.insertBefore(backdrop, root);
 
   root.className = 'site';
@@ -535,9 +522,6 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     }
     player = next;
     setChrome(true);
-    // 背景の静止画（img/bg.webp）があればそれを、なければ一覧のサムネイルを敷く。
-    const stillImage = loaded.episode.tracks.scene?.find((seg) => seg.background)?.background;
-    setBackdrop((stillImage && safeUrl(stillImage, loaded.base)) || (entry ? thumbnailOf(entry, listUrl) : undefined));
     root.insertBefore(next.el, letterSheet.dialog);
     previous?.destroy();
     document.title = `${loaded.episode.title} | ${SITE_TITLE}`;
@@ -571,7 +555,6 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     // 縮んでいるあいだは触らせない（中のエンジンは受け継いだ pointer-events を断ち切っているので、inert で止める）。
     closing.el.inert = true;
     archive.refresh();
-    backdropOfLatest();
     const target = archive.reveal(closing.episode.date);
     setDim(0, 400);
     let finished = false;
@@ -658,7 +641,8 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
         gesture.locked = true;
       }
       event.preventDefault();
-      if (gesture.kind === 'menu') menu.style.translate = `${Math.max(0, dx)}px 0`;
+      // ずらす量は CSS の変数で渡す。メニューはこの量だけ右へずれ、列の外へ出た分は切り取られる（site.css の「サイドメニュー」）。
+      if (gesture.kind === 'menu') menu.style.setProperty('--menu-dx', `${Math.max(0, dx)}px`);
       if (gesture.kind === 'dismiss' && player) {
         const d = Math.max(0, dy);
         player.el.style.transform = `translateY(${d}px) scale(${1 - Math.min(d / 2400, 0.12)})`;
@@ -677,8 +661,8 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
     if (g.kind === 'menu') {
       if (g.dx >= EDGE_OPEN) closeMenu();
       else {
-        menu.animate([{ translate: menu.style.translate }, { translate: '0 0' }], { duration: 200, easing: EASE });
-        menu.style.translate = '';
+        menu.animate([{ '--menu-dx': menu.style.getPropertyValue('--menu-dx') }, { '--menu-dx': '0px' }], { duration: 200, easing: EASE });
+        menu.style.removeProperty('--menu-dx');
       }
     }
     if (g.kind === 'dismiss' && player) {
@@ -700,7 +684,6 @@ export function startSite(root: HTMLElement, config: SiteConfig): void {
       entries = list;
       archive.setEntries(list, listUrl);
       renderLatest();
-      if (!player) backdropOfLatest();
     })
     .catch((error: unknown) => {
       console.error(error);
