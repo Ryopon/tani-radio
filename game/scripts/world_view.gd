@@ -305,7 +305,6 @@ func _draw() -> void:
 	_draw_ryopon()
 	_draw_swings()
 	_draw_fx()
-	_draw_bubble()
 
 
 func _draw_gems(c: CanvasItem, cull: Rect2) -> void:
@@ -494,17 +493,3 @@ func _draw_fx() -> void:
 				for n in 3:
 					var q := p + Vector2(-10 + n * 10, -14 - 26 * k - n * 4)
 					draw_string(font, q, "♪", HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(WORD_LAUGH, 1.0 - k))
-
-
-func _draw_bubble() -> void:
-	if g.m_bubble_t <= 0.0 or g.m_bubble == "":
-		return
-	var font: Font = g.font if g.font else ThemeDB.fallback_font
-	var size := 13
-	var text: String = g.m_bubble
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var p := _mui_draw_pos() + Vector2(0, -30)
-	var box := Rect2(p + Vector2(-w / 2 - 6, -15), Vector2(w + 12, 21))
-	draw_rect(box, Color(1, 1, 1, 0.92))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 6), p + Vector2(4, 6), p + Vector2(0, 11)]), Color(1, 1, 1, 0.92))
-	draw_string(font, Vector2(box.position.x + 6, p.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, INK)

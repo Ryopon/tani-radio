@@ -98,8 +98,6 @@ var m_gauge := 0.0
 var m_ready := false
 var m_face := "neutral"
 var m_face_t := 0.0
-var m_bubble := ""
-var m_bubble_t := 0.0
 var m_hop := 0.0
 var m_jump := 0.0
 var laugh_t := 0.0
@@ -269,8 +267,6 @@ func _reset() -> void:
 	m_ready = false
 	m_face = "neutral"
 	m_face_t = 0.0
-	m_bubble = ""
-	m_bubble_t = 0.0
 	laugh_t = 0.0
 	stick_index = -1
 	stick_vec = Vector2.ZERO
@@ -882,12 +878,6 @@ func _add_gauge(v: float) -> void:
 		m_gauge = Params.sub("むい", "ゲージ満タン")
 		m_ready = true
 		sfx.play("ready")
-		_say("（いけるよ！）", 1.4)
-
-
-func _say(text: String, t: float) -> void:
-	m_bubble = text
-	m_bubble_t = t
 
 
 func _update_mui(delta: float) -> void:
@@ -913,7 +903,6 @@ func _update_mui(delta: float) -> void:
 		m_pos += to.normalized() * minf(to.length(), speed * delta)
 		m_hop += delta * 14.0
 	m_jump = maxf(0.0, m_jump - delta * 3.0)
-	m_bubble_t -= delta
 	m_face_t -= delta
 	if m_ready:
 		m_face = _ready_face()
@@ -938,7 +927,6 @@ func poke() -> void:
 	_rebuild_grid()
 	m_jump = 1.0
 	if not m_ready:
-		_say("（まだだよ）", 0.9)
 		sfx.play("poke_no", 0, -4.0)
 		return
 	var used := _ready_face()
@@ -951,13 +939,11 @@ func poke() -> void:
 			if off.length() < r:
 				hit_enemy(i, dmg, off.normalized() * push)
 		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.MUI})
-		_say("（わっ！）", 1.2)
 		sfx.play("poke_surprise")
 		shake = maxf(shake, 6.0)
 	else:
 		laugh_t = Params.sub("むい", "笑いの秒")
 		fx.append({"kind": "notes", "pos": m_pos, "t": 0.0, "life": 0.8})
-		_say("（あはは！）", 1.2)
 		sfx.play("poke_laugh")
 	cutin_t = 0.7
 	cutin_face = used

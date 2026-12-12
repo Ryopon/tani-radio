@@ -619,7 +619,7 @@ func _draw_vignette(size: Vector2) -> void:
 			overlay.draw_colored_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]), col)
 
 
-## つついたとき、むいちゃんが画面の右下に大きく出る（右から滑り込み、言葉は左に出す）。
+## つついたとき、むいちゃんが画面の右下に大きく出る（右から滑り込む）。むいちゃんは喋らない。
 func _draw_cutin(size: Vector2) -> void:
 	var t: float = 0.7 - g.cutin_t
 	var slide := clampf(t / 0.12, 0.0, 1.0)
@@ -631,11 +631,6 @@ func _draw_cutin(size: Vector2) -> void:
 	# 絵（game/art/mui_cutin.png）の2コマ: 0 ふつう、1 びっくり。拡大せずに描く
 	var frame := 1 if g.cutin_face == "surprise" else 0
 	g.view.draw_sprite(overlay, "mui_cutin", frame, p, false, Color(1, 1, 1, a))
-	var word := "わっ！" if g.cutin_face == "surprise" else "あはは！"
-	var font: Font = g.font if g.font else ThemeDB.fallback_font
-	var at := (p + Vector2(-r - 8 - font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x, 10)).round()
-	overlay.draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Color(DARK, a))
-	overlay.draw_string(font, at, word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(ACCENT, a))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
