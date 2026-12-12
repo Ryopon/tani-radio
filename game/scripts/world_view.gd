@@ -489,6 +489,16 @@ func _draw_fx() -> void:
 				var col2: Color = f["col"]
 				var e3 := 1.0 - pow(1.0 - k, 2.0)
 				draw_arc(p, rr * (0.2 + 0.8 * e3), 0.0, TAU, 64, Color(col2, 0.9 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0, false)
+			"num":
+				# ダメージの数字: ぽんと跳ねて上へ流れ、4段で消える。強打は大きく金色
+				var strong_n: bool = f["strong"]
+				var rise := floorf(-6.0 * k - (4.0 * sin(minf(k * 6.0, PI))))
+				var q := (p + Vector2(0, rise)).floor()
+				var a := 1.0 - floorf(maxf(0.0, k - 0.5) * 2.0 * 4.0) / 4.0
+				var txt := Upgrades.num(float(f["v"]))
+				var sz := 12 if strong_n else 9
+				draw_string_outline(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, 3, Color(0.04, 0.04, 0.08, a))
+				draw_string(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, Color(STRONG if strong_n else Color.WHITE, a))
 			"notes":
 				for n in 3:
 					var q := p + Vector2(-10 + n * 10, -14 - 26 * k - n * 4)

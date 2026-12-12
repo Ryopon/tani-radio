@@ -69,7 +69,9 @@ npm.cmd run game:serve
 & $env:GODOT --headless --path game --fixed-fps 60 -- --autoplay --invincible
 ```
 
-窓を出して動かし、起動から決めた秒の画面を PNG に書き出すこともできます（`--shot 秒 パス`）。基準の解像度の絵と、窓に映った絵（`*_window.png`）の2枚を書きます。`--screen title|levelup|pause|result|boss|cutin|cutin2` を足すと、その画面を出してから（boss は大影を近くに呼んでから）撮ります。窓に映った絵は画面から読むので、撮る間はゲームの窓の上にほかの窓を重ねないでください。
+10秒ごとに、りょぽんの威力の倍率（power）、影の硬さの倍率（hp_scale）とその比（ratio）、灯した明かりを書きます。終わりにはカードのレアリティが何枚出たかも書きます。`--endless` を足すと5:00の夜明けで延長戦に進み、`--until 秒` でその秒に終えます（数字の伸びを確かめるとき）。
+
+窓を出して動かし、起動から決めた秒の画面を PNG に書き出すこともできます（`--shot 秒 パス`）。基準の解像度の絵と、窓に映った絵（`*_window.png`）の2枚を書きます。`--screen title|levelup|legendary|dawn|pause|result|boss|cutin|cutin2` を足すと、その画面を出してから（boss は大影を近くに呼んでから、legendary は3つのレアリティのカードを並べてから）撮ります。窓に映った絵は画面から読むので、撮る間はゲームの窓の上にほかの窓を重ねないでください。
 
 ```powershell
 & $env:GODOT --path game --audio-driver Dummy --fixed-fps 60 --resolution 960x960 -- --autoplay --invincible --shot 30 shot.png

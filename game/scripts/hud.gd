@@ -8,6 +8,11 @@ const SUB := Color("#b9bfd3")
 const ACCENT := Color("#ffd45c")
 const DARK := Color("#0b0d16")
 const CARD_GAP := 0.12
+## レアリティの色（企画書: 紫は使わない。色だけに頼らず、文字と縁の形でも分ける）。
+const TIER_COL := [Color("#b9bfd3"), Color("#5ec8ff"), Color("#ffc93c")]
+const TIER_FILL := [Color("#232838"), Color("#15314a"), Color("#4a3a1a")]
+## レア以上は、伏せたまま色の光を漏らしてからめくる（秒）。
+const TIER_WAIT := [0.0, 0.3, 0.75]
 
 var g: Game
 var root: Control
@@ -35,6 +40,16 @@ var level_buttons: Array[Button] = []
 var card_t := 0.0
 var cards_shown := 0
 var card_styles: Array = []
+var card_tiers: Array = []
+var card_text: Array = []
+var card_at: Array = []
+var card_burst: Array = []
+var fx_layer: Control
+var dawn_panel: Control
+var dawn_stats: Label
+var dawn_end_btn: Button
+var dawn_go_btn: Button
+var unit_seen := 0
 var pause_panel: Control
 var pause_resume_btn: Button
 var setting_buttons := {}
@@ -100,6 +115,14 @@ func _ready() -> void:
 	_build_levelup()
 	_build_pause()
 	_build_result()
+	_build_dawn()
+
+	# カードをめくる光はカードの上に描く
+	fx_layer = Control.new()
+	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx_layer.draw.connect(_draw_card_fx)
+	root.add_child(fx_layer)
 
 
 func _make_theme() -> Theme:
@@ -358,11 +381,44 @@ func _build_result() -> void:
 
 # ---- 画面の切り替え ----
 
+func _build_dawn() -> void:
+	var parts := _center_panel()
+	dawn_panel = parts[0]
+	var v: VBoxContainer = parts[1]
+	var t := _label("夜が明けた！", 22, ACCENT)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	dawn_stats = _label("", 16, TEXT)
+	v.add_child(dawn_stats)
+	dawn_go_btn = Button.new()
+	dawn_go_btn.text = "延長戦へ（影はもっと強い）"
+	dawn_go_btn.pressed.connect(func(): g.keep_going())
+	v.add_child(dawn_go_btn)
+	dawn_end_btn = Button.new()
+	dawn_end_btn.text = "ここで終える"
+	dawn_end_btn.pressed.connect(func(): g.finish_at_dawn())
+	v.add_child(dawn_end_btn)
+
+
 func _hide_panels() -> void:
 	title_panel.visible = false
 	level_panel.visible = false
 	pause_panel.visible = false
 	result_panel.visible = false
+	dawn_panel.visible = false
+
+
+func show_dawn() -> void:
+	_hide_panels()
+	_set_play_ui(false)
+	dawn_panel.visible = true
+	dawn_stats.text = "灯した明かり  %s\nレベル  %d\n\n延長戦では影が硬くなり続けます。\n明かりも、もっと大きく増えます。" % [Upgrades.num(g.lights()), g.level]
+	dawn_go_btn.disabled = true
+	dawn_end_btn.disabled = true
+	dawn_go_btn.grab_focus()
+	get_tree().create_timer(0.5).timeout.connect(func():
+		dawn_go_btn.disabled = false
+		dawn_end_btn.disabled = false)
 
 
 func show_title() -> void:
@@ -374,6 +430,8 @@ func show_title() -> void:
 
 
 func show_play() -> void:
+	if g.time_s <= 0.0:
+		unit_seen = 0
 	_hide_panels()
 	_set_play_ui(true)
 	var f := get_viewport().gui_get_focus_owner()
@@ -396,25 +454,46 @@ func show_levelup(options: Array) -> void:
 	level_title.text = "レベル %d！ 1つ選んでください" % g.level
 	card_t = 0.0
 	cards_shown = 0
+	card_tiers.clear()
+	card_text.clear()
+	card_at.clear()
+	card_burst.clear()
+	var at := 0.0
 	for i in level_buttons.size():
 		var b := level_buttons[i]
 		if i < options.size():
-			var key: String = options[i]
-			var rare := Upgrades.is_rare(key, g.lv)
-			b.text = "%d. %s\n%s" % [i + 1, Upgrades.card_title(key, g.lv), Upgrades.card_body(key, g.lv)]
-			b.set_meta("rare", rare)
-			for st in ["normal", "hover", "pressed", "disabled"]:
-				if rare:
-					var fill := Color("#4a3a1a") if st != "hover" else Color("#5c4a24")
-					b.add_theme_stylebox_override(st, pixel_box(fill, ACCENT))
-				else:
-					b.remove_theme_stylebox_override(st)
+			var o: Dictionary = options[i]
+			var tier: int = o["tier"]
+			at += CARD_GAP + TIER_WAIT[tier]
+			card_tiers.append(tier)
+			card_at.append(at)
+			card_burst.append(-1.0)
+			card_text.append("%d. %s\n%s" % [i + 1, Upgrades.card_title(o, g.lv), Upgrades.card_body(o, g.lv)])
+			# 伏せている間は、本文と同じ行数の空白で大きさをそろえる
+			b.text = "\n".repeat(card_text[i].count("\n")) + " "
+			_style_card(b, tier, true)
 			b.visible = true
 			b.modulate.a = 0.0
 			b.disabled = true
 		else:
 			b.visible = false
 	level_buttons[0].grab_focus()
+
+
+## カードの枠。ふつうは灰、レアは空色の二重縁、レジェンダリーは金の二重縁。伏せているときは暗い面に縁だけ。
+func _style_card(b: Button, tier: int, back: bool) -> void:
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		if st == "focus":
+			continue
+		var fill: Color = DARK if back else TIER_FILL[tier]
+		if st == "hover" and not back:
+			fill = fill.lightened(0.12)
+		if tier == 0 and not back:
+			b.remove_theme_stylebox_override(st)
+		else:
+			b.add_theme_stylebox_override(st, pixel_box(fill, TIER_COL[tier]))
+	b.add_theme_color_override("font_color", TEXT)
+	b.add_theme_color_override("font_disabled_color", TEXT if not back else SUB)
 
 
 func cards_ready() -> bool:
@@ -436,7 +515,7 @@ func show_result(cleared: bool, time_s: float, level: int, lights: int, new_best
 	_hide_panels()
 	_set_play_ui(false)
 	result_panel.visible = true
-	result_title.text = "夜明けまで、あと少し！（試作はここまで）" if cleared else "影にのまれてしまった……"
+	result_title.text = "夜明けまで生き延びた！" if cleared else ("延長戦、ここまで！" if g.extended else "影にのまれてしまった……")
 	result_data = {"time": time_s, "level": level, "lights": lights, "best": new_best}
 	result_t = 0.0
 	result_tick = -1
@@ -469,6 +548,15 @@ func show_combo(n: int) -> void:
 	combo_pop = 0.0 if g.calm() else 1.0
 
 
+## 明かりの桁の段（0: 1万未満、1: 万、2: 億、3: 兆、4: 京）。
+func _unit_of(v: int) -> int:
+	var u := 0
+	for lim in [10000, 100000000, 1000000000000, 10000000000000000]:
+		if v >= lim:
+			u += 1
+	return u
+
+
 func xp_pulse() -> void:
 	xp_flash = 0.12
 
@@ -481,7 +569,13 @@ func refresh() -> void:
 		var limit := Params.n("試作の長さ秒")
 		time_label.text = "%s / %s" % [_mmss(g.time_s), _mmss(limit)]
 		level_label.text = "Lv %d" % g.level
-		score_label.text = "明かり %s" % _comma(g.lights())
+		score_label.text = "明かり %s" % Upgrades.num(g.lights())
+		var unit := _unit_of(g.lights())
+		if unit > unit_seen:
+			unit_seen = unit
+			if unit >= 1:
+				announce("大台！ 明かり 1%s" % ["", "万", "億", "兆", "京"][unit])
+				g.sfx.play("best")
 		xp_bar.max_value = g.xp_need
 		xp_bar.value = g.xp
 		xp_flash = maxf(0.0, xp_flash - dt)
@@ -512,18 +606,87 @@ func refresh() -> void:
 
 func _reveal_cards(dt: float) -> void:
 	card_t += dt
-	for i in level_buttons.size():
+	for i in card_at.size():
+		var b := level_buttons[i]
+		var tier: int = card_tiers[i]
+		var open_at: float = card_at[i]
+		var back_at: float = open_at - float(TIER_WAIT[tier])
+		# 伏せた札が滑り込む
+		var k := clampf((card_t - (back_at - CARD_GAP)) / 0.12, 0.0, 1.0)
+		b.modulate.a = k
+		var x := (1.0 - k) * 24.0
+		# レジェンダリーは伏せている間、だんだん強く震える（1ドット単位）
+		if tier == 2 and card_t < open_at and card_t > back_at and not g.calm():
+			var amp: float = 1.0 + 2.0 * (card_t - back_at) / float(TIER_WAIT[2])
+			x += roundf(sin(card_t * 70.0) * amp)
+		b.position.x = roundf(x)
+		if card_t >= open_at and i >= cards_shown:
+			cards_shown = i + 1
+			b.text = card_text[i]
+			_style_card(b, tier, false)
+			b.disabled = false
+			card_burst[i] = 0.0
+			match tier:
+				2:
+					g.sfx.play("card_legend")
+					g.shake = maxf(g.shake, 3.0)
+				1:
+					g.sfx.play("card_new", 0, -2.0)
+				_:
+					g.sfx.play("card", 0, -3.0)
+		if card_burst[i] >= 0.0:
+			card_burst[i] += dt
+	fx_layer.queue_redraw()
+
+
+## めくる前に漏れる光と、めくった瞬間に飛び散るドット。すべて1ドットの四角で描く。
+func _draw_card_fx() -> void:
+	if g == null or not level_panel.visible:
+		return
+	var origin := fx_layer.get_global_rect().position
+	for i in card_at.size():
 		var b := level_buttons[i]
 		if not b.visible:
 			continue
-		var at := CARD_GAP * (i + 1)
-		var k := clampf((card_t - at) / 0.12, 0.0, 1.0)
-		b.modulate.a = k
-		b.position.x = (1.0 - k) * 24.0
-		if k > 0.0 and i >= cards_shown:
-			cards_shown = i + 1
-			b.disabled = false
-			g.sfx.play("card_new" if b.get_meta("rare", false) else "card", 0, -3.0)
+		var tier: int = card_tiers[i]
+		if tier == 0:
+			continue
+		var r := b.get_global_rect()
+		r.position -= origin
+		var col: Color = TIER_COL[tier]
+		var open_at: float = card_at[i]
+		var back_at: float = open_at - float(TIER_WAIT[tier])
+		if card_t >= back_at and card_t < open_at:
+			# 伏せた札の縁から、色の光が細い線で漏れる（4段の明るさで点滅はしない）
+			var p: float = (card_t - back_at) / float(TIER_WAIT[tier])
+			var n := 6 if tier == 1 else 12
+			for k in n:
+				var fx := r.position.x + 4.0 + floorf(fmod(k * 37.0 + card_t * 60.0, r.size.x - 8.0))
+				var ln := floorf(2.0 + 6.0 * p * (0.5 + 0.5 * sin(k * 2.3 + card_t * 9.0)))
+				var a := (floorf(p * 3.0) + 1.0) / 4.0
+				overlay_rect(Rect2(fx, r.position.y - ln, 1, ln), Color(col, a))
+				overlay_rect(Rect2(r.end.x - fx + r.position.x, r.end.y, 1, ln), Color(col, a))
+		var t: float = card_burst[i]
+		if t >= 0.0 and t < 0.6:
+			var e := 1.0 - pow(1.0 - t / 0.6, 2.0)
+			var c := r.get_center()
+			var count := 16 if tier == 1 else 40
+			if g.calm():
+				count /= 2
+			for k in count:
+				var ang := TAU * k / count + i
+				var sp := (0.6 + 0.4 * fmod(k * 0.618, 1.0)) * (r.size.x * 0.6 if tier == 2 else r.size.x * 0.4)
+				var q := (c + Vector2.from_angle(ang) * Vector2(1.0, 0.45) * sp * e).floor()
+				var sz := 2.0 if tier == 2 and k % 3 == 0 else 1.0
+				var cc := col if k % 4 != 0 else Color.WHITE
+				overlay_rect(Rect2(q, Vector2(sz, sz)), Color(cc, 1.0 - floorf(t / 0.6 * 4.0) / 4.0))
+			if tier == 2 and t < 0.1:
+				# めくった瞬間、札の上だけを白く（画面全体は光らせない）
+				overlay_rect(r.grow(-2), Color(1, 1, 1, 0.5))
+
+
+func overlay_rect(r: Rect2, c: Color) -> void:
+	fx_layer.draw_rect(r, c)
 
 
 ## 灯した明かりを数え上げる。桁が進むたびに鳴らし、終わったら自己ベストを出す。
@@ -532,12 +695,12 @@ func _count_up(dt: float) -> void:
 	var dur := 1.2
 	var k := clampf(result_t / dur, 0.0, 1.0)
 	var total: int = result_data["lights"]
-	var shown := int(float(total) * (1.0 - pow(1.0 - k, 2.0)))
+	var shown := float(total) * (1.0 - pow(1.0 - k, 2.0))
 	var tick := int(k * 16.0)
 	if tick != result_tick and k < 1.0:
 		result_tick = tick
 		g.sfx.play("tick", mini(tick, Sfx.PENTA.size() - 1), -6.0)
-	result_stats.text = "生き延びた時間  %s\nレベル  %d\n灯した明かり  %s" % [_mmss(result_data["time"]), result_data["level"], _comma(shown)]
+	result_stats.text = "生き延びた時間  %s\nレベル  %d\n灯した明かり  %s" % [_mmss(result_data["time"]), result_data["level"], Upgrades.num(shown)]
 	if k >= 1.0 and not result_done:
 		result_done = true
 		result_btn.text = "もう一回"

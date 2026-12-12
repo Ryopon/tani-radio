@@ -3,7 +3,7 @@ extends Node2D
 ## 試作のゲーム全体。状態はここに持ち、絵は WorldView、文字とボタンは Hud、音は Sfx が受け持つ。
 ## 影は数百体になるので、1体ずつノードにせず配列で持ち、格子で近いものだけを調べる。
 
-enum State { TITLE, PLAY, LEVELUP, PAUSED, RESULT }
+enum State { TITLE, PLAY, LEVELUP, PAUSED, RESULT, DAWN }
 
 const IMP := 0
 const BOSS := 1
@@ -40,6 +40,19 @@ var pending_levelups := 0
 var kills := 0
 var lv := {}
 var options: Array = []
+## レジェンダリーで付いた伝説の付与（キーが入っていれば付いている）。
+var legends := {}
+## レア以上が出なかった回数（天井）と、限界突破の数。
+var pity := 0
+var breaks := 0
+## 灯した明かり（スコア）。後半は億や兆まで増えるので int（64ビット）で持つ。
+var light_total := 0
+## 夜明け（試作の長さ）のあとも続けているか。おかわり（伝説）を使ったか。
+var extended := false
+var revived := false
+var swing2_t := -1.0
+var power_cache := 1.0
+var num_count := 0
 
 # 武器
 var word_cd := 0.6
@@ -230,6 +243,15 @@ func _reset() -> void:
 	pending_levelups = 0
 	kills = 0
 	lv = {"sword": 1, "word": 0, "might": 0, "haste": 0, "star": 0, "boots": 0, "breakfast": 0}
+	legends = {}
+	pity = 0
+	breaks = 0
+	light_total = 0
+	extended = false
+	revived = false
+	swing2_t = -1.0
+	num_count = 0
+	power_cache = 1.0
 	word_cd = 0.6
 	sword_cd = 0.4
 	bullets.clear()
@@ -360,10 +382,21 @@ func _step(delta: float) -> void:
 	p_face_t -= delta
 	if p_face_t <= 0.0:
 		p_face = "neutral"
+	if p_hp <= 0.0 and legends.has("breakfast") and not revived:
+		# 伝説「おかわり」: 1度だけ起き上がる
+		revived = true
+		p_hp = p_max_hp * 0.5
+		p_inv = 2.0
+		hud.announce("おかわり！")
+		sfx.play("levelup")
+		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 160.0, "col": WorldView.GLOW})
 	if p_hp <= 0.0:
 		_end(false)
-	elif time_s >= Params.n("試作の長さ秒"):
-		_end(true)
+	elif not extended and time_s >= Params.n("試作の長さ秒"):
+		if Params.sub("延長", "続けられる") > 0.0:
+			_dawn()
+		else:
+			_end(true)
 	elif pending_levelups > 0 and levelup_wait <= 0.0:
 		_arm_levelup()
 
@@ -392,7 +425,7 @@ func _move_player(delta: float) -> void:
 	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if stick_index != -1:
 		v = stick_vec
-	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["boots"]))
+	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["boots"])) * (1.25 if legends.has("boots") else 1.0)
 	p_pos += v * speed * delta
 	if v.length() > 0.2:
 		p_dir = v.normalized()
@@ -428,6 +461,29 @@ func _cache_params() -> void:
 	rad[BOSS] = Params.sub("大影", "半径")
 	spd[IMP] = Params.sub("影小鬼", "速さ")
 	spd[BOSS] = Params.sub("大影", "速さ")
+	power_cache = power()
+
+
+## りょぽんの威力の倍率。レベル1つごと、腕力1つごと、限界突破1つごとに掛け算で増える。
+func power() -> float:
+	var gr := Params.group("成長")
+	var m := pow(float(gr.get("レベルごとの威力", 1.25)), level - 1)
+	m *= pow(float(gr.get("腕力1つの威力", 1.12)), int(lv["might"]))
+	m *= pow(float(gr.get("限界突破の威力", 1.2)), breaks)
+	if legends.has("might"):
+		m *= 1.5
+	return m
+
+
+## 影の硬さの倍率。時間とともに掛け算で増える（1分ごとに「影のHPの伸び」倍、延長戦は「延長戦の影のHPの伸び」倍）。
+func hp_scale() -> float:
+	var start := Params.sub("成長", "影が硬くなり始める秒")
+	var dawn := Params.n("試作の長さ秒")
+	var m := pow(Params.sub("成長", "影のHPの伸び"), (clampf(time_s, start, maxf(start, dawn)) - start) / 60.0)
+	# 延長戦は、もっと速く硬くなる
+	if time_s > dawn:
+		m *= pow(Params.sub("成長", "延長戦の影のHPの伸び"), (time_s - dawn) / 60.0)
+	return m
 
 
 func _spawn(delta: float) -> void:
@@ -469,7 +525,7 @@ func _spawn_point() -> Vector2:
 
 
 func _add_enemy(t: int, pos: Vector2) -> void:
-	var hp := Params.sub("大影" if t == BOSS else "影小鬼", "HP")
+	var hp := Params.sub("大影" if t == BOSS else "影小鬼", "HP") * hp_scale()
 	e_pos.append(pos)
 	e_vel.append(Vector2.ZERO)
 	e_hp.append(hp)
@@ -568,13 +624,18 @@ func hit_enemy(i: int, base: float, kb: Vector2) -> void:
 	if e_hp[i] <= 0.0:
 		return
 	var mult := signal_mult(e_pos[i].distance_to(p_pos))
-	var dmg := base * (1.0 + 0.1 * int(lv["might"])) * mult
+	var dmg := base * power_cache * mult
 	e_hp[i] -= dmg
+	# ダメージの数字（多すぎると読めないので上限まで。強打は上限を少し超えても出す）
+	var strong_hit := mult >= Params.n("近距離の威力倍率") - 0.01
+	if num_count < int(Params.sub("成長", "数字の上限")) or (strong_hit and num_count < 60):
+		num_count += 1
+		fx.append({"kind": "num", "pos": e_pos[i] + Vector2(rng.randf_range(-4, 4), -10), "t": 0.0, "life": 0.7, "v": dmg, "strong": strong_hit})
 	e_flash[i] = 0.09
 	var strong := mult >= Params.n("近距離の威力倍率") - 0.01
 	if e_type[i] == BOSS:
 		e_vel[i] += kb * 0.1
-		if strong and dmg >= 20.0:
+		if strong and dmg >= e_max[i] * 0.02:
 			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボスへの強打"))
 	else:
 		e_vel[i] += kb
@@ -667,7 +728,7 @@ func _contact_damage() -> void:
 		var rr := PLAYER_R + _radius(t)
 		if e_pos[i].distance_squared_to(p_pos) < rr * rr:
 			p_hp -= Params.sub("大影" if t == BOSS else "影小鬼", "接触ダメージ")
-			p_inv = Params.n("被弾後の無敵秒")
+			p_inv = Params.n("被弾後の無敵秒") + (0.4 if legends.has("boots") else 0.0)
 			_set_face("cry", 0.6)
 			shake = 5.0
 			hurt_t = 0.45
@@ -680,6 +741,8 @@ func _contact_damage() -> void:
 
 func _interval_mult() -> float:
 	var m := 1.0 - 0.08 * int(lv["haste"])
+	if legends.has("haste"):
+		m *= 0.85
 	if laugh_t > 0.0:
 		m *= 1.0 - Params.sub("むい", "笑いの間隔短縮")
 	return m
@@ -691,6 +754,14 @@ func _weapons(delta: float) -> void:
 		var m := Upgrades.sword_stats(int(lv["sword"]))
 		_swing(m)
 		sword_cd = float(m["間隔"]) * _interval_mult()
+		if legends.has("sword"):
+			swing2_t = 0.13
+	if swing2_t > 0.0:
+		# 伝説「二の太刀」: 少し遅れて、反対向きにもう1回
+		swing2_t -= delta
+		if swing2_t <= 0.0:
+			swing2_t = -1.0
+			_swing(Upgrades.sword_stats(int(lv["sword"])))
 	if int(lv["word"]) > 0:
 		word_cd -= delta
 		if word_cd <= 0.0:
@@ -746,7 +817,21 @@ func _swing(m: Dictionary) -> void:
 func _update_bullets(delta: float) -> void:
 	var r := Params.sub("言霊の光弾", "半径")
 	var keep: Array = []
+	var homing := legends.has("word")
 	for b in bullets:
+		if homing:
+			# 伝説「追尾」: 近くの影へ向きを少しずつ曲げる
+			var best_i := -1
+			var best_d := 140.0 * 140.0
+			for j in query(b["pos"], 140.0):
+				var d2 := e_pos[j].distance_squared_to(b["pos"])
+				if d2 < best_d and e_hp[j] > 0.0:
+					best_d = d2
+					best_i = j
+			if best_i != -1:
+				var v: Vector2 = b["vel"]
+				var turn := clampf(v.angle_to(e_pos[best_i] - b["pos"]), -6.0 * delta, 6.0 * delta)
+				b["vel"] = v.rotated(turn)
 		b["pos"] += b["vel"] * delta
 		b["life"] -= delta
 		for j in query(b["pos"], r + 30.0):
@@ -806,6 +891,7 @@ func _update_gems(delta: float) -> void:
 
 func _collect_gem() -> void:
 	xp += 1
+	light_total += int(gem_light())
 	pick_step = pick_step + 1 if pick_t > 0.0 else 0
 	pick_t = _fxp("回収の音階が戻る秒")
 	sfx.play("pick", pick_step % Sfx.PENTA.size(), -6.0)
@@ -816,6 +902,16 @@ func _collect_gem() -> void:
 		level += 1
 		xp_need = _xp_for(level)
 		pending_levelups += 1
+
+
+## かけら1つの明かり。時間とともに掛け算で増え、連続で倒しているほど多い。
+func gem_light() -> float:
+	var gr := Params.group("成長")
+	var v := float(gr.get("かけら1つの明かり", 1)) * pow(float(gr.get("明かりの伸び", 15)), time_s / 60.0)
+	v *= 1.0 + float(gr.get("連続ごとの明かり", 0.1)) * chain
+	if legends.has("star"):
+		v *= 2.0
+	return maxf(1.0, v)
 
 
 # ---- レベルアップ ----
@@ -832,13 +928,9 @@ func _arm_levelup() -> void:
 func _open_levelup() -> void:
 	if state != State.PLAY:
 		return
-	var cands := Upgrades.candidates(lv)
-	cands.shuffle()
-	options = cands.slice(0, 3)
-	if options.is_empty():
-		pending_levelups = 0
-		p_hp = minf(p_max_hp, p_hp + 30.0)
-		return
+	var roll := Upgrades.roll_offers(lv, legends, level, pity, rng)
+	options = roll["options"]
+	pity = roll["pity"]
 	state = State.LEVELUP
 	hud.show_levelup(options)
 
@@ -846,11 +938,20 @@ func _open_levelup() -> void:
 func choose(index: int) -> void:
 	if state != State.LEVELUP or index < 0 or index >= options.size() or not hud.cards_ready():
 		return
-	var key: String = options[index]
-	lv[key] = int(lv[key]) + 1
+	var o: Dictionary = options[index]
+	var key: String = o["key"]
+	var inc: int = o["inc"]
+	lv[key] = int(lv[key]) + inc
+	breaks += int(o["break"])
+	if o["legend"]:
+		legends[key] = true
 	if key == "breakfast":
-		p_max_hp += 20.0
-		p_hp = minf(p_max_hp, p_hp + 20.0)
+		p_max_hp += 20.0 * inc
+		p_hp = minf(p_max_hp, p_hp + 20.0 * inc)
+	if int(o["tier"]) == 2:
+		sfx.play("best")
+		shake = maxf(shake, 4.0)
+		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 140.0, "col": Color("#ffc93c")})
 	pending_levelups -= 1
 	sfx.play("choose")
 	if pending_levelups > 0:
@@ -957,10 +1058,13 @@ func poke() -> void:
 
 func _update_fx(delta: float) -> void:
 	var keep: Array = []
+	num_count = 0
 	for f in fx:
 		f["t"] += delta
 		if f["t"] < f["life"]:
 			keep.append(f)
+			if f["kind"] == "num":
+				num_count += 1
 	fx = keep
 
 
@@ -988,6 +1092,30 @@ func to_title() -> void:
 	hud.show_title()
 
 
+## 試作の長さに届いた: 夜明け。ここで終えるか、続けて灯すかを選ぶ。
+func _dawn() -> void:
+	state = State.DAWN
+	stick_index = -1
+	stick_vec = Vector2.ZERO
+	slow_t = 0.0
+	sfx.play("best")
+	hud.show_dawn()
+
+
+func keep_going() -> void:
+	if state != State.DAWN:
+		return
+	extended = true
+	state = State.PLAY
+	hud.show_play()
+	hud.announce("延長戦！ 影はもっと強くなる")
+
+
+func finish_at_dawn() -> void:
+	if state == State.DAWN:
+		_end(true)
+
+
 func _end(cleared: bool) -> void:
 	state = State.RESULT
 	stick_index = -1
@@ -1006,7 +1134,7 @@ func _end(cleared: bool) -> void:
 
 ## スコアは灯した明かりの数として見せる（払った影の分だけ森の明かりが戻る、という言い方）。
 func lights() -> int:
-	return kills * 3 + level * 20 + int(time_s)
+	return light_total
 
 
 func _notification(what: int) -> void:
@@ -1014,27 +1142,55 @@ func _notification(what: int) -> void:
 		pause()
 
 
+var auto_tiers := [0, 0, 0]
+
+
+## 自動プレイのカード選び: いちばん良いレアリティを取り、同じなら武器を先に（集計用）。
+func _autoplay_pick() -> int:
+	var best_i := 0
+	var best_score := -1.0
+	for i in options.size():
+		var o: Dictionary = options[i]
+		auto_tiers[o["tier"]] += 1
+		var sc := float(o["tier"]) * 10.0 + (2.0 if not o["key"] in Upgrades.PASSIVES else 0.0) + (1.0 if o["key"] == "might" else 0.0)
+		if sc > best_score:
+			best_score = sc
+			best_i = i
+	return best_i
+
+
 func _autoplay(delta: float) -> void:
 	if _autoplay_shot():
 		return
 	if state == State.LEVELUP:
-		choose(0)
+		choose(_autoplay_pick())
+	elif state == State.DAWN:
+		if "--endless" in OS.get_cmdline_user_args():
+			keep_going()
+		else:
+			finish_at_dawn()
 	elif state == State.PAUSED:
 		resume()
 	elif state == State.RESULT and not "--shot" in OS.get_cmdline_user_args():
-		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f" % [time_s, level, kills, p_hp])
+		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f lights=%s breaks=%d legends=%s rare=%d leg=%d offers=%d" % [time_s, level, kills, p_hp, Upgrades.num(light_total), breaks, ",".join(legends.keys()), auto_tiers[1], auto_tiers[2], auto_tiers[0] + auto_tiers[1] + auto_tiers[2]])
 		get_tree().quit()
 		return
 	if state != State.PLAY:
 		return
+	# --until 秒: 延長戦の集計で、その秒で終える
+	var ui := OS.get_cmdline_user_args().find("--until")
+	if ui >= 0 and time_s >= float(OS.get_cmdline_user_args()[ui + 1]):
+		_end(true)
+		return
 	if m_ready:
 		poke()
 	stick_index = 99
-	stick_vec = Vector2.from_angle(time_s * 0.7)
+	# 速くなっても影から逃げ切らないよう、歩く強さを落として円を描く
+	stick_vec = Vector2.from_angle(time_s * 0.7) * 0.5
 	autoplay_log += delta
 	if autoplay_log >= 10.0:
 		autoplay_log = 0.0
-		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f fx=%d fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, fx.size(), Engine.get_frames_per_second()])
+		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f power=%s hp_scale=%s ratio=%.2f lights=%s fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, Upgrades.num(power_cache), Upgrades.num(hp_scale()), power_cache / hp_scale(), Upgrades.num(light_total), Engine.get_frames_per_second()])
 
 
 ## 確かめる用: -- --autoplay --shot 秒 パス で、起動からその秒の画面を PNG に書いて終わる（窓を出して動かすとき）。
@@ -1042,7 +1198,7 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|legendary|dawn|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1057,6 +1213,14 @@ func _autoplay_shot() -> bool:
 				pending_levelups = 1
 				_open_levelup()
 				hud.card_t = 9.0
+			"legendary":
+				# 3つのレアリティを並べる（枠と光を確かめるため）
+				state = State.LEVELUP
+				options = [Upgrades.make_option("word", 0, lv, legends), Upgrades.make_option("might", 1, lv, legends), Upgrades.make_option("sword", 2, lv, legends)]
+				hud.show_levelup(options)
+				hud.card_t = 1.5
+			"dawn":
+				_dawn()
 			"pause":
 				pause()
 			"result":

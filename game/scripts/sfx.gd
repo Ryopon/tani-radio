@@ -187,6 +187,15 @@ func _build() -> void:
 	for i in 3:
 		_tone(b, 0.04 + i * 0.05, 0.16, _hz(96 + [0, 4, 7][i]), _hz(96 + [0, 4, 7][i]), "sine", 0.1, 0.002, 2.0)
 	streams["card_new"] = _wav(b)
+	# レジェンダリーの札: 低い「ドン」から、きらきらと5つ駆け上がる
+	b = _buf(0.9)
+	_tone(b, 0.0, 0.25, _hz(48), _hz(36), "sine", 0.35, 0.002, 1.5)
+	_noise(b, 0.0, 0.05, 0.25, 0.8)
+	var sparkle := [84, 88, 91, 96, 100, 103]
+	for i in sparkle.size():
+		_tone(b, 0.06 + i * 0.055, 0.35, _hz(sparkle[i]), _hz(sparkle[i]), "tri", 0.16, 0.002, 1.8)
+		_tone(b, 0.06 + i * 0.055, 0.2, _hz(sparkle[i] + 12), _hz(sparkle[i] + 12), "sine", 0.06, 0.002, 2.2)
+	streams["card_legend"] = _wav(b)
 
 	b = _buf(0.22)
 	_noise(b, 0.0, 0.18, 0.3, 0.1, 0.7, 1.2)
