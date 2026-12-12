@@ -7,6 +7,8 @@ const RATE := 22050
 const VOICES := 14
 ## ハ長調のペンタトニック（ド・レ・ミ・ソ・ラ）を C5 から2オクターブ半
 const PENTA := [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98, 100]
+## 拾う音の音階: ハ長調を C5 から2オクターブ、1つ拾うごとに1段上がる
+const SCALE := [72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96]
 
 var streams := {}
 var players: Array[AudioStreamPlayer] = []
@@ -125,9 +127,9 @@ func _build() -> void:
 		kills.append(_wav(b))
 	streams["kill"] = kills
 
-	# 灯のかけらの回収: 拾うごとにペンタトニックを1つずつ上がる「ぽぽぽ」
+	# 灯のかけらの回収: 拾うごとに音階を1つずつ上がる「ぽぽぽ」
 	var picks: Array = []
-	for m in PENTA:
+	for m in SCALE:
 		var b := _buf(0.07)
 		_tone(b, 0.0, 0.065, _hz(m), _hz(m) * 1.05, "sine", 0.28, 0.002, 1.6)
 		_tone(b, 0.0, 0.04, _hz(m + 12), _hz(m + 12), "tri", 0.06, 0.002, 2.0)
@@ -196,6 +198,35 @@ func _build() -> void:
 		_tone(b, 0.06 + i * 0.055, 0.35, _hz(sparkle[i]), _hz(sparkle[i]), "tri", 0.16, 0.002, 1.8)
 		_tone(b, 0.06 + i * 0.055, 0.2, _hz(sparkle[i] + 12), _hz(sparkle[i] + 12), "sine", 0.06, 0.002, 2.2)
 	streams["card_legend"] = _wav(b)
+
+	# 宝箱が揺れる「ゴトッ」。揺れるたびに音が上がる（4・5番目は金の昇格）
+	var shakes: Array = []
+	for i in 5:
+		b = _buf(0.2)
+		_tone(b, 0.0, 0.12, _hz(48 + i * 4), _hz(40 + i * 4), "square", 0.18, 0.002, 2.0)
+		_noise(b, 0.0, 0.05, 0.3, 0.7)
+		_tone(b, 0.02, 0.14, _hz(72 + i * 4), _hz(72 + i * 4), "tri", 0.1 + 0.02 * i, 0.002, 2.0)
+		shakes.append(_wav(b))
+	streams["chest_shake"] = shakes
+	# 開く音: 木は短く、銀は和音、金は長い駆け上がり
+	var opens: Array = []
+	for t in 3:
+		var notes: Array = [[72, 79], [72, 76, 79, 84], [72, 76, 79, 84, 88, 91, 96]][t]
+		b = _buf(0.4 + 0.3 * t)
+		_noise(b, 0.0, 0.06, 0.25, 0.8)
+		for i in notes.size():
+			_tone(b, i * 0.05, 0.3, _hz(notes[i]), _hz(notes[i]), "square" if t == 2 else "tri", 0.07 if t == 2 else 0.14, 0.002, 1.6)
+		opens.append(_wav(b))
+	streams["chest_open"] = opens
+	# 中身が1つ出るたびの音（ペンタトニックで上がる）
+	var its: Array = []
+	for i in 5:
+		b = _buf(0.18)
+		var m: int = [76, 79, 81, 84, 88][i]
+		_tone(b, 0.0, 0.16, _hz(m), _hz(m), "tri", 0.18, 0.002, 2.0)
+		_tone(b, 0.0, 0.1, _hz(m + 12), _hz(m + 12), "sine", 0.07, 0.002, 2.0)
+		its.append(_wav(b))
+	streams["chest_item"] = its
 
 	b = _buf(0.22)
 	_noise(b, 0.0, 0.18, 0.3, 0.1, 0.7, 1.2)

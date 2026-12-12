@@ -148,7 +148,7 @@ func refresh() -> void:
 	var t := g.real_t
 	var counts := [0, 0]
 	for i in mini(g.e_pos.size(), MAX_INST):
-		if g.e_type[i] == Game.BOSS:
+		if g.e_type[i] != Game.IMP:
 			continue
 		var p := g.e_pos[i].round()
 		# 2コマを交互に。体ごとに少しずらして、そろって動かないようにする
@@ -299,6 +299,7 @@ func draw_ruins(c: CanvasItem, rect: Rect2) -> void:
 
 
 func _draw() -> void:
+	_draw_chests()
 	_draw_boss_bars()
 	_draw_bullets()
 	_draw_mui()
@@ -319,7 +320,56 @@ func _draw_gems(c: CanvasItem, cull: Rect2) -> void:
 		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4.5), p + Vector2(3, 0), p + Vector2(0, 4.5), p + Vector2(-3, 0)]), GEM * Color(1, 1, 1, tw))
 
 
+## 中影: 小鬼の絵に金の縁の輪をまとわせ、HP の棒を付ける。
+func _draw_elites() -> void:
+	for i in g.e_pos.size():
+		if g.e_type[i] != Game.ELITE:
+			continue
+		var p := g.e_pos[i].round()
+		var hit := g.e_flash[i] > 0.0
+		var r := g.rad[Game.ELITE] + 4.0
+		var t := g.real_t
+		PixelFx.ring(self, p, r + (1.0 if int(t * 4.0) % 2 else 0.0), func(a: float) -> Color: return GEM if posmod(int(a * 4.0 + t * 6.0), 2) == 0 else SHADOW_RIM)
+		draw_sprite(self, "imp", int(t * 4.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else Color(1.25, 1.1, 0.8))
+		var bw := 24.0
+		var ratio: float = clampf(g.e_hp[i] / g.e_max[i], 0.0, 1.0)
+		var at := (p + Vector2(-bw / 2, -r - 6)).round()
+		draw_rect(Rect2(at, Vector2(bw, 3)), INK)
+		draw_rect(Rect2(at, Vector2(roundf(bw * ratio), 3)), GEM)
+
+
+## 床の宝箱: 光の柱を立て、画面の外なら端に向きの印を出す。
+func _draw_chests() -> void:
+	var t := g.real_t
+	var pals := ChestView.PALS
+	for i in g.c_pos.size():
+		var p := g.c_pos[i].round()
+		var tier := g.c_tier[i]
+		var col: Color = ChestView.TIER_COL[tier] if tier < 2 else Color("#ffd45c")
+		for y in range(0, 40):
+			if PixelFx.keep(int(p.x), int(p.y) - y, float(y) / 40.0):
+				var cc := PixelFx.hue(y / 3.0 + t * 20.0) if tier == 2 else col
+				draw_rect(Rect2(p.x - 1, p.y - 8 - y, 3 if y < 20 else 1, 1), cc)
+		var pal := {}
+		for k in pals[tier]:
+			pal[k] = Color(pals[tier][k])
+		var bob := -1.0 if int(t * 3.0) % 2 else 0.0
+		PixelFx.grid(self, ChestView.CHEST_C, pal, p + Vector2(-12, -7 + bob))
+	var rect := _visible_rect().grow(-14.0)
+	for i in g.c_pos.size():
+		var p := g.c_pos[i]
+		if rect.has_point(p):
+			continue
+		var q := Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y)).round()
+		var dir := (p - g.p_pos).normalized()
+		var col2: Color = ChestView.TIER_COL[g.c_tier[i]]
+		for k in 5:
+			var b := q - dir * k
+			draw_rect(Rect2(b.round() - Vector2(k / 2, k / 2), Vector2(k + 1, k + 1)), INK if k == 4 else col2)
+
+
 func _draw_boss_bars() -> void:
+	_draw_elites()
 	for i in g.e_pos.size():
 		if g.e_type[i] != Game.BOSS:
 			continue
@@ -451,7 +501,19 @@ static func ellipse_points(c: Vector2, size: Vector2, rot: float) -> PackedVecto
 
 
 ## 表情。番組と同じ5種（むいちゃんは驚き・笑い・無表情を使う）。HUD の大きな顔からも呼ぶ。
+## ドットの粒。消えかけは半透明にせず、ディザの表で点を間引く。
+func _draw_particles() -> void:
+	for i in g.pt_pos.size():
+		var k := g.pt_t[i] / g.pt_life[i]
+		var q := g.pt_pos[i].floor()
+		if not PixelFx.keep(int(q.x), int(q.y), (k - 0.45) / 0.55):
+			continue
+		var sz := float(g.pt_size[i])
+		draw_rect(Rect2(q, Vector2(sz, sz)), g.pt_col[i])
+
+
 func _draw_fx() -> void:
+	_draw_particles()
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
 	var calm := g.calm()
 	for f in g.fx:

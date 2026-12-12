@@ -13,6 +13,7 @@ const TIER_COL := [Color("#b9bfd3"), Color("#5ec8ff"), Color("#ffc93c")]
 const TIER_FILL := [Color("#232838"), Color("#15314a"), Color("#4a3a1a")]
 ## レア以上は、伏せたまま色の光を漏らしてからめくる（秒）。
 const TIER_WAIT := [0.0, 0.3, 0.75]
+const GEM_COL := Color("#ffd98a")
 
 var g: Game
 var root: Control
@@ -45,11 +46,18 @@ var card_text: Array = []
 var card_at: Array = []
 var card_burst: Array = []
 var fx_layer: Control
+var chest: ChestView
+var dawn_fx: ColorRect
+var dawn_mat: ShaderMaterial
+var dawn_t := -1.0
 var dawn_panel: Control
 var dawn_stats: Label
 var dawn_end_btn: Button
 var dawn_go_btn: Button
 var unit_seen := 0
+## 拾った灯りが「明かり」の数へ流れ込む粒（画面の座標）。
+var motes: Array = []
+var score_pop := 0.0
 var pause_panel: Control
 var pause_resume_btn: Button
 var setting_buttons := {}
@@ -116,6 +124,20 @@ func _ready() -> void:
 	_build_pause()
 	_build_result()
 	_build_dawn()
+
+	chest = ChestView.new(g)
+	root.add_child(chest)
+
+	dawn_fx = ColorRect.new()
+	dawn_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dawn_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dawn_mat = ShaderMaterial.new()
+	dawn_mat.shader = load("res://scripts/dawn.gdshader")
+	dawn_fx.material = dawn_mat
+	dawn_fx.visible = false
+	root.add_child(dawn_fx)
+	# 夜明けの帯はパネルより後ろに描く
+	root.move_child(dawn_fx, dawn_panel.get_index())
 
 	# カードをめくる光はカードの上に描く
 	fx_layer = Control.new()
@@ -406,6 +428,28 @@ func _hide_panels() -> void:
 	pause_panel.visible = false
 	result_panel.visible = false
 	dawn_panel.visible = false
+	if chest:
+		chest.stop()
+
+
+func show_chest(tier: int, items: Array, bonus: float) -> void:
+	_hide_panels()
+	_set_play_ui(false)
+	chest.g = g
+	chest.font = g.font
+	chest.start(tier, items, bonus)
+
+
+## 夜明けのフィナーレ: 光の帯が画面を渡ってから、続けるかを聞く。
+func start_dawn() -> void:
+	_hide_panels()
+	_set_play_ui(false)
+	dawn_t = 0.0
+	dawn_fx.visible = true
+	announce("夜が明ける！")
+	get_tree().create_timer(2.2).timeout.connect(func():
+		if g.state == Game.State.DAWN:
+			show_dawn())
 
 
 func show_dawn() -> void:
@@ -557,6 +601,42 @@ func _unit_of(v: int) -> int:
 	return u
 
 
+## かけらを拾った場所から、右上の「明かり」へ灯りの粒を飛ばす。
+func add_mote(world_pos: Vector2) -> void:
+	if motes.size() >= 40 or not top_bar.visible:
+		return
+	var sp := get_viewport().get_canvas_transform() * world_pos
+	motes.append({"p": sp, "v": Vector2(randf_range(-60, 60), randf_range(-90, -30)), "t": 0.0})
+
+
+func _update_motes(dt: float) -> void:
+	if motes.is_empty():
+		return
+	var target := score_label.get_global_rect().get_center() - fx_layer.get_global_rect().position
+	var keep: Array = []
+	for m in motes:
+		m["t"] += dt
+		var p: Vector2 = m["p"]
+		var to := target - p
+		# はじめは散って、だんだん吸い込まれる
+		var pull := clampf(float(m["t"]) * 3.0, 0.0, 1.0)
+		m["v"] = (m["v"] as Vector2).lerp(to.normalized() * 520.0, pull * 0.25)
+		m["p"] = p + (m["v"] as Vector2) * dt
+		if to.length() < 10.0 or float(m["t"]) > 1.5:
+			score_pop = 0.12
+			continue
+		keep.append(m)
+	motes = keep
+
+
+func _draw_motes() -> void:
+	for m in motes:
+		var q := (m["p"] as Vector2).floor()
+		fx_layer.draw_rect(Rect2(q - Vector2(1, 1), Vector2(3, 3)), Color(DARK, 0.9))
+		fx_layer.draw_rect(Rect2(q, Vector2(1, 1)), Color.WHITE)
+		fx_layer.draw_rect(Rect2(q + Vector2(1, 0), Vector2(1, 1)), GEM_COL)
+
+
 func xp_pulse() -> void:
 	xp_flash = 0.12
 
@@ -581,6 +661,18 @@ func refresh() -> void:
 		xp_flash = maxf(0.0, xp_flash - dt)
 		xp_fill.bg_color = ACCENT.lerp(Color.WHITE, xp_flash / 0.12 * 0.8)
 		xp_bar.custom_minimum_size.y = 6.0 + 3.0 * xp_flash / 0.12
+	_update_motes(dt)
+	if dawn_t >= 0.0:
+		dawn_t += dt
+		var w := root.size.x
+		dawn_mat.set_shader_parameter("size", root.size)
+		dawn_mat.set_shader_parameter("sweep", floorf(-40.0 + (w + root.size.y * 0.35 + 80.0) * clampf(dawn_t / 1.8, 0.0, 1.0)))
+		if g.state != Game.State.DAWN:
+			dawn_t = -1.0
+			dawn_fx.visible = false
+	score_pop = maxf(0.0, score_pop - dt)
+	score_label.add_theme_color_override("font_color", TEXT.lerp(ACCENT, score_pop / 0.12))
+	fx_layer.queue_redraw()
 	if level_panel.visible:
 		_reveal_cards(dt)
 	if result_panel.visible:
@@ -592,6 +684,11 @@ func refresh() -> void:
 		var s := (0.7 if g.calm() else 1.0) * (1.0 + 0.45 * combo_pop)
 		combo_label.add_theme_font_size_override("font_size", int(54.0 * s))
 		combo_label.modulate.a = clampf(combo_t / 0.3, 0.0, 1.0)
+		# 色の段: 金、×30から虹（色が流れるだけで点滅はしない）
+		var col := ACCENT
+		if g.burst_shown >= 30:
+			col = PixelFx.hue(Time.get_ticks_msec() / 40.0, "t")
+		combo_label.add_theme_color_override("font_color", col)
 	else:
 		combo_label.text = ""
 	if announce_t > 0.0:
@@ -641,7 +738,10 @@ func _reveal_cards(dt: float) -> void:
 
 ## めくる前に漏れる光と、めくった瞬間に飛び散るドット。すべて1ドットの四角で描く。
 func _draw_card_fx() -> void:
-	if g == null or not level_panel.visible:
+	if g == null:
+		return
+	_draw_motes()
+	if not level_panel.visible:
 		return
 	var origin := fx_layer.get_global_rect().position
 	for i in card_at.size():
@@ -667,6 +767,12 @@ func _draw_card_fx() -> void:
 				overlay_rect(Rect2(fx, r.position.y - ln, 1, ln), Color(col, a))
 				overlay_rect(Rect2(r.end.x - fx + r.position.x, r.end.y, 1, ln), Color(col, a))
 		var t: float = card_burst[i]
+		if tier == 2 and t >= 0.0:
+			# めくったあとは、縁に虹が流れ続ける（点滅はしない）
+			var ri := Rect2i(r.position.round(), r.size.round())
+			var ph := card_t * 16.0
+			PixelFx.edge(fx_layer, ri.grow(1), func(q: int) -> Color: return PixelFx.hue(q / 3.0 - ph, "w"))
+			PixelFx.edge(fx_layer, ri.grow(2), func(q: int) -> Color: return PixelFx.hue(q / 3.0 - ph + 6.0, "t"))
 		if t >= 0.0 and t < 0.6:
 			var e := 1.0 - pow(1.0 - t / 0.6, 2.0)
 			var c := r.get_center()
