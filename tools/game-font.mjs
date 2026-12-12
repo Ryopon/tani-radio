@@ -3,7 +3,7 @@
 // @fontsource の書体は文字の範囲ごとに分かれているので、ゲームの文に出てくる文字を含むファイルだけを
 // game/fonts/ に写し、読む順番を game/fonts/list.json に書く（game/scripts/main.gd の _setup_font）。
 // ゲームの文（.gd と data/*.json）を書き換えたら、もう一度実行する。
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -56,9 +56,16 @@ for (const c of chars) {
 }
 const files = [...picked].sort((a, b) => (a.includes('-latin-') ? -1 : b.includes('-latin-') ? 1 : a.localeCompare(b)));
 
-rmSync(out, { recursive: true, force: true });
+// 要らなくなった書体だけを消し、残るものには触らない（Godot が書いた .import の uid を変えないため）。
 mkdirSync(out, { recursive: true });
-for (const f of files) copyFileSync(join(pkg, 'files', f), join(out, f));
+for (const f of readdirSync(out)) {
+  const font = f.replace(/\.import$/, '');
+  if (font.endsWith('.woff2') && !files.includes(font)) rmSync(join(out, f), { force: true });
+}
+for (const f of files) {
+  const dest = join(out, f);
+  if (!existsSync(dest)) copyFileSync(join(pkg, 'files', f), dest);
+}
 writeFileSync(join(out, 'list.json'), JSON.stringify(files, null, 2) + '\n');
 copyFileSync(join(pkg, 'LICENSE'), join(out, 'LICENSE-OFL.txt'));
 

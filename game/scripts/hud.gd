@@ -205,7 +205,7 @@ func _build_title() -> void:
 	var parts := _center_panel()
 	title_panel = parts[0]
 	var v: VBoxContainer = parts[1]
-	var t := _label("ミッドナイト・ノイズばらい", 24, TEXT)
+	var t := _label("どぱがき！ヤバイバー", 24, TEXT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	var s := _label("試作・5分", 15, ACCENT)
