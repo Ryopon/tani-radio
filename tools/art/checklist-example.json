@@ -1,0 +1,12 @@
+{"items": [
+ {"id": "hero_sword", "q": "Is the main girl holding one large two-handed sword (a greatsword)?"},
+ {"id": "hero_hair", "q": "Does the girl have short dark brown hair with one white streak and a hair clip?"},
+ {"id": "hero_coat", "q": "Is she wearing a long beige coat with a white fur-lined hood?"},
+ {"id": "rabbit", "q": "Is there a small round white rabbit floating or sitting near her, glowing softly?"},
+ {"id": "rabbit_count", "q": "Is there exactly one rabbit in the image?"},
+ {"id": "enemies_shadow", "q": "Are the enemies dark shadow creatures with glowing eyes (not humans, not animals)?"},
+ {"id": "no_text", "q": "Is the image free of any text, letters, logos, UI or health bars?"},
+ {"id": "no_gore", "q": "Is the image free of blood and gore?"},
+ {"id": "view_topdown", "q": "Is the camera looking down at the ground at a high angle (top-down three-quarter view) rather than from the side?"},
+ {"id": "extra_limbs", "q": "Does the girl have any extra or missing fingers, hands, arms or legs?"}
+]}
