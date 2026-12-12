@@ -1057,7 +1057,7 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|pause|result|boss を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1077,6 +1077,9 @@ func _autoplay_shot() -> bool:
 			"result":
 				_end(true)
 				hud.result_t = 9.0
+			"cutin", "cutin2":
+				cutin_t = 0.5
+				cutin_face = "smile" if args[k + 1] == "cutin" else "surprise"
 			"boss":
 				# 大影をりょぽんの近くに呼ぶ（絵を確かめるため）
 				boss_spawned = true

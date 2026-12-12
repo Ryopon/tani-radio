@@ -627,11 +627,11 @@ func _draw_cutin(size: Vector2) -> void:
 	var r := 46.0
 	var p := Vector2(-r + (r + 70.0) * (1.0 - pow(1.0 - slide, 3.0)), size.y - 120.0)
 	var a := out
-	overlay.draw_circle(p, r * 1.6, Color(1.0, 0.95, 0.8, 0.18 * a))
-	overlay.draw_colored_polygon(WorldView.ellipse_points(p + Vector2(-20, -52), Vector2(12, 32), -0.15), Color(WorldView.MUI, a))
-	overlay.draw_colored_polygon(WorldView.ellipse_points(p + Vector2(20, -52), Vector2(12, 32), 0.15), Color(WorldView.MUI, a))
-	overlay.draw_circle(p, r, Color(WorldView.MUI, a))
-	WorldView.draw_face(overlay, p + Vector2(0, -2), g.cutin_face, 5.5)
+	p = p.round()
+	overlay.draw_circle(p + Vector2(0, -18), r * 1.6, Color(1.0, 0.95, 0.8, 0.18 * a))
+	# 絵（game/art/mui_cutin.png）の3コマ: 0 ふつう、1 笑う、2 びっくり。拡大せずに描く
+	var frame := 2 if g.cutin_face == "surprise" else 1
+	g.view.draw_sprite(overlay, "mui_cutin", frame, p + Vector2(0, -18), false, Color(1, 1, 1, a))
 	var word := "わっ！" if g.cutin_face == "surprise" else "あはは！"
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
 	overlay.draw_string_outline(font, p + Vector2(r + 8, 8), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Color(DARK, a))

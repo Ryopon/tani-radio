@@ -36,6 +36,14 @@ python import_sprite.py sheet.png ryopon
 
 Brings a sheet drawn by an image model into the game: two frames side by side on a flat green (#00FF00) background, each dot drawn as a big square. It finds the dot size from the runs of equal colour (or takes it from `--dots`, the width of the first frame in dots, which also shrinks a sheet drawn too finely), reads the colour in the middle of every dot, keys out the green and merges only close colours, so small colours like eyes stay. One dot of the sheet becomes one pixel of `game/art/<name>.png`; the entry in `sprites.json` is marked `imported` and sprites.py keeps it (`--all` draws everything from the grids again). `--preview` writes the sheet and the result side by side.
 
+## cutin_sprite.py
+
+```powershell
+python cutin_sprite.py local/art_src/mui_cutin.png
+```
+
+Makes the sprite of むいちゃん's cut-in from her line drawing (kept in `local/`, not in the repository): 80 pixels tall, four colours, three frames (as drawn, smiling, surprised). The outline wins a pixel from a third of its area, so lines stay unbroken; the eyes are found in the result and redrawn for each face.
+
 ## dot_check.py
 
 ```powershell

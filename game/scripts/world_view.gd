@@ -452,32 +452,6 @@ static func ellipse_points(c: Vector2, size: Vector2, rot: float) -> PackedVecto
 
 
 ## 表情。番組と同じ5種（むいちゃんは驚き・笑い・無表情を使う）。HUD の大きな顔からも呼ぶ。
-static func draw_face(ci: CanvasItem, c: Vector2, face: String, s: float) -> void:
-	var l := c + Vector2(-3.2, -0.5) * s
-	var r := c + Vector2(3.2, -0.5) * s
-	var w := 1.4 * maxf(1.0, s * 0.8)
-	match face:
-		"smile":
-			ci.draw_arc(l, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, false)
-			ci.draw_arc(r, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, false)
-			ci.draw_arc(c + Vector2(0, 2.2) * s, 2.2 * s, PI * 0.15, PI * 0.85, 6, INK, w, false)
-		"surprise":
-			ci.draw_circle(l, 1.9 * s, INK)
-			ci.draw_circle(r, 1.9 * s, INK)
-			ci.draw_circle(c + Vector2(0, 3.6) * s, 1.5 * s, INK)
-		"cry":
-			ci.draw_line(l + Vector2(-1.6, -0.8) * s, l + Vector2(1.6, 0.6) * s, INK, w)
-			ci.draw_line(r + Vector2(1.6, -0.8) * s, r + Vector2(-1.6, 0.6) * s, INK, w)
-			ci.draw_circle(l + Vector2(0, 2.6) * s, 1.0 * s, Color("#6fb8f2"))
-		"void":
-			ci.draw_line(l + Vector2(-1.6, 0) * s, l + Vector2(1.6, 0) * s, INK, w)
-			ci.draw_line(r + Vector2(-1.6, 0) * s, r + Vector2(1.6, 0) * s, INK, w)
-			ci.draw_line(c + Vector2(-1.5, 3.4) * s, c + Vector2(1.5, 3.4) * s, INK, w)
-		_:
-			ci.draw_circle(l, 1.3 * s, INK)
-			ci.draw_circle(r, 1.3 * s, INK)
-
-
 func _draw_fx() -> void:
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
 	var calm := g.calm()
