@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "icons": "node tools/make-icons.mjs",
-    "record": "node tools/make-sample.mjs && node tools/record.mjs"
+    "record": "node tools/make-sample.mjs && node tools/record.mjs",
+    "game:font": "node tools/game-font.mjs",
+    "game:build": "node tools/game-build.mjs",
+    "game:serve": "node tools/serve-game.mjs"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "5.3.0",

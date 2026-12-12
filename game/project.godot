@@ -1,0 +1,30 @@
+; ミッドナイト・ノイズばらい（試作）。企画書のステップ1。
+; 調整したい数値は data/params.json に置く（プログラムに直書きしない）。
+
+config_version=5
+
+[application]
+
+config/name="ミッドナイト・ノイズばらい（試作）"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=480
+window/size/viewport_height=480
+window/size/window_width_override=960
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=6
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.07, 0.09, 0.16, 1)

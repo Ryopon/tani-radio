@@ -1,0 +1,3 @@
+# Godot が作るキャッシュと、書き出したもの（npm run game:build）
+.godot/
+build/
