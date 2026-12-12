@@ -1,5 +1,7 @@
 ; どぱがき！ヤバイバー（試作）。企画書のステップ1。
 ; 調整したい数値は data/params.json に置く（プログラムに直書きしない）。
+; ドットの大きさをそろえるため、画面全体を 480 の縦横（基準）で描いてから、最近傍で拡大する（stretch の viewport）。
+; 絵の1ドット = 基準の1ピクセル = 世界の1単位。スプライトは拡大縮小しない（左右反転だけ）。
 
 config_version=5
 
@@ -15,7 +17,7 @@ window/size/viewport_width=480
 window/size/viewport_height=480
 window/size/window_width_override=960
 window/size/window_height_override=720
-window/stretch/mode="canvas_items"
+window/stretch/mode="viewport"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
 
@@ -28,3 +30,6 @@ pointing/emulate_touch_from_mouse=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.07, 0.09, 0.16, 1)
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

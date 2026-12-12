@@ -1,10 +1,17 @@
 # どぱがき！ヤバイバー（試作）
 
-たにらじおサイトに隠すミニゲームの試作です。企画書のステップ1にあたり、絵の素材はまだ使わず、形と色だけで夜の森の遺跡を描いています。効果音も音のファイルを使わず、起動時に合成しています（[scripts/sfx.gd](scripts/sfx.gd)）。Godot 4.8 と GDScript で作り、Web 向けに書き出します。
+たにらじおサイトに隠すミニゲームの試作です。企画書のステップ1にあたります。ゲーム全体をドット絵にそろえていて、キャラは [tools/art/sprites.py](../tools/art/sprites.py) で作る2コマの絵、床と遺跡と演出は形を描いています。効果音も音のファイルを使わず、起動時に合成しています（[scripts/sfx.gd](scripts/sfx.gd)）。Godot 4.8 と GDScript で作り、Web 向けに書き出します。
+
+## ドットの大きさをそろえる仕組み
+
+- 画面全体を基準の 480 の縦横で描いてから、窓の大きさへ最近傍で拡大する（project.godot の stretch を viewport にする）。床、キャラ、演出、UI、文字が同じ1ドットになる
+- 絵の1ドット = 基準の1ピクセル = 世界の1単位。スプライトは拡大縮小せず、左右反転だけにする。大きい敵は大きいまま描く
+- 文字はぼかさない（書体のアンチエイリアスを切る）。枠は8ドットの絵を9分割で伸ばす。カメラの寄り（拡大）は使わない
+- 確かめ方: 下の `--shot` で撮り、[tools/art/dot_check.py](../tools/art/dot_check.py) にかける
 
 ## 中身
 
-- りょぽんの移動と、武器2つ（大剣のなぎ払い＝最初の武器、言霊の光弾）
+- りょぽんの移動（歩くと2コマが入れ替わる）と、武器2つ（大剣のなぎ払い＝最初の武器、言霊の光弾）
 - 間合い: 影に近いほど威力が上がる（近いと黄色いヒットマーク）
 - 影「影小鬼」と、3:00 に出るボス「大影」
 - 灯のかけら、レベルアップの3択（武器2つ、パッシブ5つ）。新しい武器と最大レベルのカードは金の縁
@@ -62,8 +69,12 @@ npm.cmd run game:serve
 & $env:GODOT --headless --path game --fixed-fps 60 -- --autoplay --invincible
 ```
 
-窓を出して動かし、起動から決めた秒の画面を PNG に書き出すこともできます（`--shot 秒 パス`）。
+窓を出して動かし、起動から決めた秒の画面を PNG に書き出すこともできます（`--shot 秒 パス`）。基準の解像度の絵と、窓に映った絵（`*_window.png`）の2枚を書きます。`--screen title|levelup|pause|result` を足すと、その画面を出してから撮ります。
 
 ```powershell
-& $env:GODOT --path game --audio-driver Dummy --fixed-fps 60 -- --autoplay --invincible --shot 100 shot.png
+& $env:GODOT --path game --audio-driver Dummy --fixed-fps 60 --resolution 960x960 -- --autoplay --invincible --shot 30 shot.png
+```
+
+```powershell
+python tools/art/dot_check.py shot_window.png
 ```

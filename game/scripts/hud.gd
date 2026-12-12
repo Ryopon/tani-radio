@@ -83,9 +83,8 @@ func _ready() -> void:
 	combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	combo_label.offset_left = -160
 	combo_label.offset_right = 160
-	combo_label.offset_top = -110
-	combo_label.offset_bottom = -40
-	combo_label.pivot_offset = Vector2(160, 35)
+	combo_label.offset_top = -130
+	combo_label.offset_bottom = -30
 	_outline(combo_label, 10)
 	root.add_child(combo_label)
 
@@ -108,14 +107,10 @@ func _make_theme() -> Theme:
 	th.default_font_size = 17
 	if g.font:
 		th.default_font = g.font
-	var normal := _box(Color("#2a2f45"), 12)
-	var hover := _box(Color("#3a4160"), 12)
-	var pressed := _box(Color("#1c2032"), 12)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.set_border_width_all(3)
-	focus.border_color = ACCENT
-	focus.set_corner_radius_all(12)
+	var normal := pixel_box(Color("#2a2f45"), DARK)
+	var hover := pixel_box(Color("#3a4160"), DARK)
+	var pressed := pixel_box(Color("#1c2032"), DARK)
+	var focus := pixel_box(Color(0, 0, 0, 0), ACCENT)
 	th.set_stylebox("normal", "Button", normal)
 	th.set_stylebox("hover", "Button", hover)
 	th.set_stylebox("pressed", "Button", pressed)
@@ -126,13 +121,7 @@ func _make_theme() -> Theme:
 	th.set_color("font_pressed_color", "Button", TEXT)
 	th.set_color("font_focus_color", "Button", TEXT)
 	th.set_color("font_disabled_color", "Button", SUB)
-	var panel := _box(Color(0.04, 0.05, 0.09, 0.94), 16)
-	panel.content_margin_left = 24
-	panel.content_margin_right = 24
-	panel.content_margin_top = 20
-	panel.content_margin_bottom = 20
-	panel.set_border_width_all(1)
-	panel.border_color = Color(ACCENT, 0.25)
+	var panel := pixel_box(Color(0.05, 0.06, 0.11, 0.95), Color("#8a7440"), 20)
 	th.set_stylebox("panel", "PanelContainer", panel)
 	th.set_color("font_color", "Label", TEXT)
 	var bar_bg := StyleBoxFlat.new()
@@ -144,15 +133,35 @@ func _make_theme() -> Theme:
 	return th
 
 
-func _box(col: Color, radius: int) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = col
-	b.set_corner_radius_all(radius)
-	b.content_margin_left = 16
-	b.content_margin_right = 16
-	b.content_margin_top = 10
-	b.content_margin_bottom = 10
-	return b
+## ドット絵の枠。8ドット四方の絵を9分割で伸ばす（角は伸びないので、どの大きさでもドットの大きさが変わらない）。
+## 外周1ドットが枠の色で、四隅は1ドット欠く。内側の上1段を明るく、下1段を暗くして厚みを出す。
+func pixel_box(fill: Color, border: Color, pad := 12) -> StyleBoxTexture:
+	var n := 8
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in n:
+		for x in n:
+			var outer := x == 0 or y == 0 or x == n - 1 or y == n - 1
+			var corner := (x == 0 or x == n - 1) and (y == 0 or y == n - 1)
+			if corner:
+				continue
+			if outer:
+				img.set_pixel(x, y, border)
+			elif fill.a > 0.0 and y == 1:
+				img.set_pixel(x, y, Color(fill.lightened(0.2), fill.a))
+			elif fill.a > 0.0 and y == n - 2:
+				img.set_pixel(x, y, Color(fill.darkened(0.35), fill.a))
+			else:
+				img.set_pixel(x, y, fill)
+	var sb := StyleBoxTexture.new()
+	sb.texture = ImageTexture.create_from_image(img)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		sb.set_texture_margin(side, 3)
+	sb.content_margin_left = pad + 2
+	sb.content_margin_right = pad + 2
+	sb.content_margin_top = pad * 0.6
+	sb.content_margin_bottom = pad * 0.6
+	return sb
 
 
 func _label(text: String, size: int, col: Color) -> Label:
@@ -244,9 +253,9 @@ func _build_logo() -> Control:
 	var a := _label("どぱがき！", 28, TEXT)
 	a.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	var ya := VBoxContainer.new()
-	ya.add_theme_constant_override("separation", -8)
+	ya.add_theme_constant_override("separation", -10)
 	ya.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tani := _label("谷", 12, ACCENT)
+	var tani := _label("谷", 15, ACCENT)
 	tani.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var y := _label("ヤ", 28, ACCENT)
 	y.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -395,12 +404,11 @@ func show_levelup(options: Array) -> void:
 			b.text = "%d. %s\n%s" % [i + 1, Upgrades.card_title(key, g.lv), Upgrades.card_body(key, g.lv)]
 			b.set_meta("rare", rare)
 			for st in ["normal", "hover", "pressed", "disabled"]:
-				var base := root.theme.get_stylebox(st, "Button").duplicate() as StyleBoxFlat
 				if rare:
-					base.set_border_width_all(2)
-					base.border_color = ACCENT
-					base.bg_color = base.bg_color.lerp(Color("#4a3a1a"), 0.5)
-				b.add_theme_stylebox_override(st, base)
+					var fill := Color("#4a3a1a") if st != "hover" else Color("#5c4a24")
+					b.add_theme_stylebox_override(st, pixel_box(fill, ACCENT))
+				else:
+					b.remove_theme_stylebox_override(st)
 			b.visible = true
 			b.modulate.a = 0.0
 			b.disabled = true
@@ -486,8 +494,9 @@ func refresh() -> void:
 	if combo_t > 0.0:
 		combo_t -= dt
 		combo_pop = maxf(0.0, combo_pop - dt * 6.0)
+		# 拡大（scale）するとドットが大きくなるので、文字の大きさを変えて描き直す
 		var s := (0.7 if g.calm() else 1.0) * (1.0 + 0.45 * combo_pop)
-		combo_label.scale = Vector2(s, s)
+		combo_label.add_theme_font_size_override("font_size", int(54.0 * s))
 		combo_label.modulate.a = clampf(combo_t / 0.3, 0.0, 1.0)
 	else:
 		combo_label.text = ""
@@ -584,27 +593,30 @@ func _draw_overlay() -> void:
 	if g.stick_index == -1:
 		return
 	overlay.draw_circle(g.stick_origin, Game.STICK_R, Color(1, 1, 1, 0.07))
-	overlay.draw_arc(g.stick_origin, Game.STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 2.0, true)
+	overlay.draw_arc(g.stick_origin, Game.STICK_R, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 2.0, false)
 	overlay.draw_circle(g.stick_origin + g.stick_vec * Game.STICK_R, 18.0, Color(1, 1, 1, 0.35))
 
 
 ## 周りの暗がり（りょぽんの明かりの外は夜）。被弾したときは縁だけ赤くする（画面全体は光らせない）。
+## 周りの暗がり（りょぽんの明かりの外は夜）。ドット絵に合わせ、なめらかにせず4段で暗くする。
+## 被弾したときは縁だけ赤くする（画面全体は光らせない）。
 func _draw_vignette(size: Vector2) -> void:
 	var c := size * 0.5
-	var inner := minf(size.x, size.y) * 0.24
-	var outer := size.length() * 0.62
-	var edge := Color(0.02, 0.02, 0.06, 0.88)
+	var inner := minf(size.x, size.y) * 0.3
+	var outer := size.length() * 0.55
+	var edge := Color(0.02, 0.02, 0.06, 0.8)
 	if g.hurt_t > 0.0:
 		edge = edge.lerp(Color(0.55, 0.05, 0.08, 0.85), g.hurt_t / 0.45)
-	var n := 32
-	for k in n:
-		var a0 := TAU * k / n
-		var a1 := TAU * (k + 1) / n
-		var d0 := Vector2.from_angle(a0)
-		var d1 := Vector2.from_angle(a1)
-		overlay.draw_polygon(
-			PackedVector2Array([c + d0 * inner, c + d1 * inner, c + d1 * outer, c + d0 * outer]),
-			PackedColorArray([Color(edge, 0.0), Color(edge, 0.0), edge, edge]))
+	var steps := 4
+	var n := 40
+	for st in steps:
+		var r0 := lerpf(inner, outer, float(st) / steps)
+		var r1 := lerpf(inner, outer, float(st + 1) / steps) if st < steps - 1 else outer * 2.0
+		var col := Color(edge, edge.a * float(st + 1) / steps)
+		for k in n:
+			var d0 := Vector2.from_angle(TAU * k / n)
+			var d1 := Vector2.from_angle(TAU * (k + 1) / n)
+			overlay.draw_colored_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]), col)
 
 
 ## つついたとき、むいちゃんの顔が画面の左下に大きく出る。

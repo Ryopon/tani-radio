@@ -1,0 +1,45 @@
+{
+ "palette": {
+  "K": "#120e18",
+  "H": "#5b3b2b",
+  "h": "#3e281e",
+  "W": "#f6f3ec",
+  "w": "#c9c2b8",
+  "S": "#f2d5bd",
+  "s": "#d9ae92",
+  "E": "#2a2238",
+  "C": "#d8c39c",
+  "c": "#ad9670",
+  "L": "#1f1d29",
+  "B": "#3a2f3c",
+  "G": "#e6bd5c",
+  "P": "#f4b6c8",
+  "D": "#1a1028",
+  "d": "#2c1d42",
+  "V": "#8a5ae0",
+  "O": "#ff7a3c",
+  "Y": "#ffd27a"
+ },
+ "sprites": {
+  "ryopon": {
+   "frame_w": 16,
+   "frame_h": 28,
+   "frames": 2
+  },
+  "mui": {
+   "frame_w": 14,
+   "frame_h": 16,
+   "frames": 2
+  },
+  "imp": {
+   "frame_w": 16,
+   "frame_h": 16,
+   "frames": 2
+  },
+  "boss": {
+   "frame_w": 44,
+   "frame_h": 40,
+   "frames": 2
+  }
+ }
+}

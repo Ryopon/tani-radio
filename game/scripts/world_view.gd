@@ -12,12 +12,6 @@ const SUN := Color(1.0, 0.86, 0.6, 0.05)
 const PILLAR := Color("#7c8094")
 const PILLAR_TOP := Color("#9a9eb0")
 const RING := Color(1.0, 0.84, 0.5, 0.14)
-const COAT := Color("#d8c39c")
-const COAT_DARK := Color("#b49f7a")
-const FUR := Color("#f6f3ec")
-const SKIN := Color("#f2d5bd")
-const HAIR := Color("#5b3b2b")
-const LEGS := Color("#17161e")
 const BLADE := Color("#d7dde9")
 const BLADE_EDGE := Color("#8f97ab")
 const HILT := Color("#7a5232")
@@ -25,10 +19,7 @@ const GUARD := Color("#d9b25a")
 const MUI := Color("#fbfaff")
 const MUI_GLOW := Color(1.0, 0.97, 0.85, 0.16)
 const INK := Color("#262b40")
-const SHADOW_BODY := Color("#120c1d")
 const SHADOW_RIM := Color("#7e4fd6")
-const EYE := Color("#ff7a3c")
-const BOSS_TINT := Color(1.25, 0.85, 1.35)
 const GEM := Color("#ffd98a")
 const GLOW := Color("#ffd45c")
 const WORD := Color("#c8f4ff")
@@ -38,7 +29,7 @@ const HP_OK := Color("#7ddc8a")
 const HP_LOW := Color("#ff7a6b")
 
 const MAX_INST := 512
-const TILE := 24.0
+const TILE := 16.0
 const CHUNK := 192.0
 const FLOOR_CHUNK := 384.0
 
@@ -47,8 +38,10 @@ var back: Back
 var floor_root: Node2D
 var deco_root: Node2D
 var chunks := {}
-var mm: MultiMesh
-var buf := PackedFloat32Array()
+## 影小鬼は数百体いるので、2コマそれぞれを MultiMesh でまとめて描く。
+var mm: Array[MultiMesh] = []
+var bufs: Array[PackedFloat32Array] = []
+var sprites := {}
 
 
 ## 背景のうち毎フレーム動くもの（間合いの輪、かけら）。親より後ろに描く。
@@ -85,93 +78,102 @@ func _ready() -> void:
 	back.v = self
 	back.show_behind_parent = true
 	add_child(back)
-	# 影は数百体いるので、形を1つ作って MultiMesh でまとめて描く
-	mm = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_2D
-	mm.use_colors = true
-	mm.mesh = _shadow_mesh()
-	mm.instance_count = MAX_INST
-	mm.visible_instance_count = 0
-	buf.resize(MAX_INST * 12)
-	var mmi := MultiMeshInstance2D.new()
-	mmi.multimesh = mm
-	mmi.show_behind_parent = true
-	add_child(mmi)
+	_load_sprites()
+	for f in 2:
+		var m := MultiMesh.new()
+		m.transform_format = MultiMesh.TRANSFORM_2D
+		m.use_colors = true
+		m.mesh = _frame_quad("imp", f)
+		m.instance_count = MAX_INST
+		m.visible_instance_count = 0
+		var b := PackedFloat32Array()
+		b.resize(MAX_INST * 12)
+		mm.append(m)
+		bufs.append(b)
+		var mmi := MultiMeshInstance2D.new()
+		mmi.multimesh = m
+		mmi.texture = sprites["imp"]["tex"]
+		mmi.show_behind_parent = true
+		add_child(mmi)
 
 
-## 影小鬼: 紫の縁取りの光、黒い体に2本の角、光る2つの目。半径1の大きさで作り、1体ずつ拡大する。
-## 当たったときは個体の色を明るくして光らせる（色は掛け算なので、体の黒にも少し色を残しておく）。
-func _shadow_mesh() -> ArrayMesh:
-	var verts := PackedVector2Array()
-	var cols := PackedColorArray()
-	var body := _blob(1.0)
-	var rim := _blob(1.18)
-	_fan(verts, cols, rim, Vector2(0, 0.05), SHADOW_RIM)
-	_fan(verts, cols, body, Vector2(0, 0.05), SHADOW_BODY)
-	for side in [-1.0, 1.0]:
-		verts.append_array(PackedVector2Array([Vector2(0.28 * side, -0.62), Vector2(0.62 * side, -0.66), Vector2(0.62 * side, -1.22)]))
-		cols.append_array(PackedColorArray([SHADOW_BODY, SHADOW_BODY, SHADOW_BODY]))
-		var eye := Vector2(0.32 * side, -0.12)
-		var pts := PackedVector2Array()
-		for k in 8:
-			pts.append(eye + Vector2(cos(TAU * k / 8.0) * 0.17, sin(TAU * k / 8.0) * 0.12))
-		_fan(verts, cols, pts, eye, EYE)
+## game/art の絵（tools/art/sprites.py が書く）を読む。1枚に2コマが横に並んでいる。
+func _load_sprites() -> void:
+	var f := FileAccess.open("res://art/sprites.json", FileAccess.READ)
+	var info: Variant = JSON.parse_string(f.get_as_text()) if f else null
+	if not info is Dictionary:
+		push_error("art/sprites.json を読めません")
+		return
+	for name in info["sprites"].keys():
+		var d: Dictionary = info["sprites"][name]
+		sprites[name] = {"tex": load("res://art/%s.png" % name), "w": int(d["frame_w"]), "h": int(d["frame_h"]), "frames": int(d["frames"])}
+
+
+## 1コマぶんの四角。頂点はドットの大きさのまま（拡大しない）。
+func _frame_quad(name: String, frame: int) -> ArrayMesh:
+	var s: Dictionary = sprites[name]
+	var w: float = s["w"]
+	var h: float = s["h"]
+	var n: float = s["frames"]
+	var x0 := -floorf(w / 2.0)
+	var y0 := -floorf(h / 2.0)
+	var u0 := frame / n
+	var u1 := (frame + 1) / n
+	var verts := PackedVector2Array([Vector2(x0, y0), Vector2(x0 + w, y0), Vector2(x0 + w, y0 + h), Vector2(x0, y0), Vector2(x0 + w, y0 + h), Vector2(x0, y0 + h)])
+	var uvs := PackedVector2Array([Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, 1), Vector2(u0, 0), Vector2(u1, 1), Vector2(u0, 1)])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return mesh
 
 
-## 下がふくらんだ雫形（すそが3つに分かれる）。
-func _blob(s: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for k in 18:
-		var a := TAU * k / 18.0
-		var r := 1.0
-		if sin(a) > 0.3:
-			r += 0.12 * sin(a * 3.0 + 0.5)
-		pts.append(Vector2(cos(a) * 0.95, sin(a) * 1.0 - 0.05) * r * s)
-	return pts
-
-
-func _fan(verts: PackedVector2Array, cols: PackedColorArray, ring: PackedVector2Array, c: Vector2, col: Color) -> void:
-	for k in ring.size():
-		verts.append_array(PackedVector2Array([c, ring[k], ring[(k + 1) % ring.size()]]))
-		cols.append_array(PackedColorArray([col, col, col]))
+## 絵を1コマ描く。flip で左右反転するだけで、拡大縮小はしない（ドットの大きさをそろえるため）。
+func draw_sprite(ci: CanvasItem, name: String, frame: int, center: Vector2, flip := false, modulate := Color.WHITE) -> void:
+	if not sprites.has(name):
+		return
+	var s: Dictionary = sprites[name]
+	var w: float = s["w"]
+	var h: float = s["h"]
+	var pos := center.round()
+	ci.draw_set_transform(pos, 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
+	ci.draw_texture_rect_region(s["tex"], Rect2(-floorf(w / 2.0), -floorf(h / 2.0), w, h), Rect2(frame * w, 0, w, h), modulate)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 ## 毎フレーム main から呼ぶ。影の位置を MultiMesh に書き、描き直しを頼む。
 func refresh() -> void:
-	var n := mini(g.e_pos.size(), MAX_INST)
 	var t := g.real_t
-	for i in n:
-		var p := g.e_pos[i]
-		var ty := g.e_type[i]
-		var r := g.rad[ty]
+	var counts := [0, 0]
+	for i in mini(g.e_pos.size(), MAX_INST):
+		if g.e_type[i] == Game.BOSS:
+			continue
+		var p := g.e_pos[i].round()
+		# 2コマを交互に。体ごとに少しずらして、そろって動かないようにする
+		var f := (int(t * 4.0) + i) % 2
 		var hit := g.e_flash[i] > 0.0
-		# ふわふわ伸び縮みし、当たると一瞬ふくらむ
-		var wob := sin(t * 7.0 + float(i) * 1.7) * 0.06
-		var sx := r * (1.0 - wob) * (1.25 if hit else 1.0)
-		var sy := r * (1.0 + wob) * (0.85 if hit else 1.0)
-		var col := Color(7.0, 6.0, 7.0) if hit else (BOSS_TINT if ty == Game.BOSS else Color.WHITE)
-		var o := i * 12
-		buf[o] = sx
-		buf[o + 1] = 0.0
-		buf[o + 2] = 0.0
-		buf[o + 3] = p.x
-		buf[o + 4] = 0.0
-		buf[o + 5] = sy
-		buf[o + 6] = 0.0
-		buf[o + 7] = p.y
-		buf[o + 8] = col.r
-		buf[o + 9] = col.g
-		buf[o + 10] = col.b
-		buf[o + 11] = 1.0
-	mm.buffer = buf
-	mm.visible_instance_count = n
+		var col := Color(2.6, 2.4, 2.8) if hit else Color.WHITE
+		var flip := -1.0 if g.e_pos[i].x > g.p_pos.x else 1.0
+		var b := bufs[f]
+		var o: int = counts[f] * 12
+		counts[f] += 1
+		b[o] = flip
+		b[o + 1] = 0.0
+		b[o + 2] = 0.0
+		b[o + 3] = p.x
+		b[o + 4] = 0.0
+		b[o + 5] = 1.0
+		b[o + 6] = 0.0
+		b[o + 7] = p.y - (1.0 if hit else 0.0)
+		b[o + 8] = col.r
+		b[o + 9] = col.g
+		b[o + 10] = col.b
+		b[o + 11] = 1.0
+	for f in 2:
+		mm[f].buffer = bufs[f]
+		mm[f].visible_instance_count = counts[f]
 	_update_chunks()
 	back.queue_redraw()
 	queue_redraw()
@@ -218,7 +220,7 @@ func _update_chunks() -> void:
 
 func draw_back(c: CanvasItem) -> void:
 	var rect := _visible_rect()
-	c.draw_arc(g.p_pos, Params.n("近距離の半径"), 0.0, TAU, 72, RING, 1.5, true)
+	c.draw_arc(g.p_pos, Params.n("近距離の半径"), 0.0, TAU, 72, RING, 1.5, false)
 	_draw_gems(c, rect.grow(48.0))
 
 
@@ -238,10 +240,17 @@ func draw_floor(c: CanvasItem, rect: Rect2) -> void:
 				col = MOSS
 			elif h % 31 == 0:
 				continue
+			# 石1つ: 上と左の縁を明るく、下と右の縁を暗くして、ドット絵の石畳にする
 			var pos := Vector2(tx * TILE + shift + 1.0, ty * TILE + 1.0)
-			c.draw_rect(Rect2(pos, Vector2(TILE - 2.0, TILE - 2.0)), col)
+			var size := TILE - 2.0
+			c.draw_rect(Rect2(pos, Vector2(size, size)), col)
+			c.draw_rect(Rect2(pos, Vector2(size, 1)), col.lightened(0.12))
+			c.draw_rect(Rect2(pos, Vector2(1, size)), col.lightened(0.06))
+			c.draw_rect(Rect2(pos + Vector2(0, size - 1), Vector2(size, 1)), col.darkened(0.22))
+			c.draw_rect(Rect2(pos + Vector2(size - 1, 0), Vector2(1, size)), col.darkened(0.15))
 			if h % 11 == 0:
-				c.draw_line(pos + Vector2(4, 5), pos + Vector2(12, 14), GROUT, 1.0)
+				for k in 4:
+					c.draw_rect(Rect2(pos + Vector2(4 + k, 4 + k + (k >> 1)), Vector2(1, 1)), GROUT)
 
 
 ## 遺跡のかけら。大きな升ごとに、倒れた柱・折れた柱・木の影・木漏れ日を置く（升の番号から決まるので毎回同じ）。
@@ -316,12 +325,14 @@ func _draw_boss_bars() -> void:
 		if g.e_type[i] != Game.BOSS:
 			continue
 		var p := g.e_pos[i]
+		var hit := g.e_flash[i] > 0.0
+		draw_sprite(self, "boss", int(g.real_t * 3.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else Color.WHITE)
 		var r := g.rad[Game.BOSS]
 		var bw := 64.0
 		var ratio: float = clampf(g.e_hp[i] / g.e_max[i], 0.0, 1.0)
-		draw_rect(Rect2(p + Vector2(-bw / 2, -r - 18), Vector2(bw, 5)), INK)
-		draw_rect(Rect2(p + Vector2(-bw / 2, -r - 18), Vector2(bw * ratio, 5)), SHADOW_RIM.lightened(0.3))
-
+		var at := (p + Vector2(-bw / 2, -r - 18)).round()
+		draw_rect(Rect2(at, Vector2(bw, 4)), INK)
+		draw_rect(Rect2(at, Vector2(roundf(bw * ratio), 4)), SHADOW_RIM.lightened(0.3))
 
 ## 大剣の振り。三日月の形がすばやく弧を描き、残光が消えていく。
 func _draw_swings() -> void:
@@ -347,9 +358,9 @@ func _draw_swings() -> void:
 		var poly := outer + inner
 		if poly.size() >= 3:
 			draw_colored_polygon(poly, Color(0.8, 0.92, 1.0, 0.45 * fade))
-			draw_polyline(outer, Color(1, 1, 1, 0.95 * fade), 2.5, true)
+			draw_polyline(outer, Color(1, 1, 1, 0.95 * fade), 2.5, false)
 			if int(s["hits"]) > 0:
-				draw_polyline(outer, Color(GLOW, 0.5 * fade), 5.0, true)
+				draw_polyline(outer, Color(GLOW, 0.5 * fade), 5.0, false)
 
 
 func _draw_bullets() -> void:
@@ -364,37 +375,24 @@ func _draw_bullets() -> void:
 		draw_circle(p, r * 0.5, Color.WHITE)
 
 
-## りょぽん: 黒い脚、ベージュのコート、白いファーのフード、焦げ茶の髪に白いひと房、身の丈ほどの大剣。
+## りょぽん: 絵（game/art/ryopon.png）の2コマを、歩いている間だけ交互に出す。大剣は振りに合わせて回すので形で描く。
+var last_walk := 0.0
+
+
 func _draw_ryopon() -> void:
-	var p: Vector2 = g.p_pos
-	var face_left := g.p_dir.x < -0.1
-	var fl := -1.0 if face_left else 1.0
-	var step := sin(g.p_walk)
-	var bob := absf(step) * 1.2
+	var p: Vector2 = g.p_pos.round()
+	var fl := -1.0 if g.p_dir.x < -0.1 else 1.0
+	var moving: bool = g.p_walk != last_walk
+	last_walk = g.p_walk
+	var frame := int(g.p_walk / 2.5) % 2 if moving else 0
 	var a := 0.45 if g.p_inv > 0.0 and int(g.real_t * 20.0) % 2 == 0 else 1.0
-	draw_set_transform(Vector2.ZERO)
 	# 足もとの影
-	_ellipse(p + Vector2(0, 14), Vector2(11, 4), 0.0, Color(0, 0, 0, 0.35))
+	_ellipse(p + Vector2(0, 13), Vector2(8, 3), 0.0, Color(0, 0, 0, 0.35))
 	# 背中の大剣（振っていないとき）
 	var swinging := not g.swings.is_empty()
 	if not swinging:
-		_draw_sword(p + Vector2(-3 * fl, -2 - bob), Vector2(fl * 0.55, -1.0).normalized(), 30.0, a)
-	# 脚
-	draw_rect(Rect2(p + Vector2(-5, 6 + step * 1.5), Vector2(4, 8)), Color(LEGS, a))
-	draw_rect(Rect2(p + Vector2(1, 6 - step * 1.5), Vector2(4, 8)), Color(LEGS, a))
-	# コート
-	var top := p + Vector2(0, -6 - bob)
-	draw_colored_polygon(PackedVector2Array([top + Vector2(-6, 0), top + Vector2(6, 0), p + Vector2(9, 9), p + Vector2(-9, 9)]), Color(COAT, a))
-	draw_line(top + Vector2(fl * 1.5, 1), p + Vector2(fl * 2.0, 9), Color(COAT_DARK, a), 1.2)
-	# フード（白いファー）と顔
-	var head := p + Vector2(0, -11 - bob)
-	draw_circle(head, 8.5, Color(FUR, a))
-	draw_circle(head + Vector2(fl * 1.5, 0.5), 5.6, Color(SKIN, a))
-	draw_colored_polygon(PackedVector2Array([head + Vector2(-5.5, -1.5), head + Vector2(5.5, -1.5), head + Vector2(4.5, -5.5), head + Vector2(-4.5, -5.5)]), Color(HAIR, a))
-	draw_line(head + Vector2(-1.5 * fl, -5.2), head + Vector2(-0.5 * fl, -1.5), Color(FUR, a), 1.6)
-	draw_set_transform(head + Vector2(fl * 1.5, 1.2), 0.0, Vector2(0.62, 0.62))
-	draw_face(self, Vector2.ZERO, g.p_face, 1.0)
-	draw_set_transform(Vector2.ZERO)
+		_draw_sword(p + Vector2(-4 * fl, -2 + frame), Vector2(fl * 0.5, -1.0).normalized(), 26.0, a)
+	draw_sprite(self, "ryopon", frame, p, fl < 0.0, Color(1, 1, 1, a))
 	# 振っているときの大剣は、振りの弧に合わせて回す
 	if swinging:
 		var s: Dictionary = g.swings[-1]
@@ -402,11 +400,11 @@ func _draw_ryopon() -> void:
 		var half: float = s["half"]
 		var flip: float = s["flip"]
 		var ang: float = s["dir"].angle() + lerpf(-half * flip, half * flip, k)
-		_draw_sword(p + Vector2(0, -3), Vector2.from_angle(ang), float(s["reach"]) * 0.85, a)
+		_draw_sword(p + Vector2(0, 3), Vector2.from_angle(ang), float(s["reach"]) * 0.8, a)
 	if g.state == Game.State.PLAY or g.state == Game.State.PAUSED or g.state == Game.State.LEVELUP:
 		var ratio: float = clampf(g.p_hp / g.p_max_hp, 0.0, 1.0)
-		draw_rect(Rect2(p + Vector2(-14, 18), Vector2(28, 4)), INK)
-		draw_rect(Rect2(p + Vector2(-14, 18), Vector2(28 * ratio, 4)), HP_OK if ratio > 0.3 else HP_LOW)
+		draw_rect(Rect2(p + Vector2(-12, 17), Vector2(24, 3)), INK)
+		draw_rect(Rect2(p + Vector2(-12, 17), Vector2(roundf(24 * ratio), 3)), HP_OK if ratio > 0.3 else HP_LOW)
 
 
 func _draw_sword(hand: Vector2, dir: Vector2, length: float, a: float) -> void:
@@ -425,23 +423,20 @@ func _mui_draw_pos() -> Vector2:
 
 
 func _draw_mui() -> void:
-	var p := _mui_draw_pos()
-	var ears_up: bool = g.m_face != "neutral"
-	var tilt := 0.15 if ears_up else 0.6
+	var p := _mui_draw_pos().round()
 	var glow := 1.0 + (0.6 if g.m_ready else 0.0) * (0.5 + 0.5 * sin(g.real_t * 6.0))
-	_ellipse(g.m_pos + Vector2(0, 8), Vector2(7, 2.5), 0.0, Color(0, 0, 0, 0.3))
+	_ellipse(g.m_pos.round() + Vector2(0, 8), Vector2(6, 2), 0.0, Color(0, 0, 0, 0.3))
 	draw_circle(p, 16.0 * glow, MUI_GLOW)
 	draw_circle(p, 10.0 * glow, MUI_GLOW)
-	_ellipse(p + Vector2(-3.5, -9), Vector2(2.4, 6.5), -tilt, MUI)
-	_ellipse(p + Vector2(3.5, -9), Vector2(2.4, 6.5), tilt, MUI)
-	draw_circle(p, 7.5, MUI)
-	draw_face(self, p + Vector2(0, -0.5), g.m_face, 0.75)
+	# 跳ねている間は耳の立ったコマ、止まっているときは座ったコマ
+	var hopping: bool = g.m_jump > 0.0 or sin(g.m_hop) > 0.0 and g.m_pos.distance_to(g.p_pos) > 20.0
+	draw_sprite(self, "mui", 1 if hopping else 0, p, g.p_dir.x < -0.1)
 	var full := Params.sub("むい", "ゲージ満タン")
 	var ratio: float = clampf(g.m_gauge / maxf(full, 1.0), 0.0, 1.0)
-	draw_arc(p, 13.0, 0.0, TAU, 32, Color(GLOW, 0.18), 2.0, true)
+	draw_arc(p, 13.0, 0.0, TAU, 32, Color(GLOW, 0.18), 2.0, false)
 	if ratio > 0.0:
 		var w := 3.5 if g.m_ready else 2.0
-		draw_arc(p, 13.0, -PI / 2, -PI / 2 + TAU * ratio, 32, GLOW if g.m_ready else Color(GLOW, 0.7), w, true)
+		draw_arc(p, 13.0, -PI / 2, -PI / 2 + TAU * ratio, 32, GLOW if g.m_ready else Color(GLOW, 0.7), w, false)
 
 
 func _ellipse(c: Vector2, size: Vector2, rot: float, col: Color) -> void:
@@ -463,9 +458,9 @@ static func draw_face(ci: CanvasItem, c: Vector2, face: String, s: float) -> voi
 	var w := 1.4 * maxf(1.0, s * 0.8)
 	match face:
 		"smile":
-			ci.draw_arc(l, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, true)
-			ci.draw_arc(r, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, true)
-			ci.draw_arc(c + Vector2(0, 2.2) * s, 2.2 * s, PI * 0.15, PI * 0.85, 6, INK, w, true)
+			ci.draw_arc(l, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, false)
+			ci.draw_arc(r, 1.8 * s, PI * 1.1, PI * 1.9, 6, INK, w, false)
+			ci.draw_arc(c + Vector2(0, 2.2) * s, 2.2 * s, PI * 0.15, PI * 0.85, 6, INK, w, false)
 		"surprise":
 			ci.draw_circle(l, 1.9 * s, INK)
 			ci.draw_circle(r, 1.9 * s, INK)
@@ -520,7 +515,7 @@ func _draw_fx() -> void:
 				var rr: float = f["r"]
 				var col2: Color = f["col"]
 				var e3 := 1.0 - pow(1.0 - k, 2.0)
-				draw_arc(p, rr * (0.2 + 0.8 * e3), 0.0, TAU, 64, Color(col2, 0.9 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0, true)
+				draw_arc(p, rr * (0.2 + 0.8 * e3), 0.0, TAU, 64, Color(col2, 0.9 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0, false)
 			"notes":
 				for n in 3:
 					var q := p + Vector2(-10 + n * 10, -14 - 26 * k - n * 4)

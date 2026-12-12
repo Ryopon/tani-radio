@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dxrd21xsv20i2"
-path="res://.godot/imported/m-plus-rounded-1c-67-700-normal.woff2-76c01edf9305e696280b737c2b89b59d.fontdata"
+uid="uid://dqnqhb2waqg38"
+path="res://.godot/imported/m-plus-rounded-1c-77-700-normal.woff2-067f30b52ea8d643a6eb823634569461.fontdata"
 
 [deps]
 
-source_file="res://fonts/m-plus-rounded-1c-67-700-normal.woff2"
-dest_files=["res://.godot/imported/m-plus-rounded-1c-67-700-normal.woff2-76c01edf9305e696280b737c2b89b59d.fontdata"]
+source_file="res://fonts/m-plus-rounded-1c-77-700-normal.woff2"
+dest_files=["res://.godot/imported/m-plus-rounded-1c-77-700-normal.woff2-067f30b52ea8d643a6eb823634569461.fontdata"]
 
 [params]
 

@@ -76,8 +76,6 @@ var g_fly := PackedByteArray()
 var fx: Array = []
 var slow_t := 0.0
 var slow_scale := 1.0
-var zoom_t := 0.0
-var zoom_focus := Vector2.ZERO
 var chain := 0
 var chain_t := 0.0
 var burst := 0
@@ -185,8 +183,14 @@ func _setup_font() -> void:
 	var fonts: Array[Font] = []
 	for nm in names:
 		var res: Variant = load("res://fonts/" + str(nm))
-		if res is Font:
-			fonts.append(res)
+		if res is FontFile:
+			# ドット絵にそろえるため、文字もぼかさずに基準の解像度で描く
+			var ff := res as FontFile
+			ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+			ff.hinting = TextServer.HINTING_NORMAL
+			ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+			ff.multichannel_signed_distance_field = false
+			fonts.append(ff)
 	if fonts.is_empty():
 		return
 	var font := FontVariation.new()
@@ -246,7 +250,6 @@ func _reset() -> void:
 	g_fly.clear()
 	fx.clear()
 	slow_t = 0.0
-	zoom_t = 0.0
 	chain = 0
 	chain_t = 0.0
 	burst = 0
@@ -330,16 +333,9 @@ func _process(delta: float) -> void:
 	hud.refresh()
 
 
-func _update_camera(delta: float) -> void:
-	var target_zoom := 1.0
-	var target_pos := p_pos
-	if zoom_t > 0.0:
-		zoom_t -= delta
-		target_zoom = _fxp("ボス撃破の寄り")
-		target_pos = p_pos.lerp(zoom_focus, 0.6)
-	var k := 1.0 - pow(0.001, delta)
-	cam.zoom = cam.zoom.lerp(Vector2.ONE * target_zoom, k)
-	cam.position = cam.position.lerp(target_pos, k) if zoom_t > 0.0 or cam.zoom.x > 1.01 else p_pos
+func _update_camera(_delta: float) -> void:
+	# 寄り（拡大）はドットの大きさが変わるので使わない。ボス撃破はゆっくりと揺れだけで見せる
+	cam.position = p_pos
 	var amount := shake * (0.35 if calm() else 1.0)
 	if Params.flag("画面のゆれ") and amount > 0.0:
 		cam.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount
@@ -650,9 +646,6 @@ func _boss_killed(pos: Vector2) -> void:
 	fx.append({"kind": "boom", "pos": pos, "t": 0.0, "life": 0.9, "flash": can_flash()})
 	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボス撃破"))
 	slow(_fxp("ボス撃破のゆっくり秒"), _fxp("ボス撃破のゆっくり速さ"))
-	if Params.flag("ゆっくり演出"):
-		zoom_t = _fxp("ボス撃破のゆっくり秒") + 0.3
-		zoom_focus = pos
 	shake = 9.0
 	sfx.play("boss_kill")
 	hud.announce("大影を払った！")
@@ -1015,7 +1008,6 @@ func _end(cleared: bool) -> void:
 	stick_index = -1
 	stick_vec = Vector2.ZERO
 	slow_t = 0.0
-	zoom_t = 0.0
 	if not cleared:
 		_set_face("void", 99.0)
 		sfx.play("lose")
@@ -1038,7 +1030,8 @@ func _notification(what: int) -> void:
 
 
 func _autoplay(delta: float) -> void:
-	_autoplay_shot()
+	if _autoplay_shot():
+		return
 	if state == State.LEVELUP:
 		choose(0)
 	elif state == State.PAUSED:
@@ -1060,13 +1053,45 @@ func _autoplay(delta: float) -> void:
 
 
 ## 確かめる用: -- --autoplay --shot 秒 パス で、起動からその秒の画面を PNG に書いて終わる（窓を出して動かすとき）。
-func _autoplay_shot() -> void:
+## tools/art/dot_check.py でドットの大きさがそろっているかを調べる。
+var shot_wait := -1
+
+
+## --screen title|levelup|pause|result を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
 	if i < 0 or i + 2 >= args.size() or real_t < float(args[i + 1]):
-		return
-	get_viewport().get_texture().get_image().save_png(args[i + 2])
+		return false
+	if shot_wait < 0:
+		var k := args.find("--screen")
+		match args[k + 1] if k >= 0 and k + 1 < args.size() else "":
+			"title":
+				to_title()
+			"levelup":
+				pending_levelups = 1
+				_open_levelup()
+				hud.card_t = 9.0
+			"pause":
+				pause()
+			"result":
+				_end(true)
+				hud.result_t = 9.0
+		# 画面が描き直されるまで数フレーム待つ
+		shot_wait = 4
+		return true
+	shot_wait -= 1
+	if shot_wait > 0:
+		return true
+	var path: String = args[i + 2]
+	# 基準の解像度の絵（ゲームが描いたもの）と、拡大して窓に映ったもの（画面から読む）の2枚を書く
+	get_viewport().get_texture().get_image().save_png(path)
+	var rect := Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+	var shown := DisplayServer.screen_get_image_rect(rect)
+	if shown:
+		shown.save_png(path.get_basename() + "_window.png")
 	get_tree().quit()
+	return true
 
 
 # ---- 入力（タッチとデバッグ） ----
