@@ -33,6 +33,8 @@ var combo_t := 0.0
 var combo_pop := 0.0
 var pause_btn: Button
 var poke_btn: Button
+var poke_t := -1.0
+var poke_styles: Array = []
 var title_panel: Control
 var title_btn: Button
 var level_panel: Control
@@ -273,7 +275,12 @@ func _build_corner_buttons() -> void:
 	poke_btn.offset_right = -16
 	poke_btn.offset_bottom = -20
 	poke_btn.pressed.connect(func(): g.poke())
+	poke_btn.visible = false
+	poke_btn.add_theme_font_size_override("font_size", 18)
 	root.add_child(poke_btn)
+	# 光る縁の段（金→白→金…と色だけが巡る。点滅はさせない）
+	for k in 6:
+		poke_styles.append(pixel_box(Color("#4a3a1a"), ACCENT.lerp(Color.WHITE, [0.0, 0.25, 0.5, 0.75, 0.5, 0.25][k])))
 
 
 func _center_panel() -> Array:
@@ -335,6 +342,12 @@ func _build_title() -> void:
 func _build_levelup() -> void:
 	var parts := _center_panel()
 	level_panel = parts[0]
+	# 画面の下に寄せる（中身の高さに合わせて上へのびる）
+	var c := level_panel as Control
+	c.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	c.offset_top = 0
+	c.offset_bottom = -10
+	c.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v: VBoxContainer = parts[1]
 	level_title = _label("", 20, ACCENT)
 	level_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -486,7 +499,8 @@ func show_play() -> void:
 func _set_play_ui(on: bool) -> void:
 	top_bar.visible = on
 	pause_btn.visible = on
-	poke_btn.visible = on and DisplayServer.is_touchscreen_available()
+	if not on:
+		poke_btn.visible = false
 	if not on:
 		combo_t = 0.0
 
@@ -513,14 +527,15 @@ func show_levelup(options: Array) -> void:
 			card_at.append(at)
 			card_burst.append(-1.0)
 			card_text.append("%d. %s\n%s" % [i + 1, Upgrades.card_title(o, g.lv), Upgrades.card_body(o, g.lv)])
-			# 伏せている間は、本文と同じ行数の空白で大きさをそろえる
-			b.text = "\n".repeat(card_text[i].count("\n")) + " "
+			# 文字は始めから入れておき、伏せている間は透明にする（めくっても枠の大きさが変わらない）
+			b.text = card_text[i]
 			_style_card(b, tier, true)
 			b.visible = true
 			b.modulate.a = 0.0
 			b.disabled = true
 		else:
 			b.visible = false
+	poke_btn.visible = false
 	level_buttons[0].grab_focus()
 
 
@@ -536,8 +551,9 @@ func _style_card(b: Button, tier: int, back: bool) -> void:
 			b.remove_theme_stylebox_override(st)
 		else:
 			b.add_theme_stylebox_override(st, pixel_box(fill, TIER_COL[tier]))
-	b.add_theme_color_override("font_color", TEXT)
-	b.add_theme_color_override("font_disabled_color", TEXT if not back else SUB)
+	var fc := Color(0, 0, 0, 0) if back else TEXT
+	for k in ["font_color", "font_disabled_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, fc)
 
 
 func cards_ready() -> bool:
@@ -609,6 +625,43 @@ func add_mote(world_pos: Vector2) -> void:
 	motes.append({"p": sp, "v": Vector2(randf_range(-60, 60), randf_range(-90, -30)), "t": 0.0})
 
 
+## つつくボタン: きもちが満タンのときだけ、右から4ドット刻みで滑り込み、縁が光り続ける。
+func _update_poke(dt: float) -> void:
+	var show := g.state == Game.State.PLAY and g.m_ready
+	if show and not poke_btn.visible:
+		poke_btn.visible = true
+		poke_t = 0.0
+	elif not show:
+		poke_btn.visible = false
+		poke_t = -1.0
+		return
+	poke_t += dt
+	var k := clampf(poke_t / 0.18, 0.0, 1.0)
+	var slide := roundf((1.0 - k) * 120.0 / 4.0) * 4.0
+	poke_btn.offset_left = -112 + slide
+	poke_btn.offset_right = -16 + slide
+	var st: StyleBox = poke_styles[int(poke_t * 8.0) % poke_styles.size()]
+	for s in ["normal", "hover", "pressed"]:
+		poke_btn.add_theme_stylebox_override(s, st)
+	poke_btn.add_theme_color_override("font_color", ACCENT.lerp(Color.WHITE, 0.6))
+
+
+## つつくボタンのまわりに、ドットの光の粒を回す。
+func _draw_poke_glow() -> void:
+	if not poke_btn.visible or poke_t < 0.18:
+		return
+	var r := poke_btn.get_global_rect()
+	r.position -= fx_layer.get_global_rect().position
+	var ri := Rect2i(r.position.round(), r.size.round()).grow(2)
+	var per := 2 * (ri.size.x + ri.size.y)
+	var head := int(poke_t * 120.0) % per
+	PixelFx.edge(fx_layer, ri, func(q: int) -> Color:
+		var d := posmod(head - q, per)
+		if d < 24:
+			return PixelFx.hue(q / 4.0 + poke_t * 10.0, "w")
+		return Color(ACCENT, 0.35))
+
+
 func _update_motes(dt: float) -> void:
 	if motes.is_empty():
 		return
@@ -664,6 +717,7 @@ func refresh() -> void:
 		xp_fill.bg_color = ACCENT.lerp(Color.WHITE, xp_flash / 0.12 * 0.8)
 		xp_bar.custom_minimum_size.y = 6.0 + 3.0 * xp_flash / 0.12
 	_update_motes(dt)
+	_update_poke(dt)
 	if dawn_t >= 0.0:
 		dawn_t += dt
 		var w := root.size.x
@@ -721,7 +775,6 @@ func _reveal_cards(dt: float) -> void:
 		b.position.x = roundf(x)
 		if card_t >= open_at and i >= cards_shown:
 			cards_shown = i + 1
-			b.text = card_text[i]
 			_style_card(b, tier, false)
 			b.disabled = false
 			card_burst[i] = 0.0
@@ -743,6 +796,7 @@ func _draw_card_fx() -> void:
 	if g == null:
 		return
 	_draw_motes()
+	_draw_poke_glow()
 	if not level_panel.visible:
 		return
 	var origin := fx_layer.get_global_rect().position

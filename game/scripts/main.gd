@@ -1674,7 +1674,7 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|legendary|dawn|dawn2|chest|chest1|chest2|awaken|weapons|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|legendary|poke|dawn|dawn2|chest|chest1|chest2|awaken|weapons|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1698,6 +1698,12 @@ func _autoplay_shot() -> bool:
 			"dawn":
 				_dawn()
 				hud.dawn_t = 1.0
+			"poke":
+				# つつけるときのボタン（光る縁）を確かめる
+				m_gauge = Params.sub("むい", "ゲージ満タン")
+				m_ready = true
+				hud.poke_btn.visible = true
+				hud.poke_t = 1.0
 			"dawn2":
 				_dawn()
 				hud.show_dawn()
