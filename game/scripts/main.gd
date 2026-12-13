@@ -1786,3 +1786,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5:
 				Params.load_all()
 				hud.announce("パラメーターを読み直した")
+			KEY_F6:
+				sfx.use_samples = not sfx.use_samples
+				hud.announce("撃破と回収の音: " + ("Lumina" if sfx.use_samples else "合成"))

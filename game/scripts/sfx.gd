@@ -1,6 +1,7 @@
 class_name Sfx
 extends Node
-## 効果音。音のファイルは使わず、起動時に波形を合成して AudioStreamWAV にする。
+## 効果音。ほとんどは起動時に波形を合成して AudioStreamWAV にする。
+## 撃破と回収だけは Lumina SFX で書き出した音（audio/*.wav）も持ち、F6 で合成の音と聞き比べられる。
 ## 音程はすべてハ長調（C）にそろえ、続けて鳴っても和音になるようにする（企画書「演出と効果音」）。
 
 const RATE := 22050
@@ -9,8 +10,12 @@ const VOICES := 14
 const PENTA := [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98, 100]
 ## 拾う音の音階: ハ長調を C5 から2オクターブ、1つ拾うごとに1段上がる
 const SCALE := [72, 74, 76, 77, 79, 81, 83, 84, 86, 88, 89, 91, 93, 95, 96]
+## Lumina SFX で書き出した音。pick は C5 に合わせてあり、段ごとに再生の速さで音程を上げる
+const SAMPLES := {"pick": "res://audio/pick.wav", "kill": "res://audio/kill.wav"}
 
 var streams := {}
+var samples := {}
+var use_samples := true
 var players: Array[AudioStreamPlayer] = []
 var next_player := 0
 var played := {}
@@ -23,6 +28,11 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 	_build()
+	for k in SAMPLES:
+		var s := load(SAMPLES[k]) as AudioStream
+		if s:
+			samples[k] = s
+	use_samples = str(Params.data.get("効果音の素材", "Lumina")) == "Lumina"
 
 
 func _process(_delta: float) -> void:
@@ -35,13 +45,22 @@ func play(name: String, step := 0, volume_db := 0.0) -> void:
 		return
 	played[name] = true
 	var s: Variant = streams[name]
-	if s is Array:
+	var pitch := 1.0
+	if use_samples and samples.has(name):
+		s = samples[name]
+		# 合成の音と同じ段の高さ。回収はハ長調の音階、撃破は半音ずつ
+		var semis := float(step)
+		if name == "pick":
+			semis = SCALE[clampi(step, 0, SCALE.size() - 1)] - SCALE[0]
+		pitch = pow(2.0, semis / 12.0)
+	elif s is Array:
 		var arr: Array = s
 		s = arr[clampi(step, 0, arr.size() - 1)]
 	var p := players[next_player]
 	next_player = (next_player + 1) % players.size()
 	p.stream = s
 	p.volume_db = volume_db
+	p.pitch_scale = pitch
 	p.play()
 
 
