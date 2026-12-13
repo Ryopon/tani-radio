@@ -955,11 +955,19 @@ func _update_confetti(dt: float) -> void:
 func _draw_overlay() -> void:
 	if g == null:
 		return
+	var t0 := Time.get_ticks_usec()
+	_draw_overlay_inner()
+	g.prof_add("hud.overlay", t0)
+
+
+func _draw_overlay_inner() -> void:
 	var size := root.size
 	if g.state != Game.State.TITLE and g.state != Game.State.SHOP:
 		_draw_vignette(size)
 	if top_bar.visible:
+		var t0 := Time.get_ticks_usec()
 		_draw_equip(size)
+		g.prof_add("hud.equip", t0)
 		_draw_quest_bar()
 	if g.cutin_t > 0.0:
 		_draw_cutin(size)
@@ -977,23 +985,46 @@ func _draw_overlay() -> void:
 
 ## 周りの暗がり（りょぽんの明かりの外は夜）。ドット絵に合わせ、なめらかにせず4段で暗くする。
 ## 被弾したときは縁だけ赤くする（画面全体は光らせない）。
+var vig_mesh: ArrayMesh
+var vig_size := Vector2.ZERO
+
+
 func _draw_vignette(size: Vector2) -> void:
-	var c := size * 0.5
-	var inner := minf(size.x, size.y) * 0.3
-	var outer := size.length() * 0.55
 	var edge := Color(0.02, 0.02, 0.06, 0.8)
 	if g.hurt_t > 0.0:
 		edge = edge.lerp(Color(0.55, 0.05, 0.08, 0.85), g.hurt_t / 0.45)
+	# 形は画面の大きさが変わったときだけ作り直し、毎フレームは色を掛けて1回で描く
+	if vig_mesh == null or vig_size != size:
+		vig_size = size
+		vig_mesh = _vignette_mesh(size)
+	overlay.draw_mesh(vig_mesh, null, Transform2D.IDENTITY, edge)
+
+
+func _vignette_mesh(size: Vector2) -> ArrayMesh:
+	var c := size * 0.5
+	var inner := minf(size.x, size.y) * 0.3
+	var outer := size.length() * 0.55
 	var steps := 4
 	var n := 40
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
 	for st in steps:
 		var r0 := lerpf(inner, outer, float(st) / steps)
 		var r1 := lerpf(inner, outer, float(st + 1) / steps) if st < steps - 1 else outer * 2.0
-		var col := Color(edge, edge.a * float(st + 1) / steps)
+		var col := Color(1, 1, 1, float(st + 1) / steps)
 		for k in n:
 			var d0 := Vector2.from_angle(TAU * k / n)
 			var d1 := Vector2.from_angle(TAU * (k + 1) / n)
-			overlay.draw_colored_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]), col)
+			for v in [c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r0, c + d1 * r1, c + d0 * r1]:
+				verts.append(v)
+				cols.append(col)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 ## むいちゃんの装備が大きく動いたとき（小太鼓、共鳴）、画面の右下に大きく出る（右から滑り込む）。むいちゃんは喋らない。

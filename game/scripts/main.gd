@@ -41,6 +41,10 @@ var debug_invincible := false
 var autoplay := false
 var autoplay_log := 0.0
 var stress := false
+## --prof: 1フレームの処理を区切りごとに測り、10秒ごとに平均を書く（確かめる用）。
+var prof_on := false
+var prof := {}
+var prof_frames := 0
 
 # りょぽん
 var p_pos := Vector2.ZERO
@@ -156,6 +160,9 @@ var yasha_spawned := false
 var g_pos := PackedVector2Array()
 var g_vel := PackedVector2Array()
 var g_fly := PackedByteArray()
+## 1粒が何枚ぶんか。床の銭が上限を超えたら、新しい銭は落ちている粒にまとめる（数が増えすぎて重くならないように）。
+var g_val := PackedInt32Array()
+var g_merge := 0
 
 # 演出
 var fx: Array = []
@@ -235,6 +242,7 @@ func _ready() -> void:
 		autoplay = true
 		debug_invincible = "--invincible" in args
 		stress = "--stress" in args
+		prof_on = "--prof" in args
 		var mi := args.find("--meta")
 		if mi >= 0 and mi + 1 < args.size():
 			Meta.simulate(args[mi + 1])
@@ -380,6 +388,7 @@ func _reset() -> void:
 	g_pos.clear()
 	g_vel.clear()
 	g_fly.clear()
+	g_val.clear()
 	fx.clear()
 	slow_t = 0.0
 	chain = 0
@@ -440,10 +449,12 @@ func _process(delta: float) -> void:
 	if autoplay:
 		_autoplay(delta)
 	var world_dt := delta * (slow_scale if slow_t > 0.0 else 1.0)
+	var t_fx := Time.get_ticks_usec()
 	if state == State.PLAY or state == State.LEVELUP:
 		_update_fx(world_dt if hitstop <= 0.0 else 0.0)
 	else:
 		_update_fx(delta)
+	prof_add("_update_fx", t_fx)
 	if state == State.PLAY:
 		if Input.is_action_just_pressed("pause"):
 			pause()
@@ -463,8 +474,12 @@ func _process(delta: float) -> void:
 	hurt_t = maxf(0.0, hurt_t - delta)
 	cutin_t = maxf(0.0, cutin_t - delta)
 	_update_camera(delta)
+	var t0 := Time.get_ticks_usec()
 	view.refresh()
+	prof_add("view.refresh", t0)
+	t0 = Time.get_ticks_usec()
 	hud.refresh()
+	prof_add("hud.refresh", t0)
 
 
 func _update_camera(_delta: float) -> void:
@@ -478,28 +493,70 @@ func _update_camera(_delta: float) -> void:
 		cam.offset = Vector2.ZERO
 
 
+func prof_add(key: String, t0: int) -> void:
+	if prof_on:
+		prof[key] = int(prof.get(key, 0)) + Time.get_ticks_usec() - t0
+
+
 func _step(delta: float) -> void:
+	prof_frames += 1
 	time_s += delta
 	frame_no += 1
+	var t__cache_params := Time.get_ticks_usec()
 	_cache_params()
+	prof_add("_cache_params", t__cache_params)
+	var t__move_player := Time.get_ticks_usec()
 	_move_player(delta)
+	prof_add("_move_player", t__move_player)
+	var t__update_mui := Time.get_ticks_usec()
 	_update_mui(delta)
+	prof_add("_update_mui", t__update_mui)
+	var t_mui_update := Time.get_ticks_usec()
 	mui.update(delta)
+	prof_add("mui.update", t_mui_update)
+	var t__spawn := Time.get_ticks_usec()
 	_spawn(delta)
+	prof_add("_spawn", t__spawn)
+	var t_foes_update_events := Time.get_ticks_usec()
 	foes.update_events()
+	prof_add("foes.update_events", t_foes_update_events)
+	var t__rebuild_grid := Time.get_ticks_usec()
 	_rebuild_grid()
+	prof_add("_rebuild_grid", t__rebuild_grid)
+	var t_foes_update_shamans := Time.get_ticks_usec()
 	foes.update_shamans(delta)
+	prof_add("foes.update_shamans", t_foes_update_shamans)
+	var t__move_enemies := Time.get_ticks_usec()
 	_move_enemies(delta)
+	prof_add("_move_enemies", t__move_enemies)
+	var t__update_status := Time.get_ticks_usec()
 	_update_status(delta)
+	prof_add("_update_status", t__update_status)
+	var t_arsenal_update := Time.get_ticks_usec()
 	arsenal.update(delta)
+	prof_add("arsenal.update", t_arsenal_update)
+	var t_foes_update_bullets := Time.get_ticks_usec()
 	foes.update_bullets(delta)
+	prof_add("foes.update_bullets", t_foes_update_bullets)
+	var t__update_gems := Time.get_ticks_usec()
 	_update_gems(delta)
+	prof_add("_update_gems", t__update_gems)
+	var t__update_chests := Time.get_ticks_usec()
 	_update_chests()
+	prof_add("_update_chests", t__update_chests)
+	var t__update_loot := Time.get_ticks_usec()
 	_update_loot(delta)
+	prof_add("_update_loot", t__update_loot)
+	var t_quests_update := Time.get_ticks_usec()
 	quests.update(delta)
+	prof_add("quests.update", t_quests_update)
 	cat_t = maxf(0.0, cat_t - delta)
+	var t__contact_damage := Time.get_ticks_usec()
 	_contact_damage()
+	prof_add("_contact_damage", t__contact_damage)
+	var t__cleanup_dead := Time.get_ticks_usec()
 	_cleanup_dead()
+	prof_add("_cleanup_dead", t__cleanup_dead)
 	_update_chains(delta)
 	p_inv = maxf(0.0, p_inv - delta)
 	laugh_t = maxf(0.0, laugh_t - delta)
@@ -1341,6 +1398,10 @@ func give_mui_gear() -> String:
 # ---- 落とし物と賽銭箱 ----
 
 func _drop_item(pos: Vector2, kind: String) -> void:
+	# 拾われずにたまりすぎたら、いちばん古いものから消す
+	if d_pos.size() >= 30:
+		d_pos.remove_at(0)
+		d_kind.remove_at(0)
 	d_pos.append(pos)
 	d_kind.append(kind)
 
@@ -1453,9 +1514,15 @@ func _contact_damage() -> void:
 # ---- 銭 ----
 
 func _drop_gem(pos: Vector2, vel: Vector2) -> void:
+	if g_pos.size() >= int(Params.n("床の銭の上限")):
+		# 遠い粒からまとめていく（順番に回して、同じ粒にだけ寄らないように）
+		g_merge = (g_merge + 1) % g_pos.size()
+		g_val[g_merge] += 1
+		return
 	g_pos.append(pos)
 	g_vel.append(vel)
 	g_fly.append(0)
+	g_val.append(1)
 
 
 func _update_gems(delta: float) -> void:
@@ -1473,17 +1540,26 @@ func _update_gems(delta: float) -> void:
 			gp = gp.move_toward(p_pos, speed * delta)
 		g_pos[i] = gp
 		if gv == Vector2.ZERO and (gp.distance_to(p_pos) < PLAYER_R + 2.0 or gp.distance_to(m_pos) < MUI_R + 4.0):
-			g_pos.remove_at(i)
-			g_vel.remove_at(i)
-			g_fly.remove_at(i)
-			_collect_gem(gp)
+			var v := g_val[i]
+			# 最後の粒を空いた番号へ移して消す（後ろから回しているので、移した粒は調べ済み）
+			var last := g_pos.size() - 1
+			g_pos[i] = g_pos[last]
+			g_vel[i] = g_vel[last]
+			g_fly[i] = g_fly[last]
+			g_val[i] = g_val[last]
+			g_pos.resize(last)
+			g_vel.resize(last)
+			g_fly.resize(last)
+			g_val.resize(last)
+			_collect_gem(gp, v)
 		i -= 1
 
 
-func _collect_gem(at: Vector2) -> void:
-	xp += (1.0 + 0.08 * int(lv["early"])) * (1.0 + 0.1 * int(lv["mask"]))
-	earn += int(coin_value())
-	quests.on_coin()
+func _collect_gem(at: Vector2, v := 1) -> void:
+	xp += (1.0 + 0.08 * int(lv["early"])) * (1.0 + 0.1 * int(lv["mask"])) * v
+	earn += int(coin_value()) * v
+	for k in v:
+		quests.on_coin()
 	# 拾うたびに音階を1つ上げ、2オクターブで止まる（間が空くと戻る）
 	pick_step = mini(pick_step + 1, Sfx.SCALE.size() - 1) if pick_t > 0.0 else 0
 	pick_t = _fxp("回収の音階が戻る秒")
@@ -2020,6 +2096,16 @@ func _autoplay(delta: float) -> void:
 	autoplay_log += delta
 	if autoplay_log >= 10.0 and not "--quiet" in OS.get_cmdline_user_args():
 		autoplay_log = 0.0
+		if prof_on and prof_frames > 0:
+			var keys := prof.keys()
+			keys.sort_custom(func(a, b): return prof[a] > prof[b])
+			var parts: Array = []
+			for k in keys:
+				parts.append("%s=%.2f" % [k, float(prof[k]) / prof_frames / 1000.0])
+			print("prof ms/frame: " + " ".join(parts))
+			print("counts: gems=%d particles=%d fx=%d bullets=%d" % [g_pos.size(), pt_pos.size(), fx.size(), arsenal.bullets.size()])
+			prof = {}
+			prof_frames = 0
 		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f power=%s hp_scale=%s ratio=%.2f earn=%s fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, Upgrades.num(power_cache), Upgrades.num(hp_scale()), power_cache / hp_scale(), Upgrades.num(earn), Engine.get_frames_per_second()])
 
 

@@ -43,6 +43,11 @@ var chunks := {}
 ## 影小鬼は数百体いるので、2コマそれぞれを MultiMesh でまとめて描く。
 var mm: Array[MultiMesh] = []
 var bufs: Array[PackedFloat32Array] = []
+## 床の銭も数百粒あるので MultiMesh でまとめて描く（1粒ずつ描くと後半に重くなる）。
+const GEM_MAX := 600
+const GEM_ART := ["..d..", ".dld.", "dlwld", "dllld", ".dld.", "..d.."]
+var gem_mm: MultiMesh
+var gem_buf := PackedFloat32Array()
 var sprites := {}
 
 
@@ -51,7 +56,9 @@ class Back extends Node2D:
 	var v: WorldView
 
 	func _draw() -> void:
+		var t0 := Time.get_ticks_usec()
 		v.draw_back(self)
+		v.g.prof_add("back._draw", t0)
 
 
 ## 石畳と遺跡は動かないので、大きな升ごとに1度だけ描いて残す（毎フレーム描き直すと重い）。
@@ -81,6 +88,20 @@ func _ready() -> void:
 	back.show_behind_parent = true
 	add_child(back)
 	_load_sprites()
+	var gem_tex := PixelFx.texture(GEM_ART, {"d": Color("#c8962e"), "l": GEM, "w": Color.WHITE})
+	gem_mm = MultiMesh.new()
+	gem_mm.transform_format = MultiMesh.TRANSFORM_2D
+	gem_mm.use_colors = true
+	gem_mm.mesh = _quad(5.0, 6.0)
+	gem_mm.custom_aabb = AABB(Vector3(-1.0e6, -1.0e6, -1.0), Vector3(2.0e6, 2.0e6, 2.0))
+	gem_mm.instance_count = GEM_MAX
+	gem_mm.visible_instance_count = 0
+	gem_buf.resize(GEM_MAX * 12)
+	var gmi := MultiMeshInstance2D.new()
+	gmi.multimesh = gem_mm
+	gmi.texture = gem_tex
+	gmi.show_behind_parent = true
+	add_child(gmi)
 	for f in 2:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_2D
@@ -112,6 +133,21 @@ func _load_sprites() -> void:
 	for name in info["sprites"].keys():
 		var d: Dictionary = info["sprites"][name]
 		sprites[name] = {"tex": load("res://art/%s.png" % name), "w": int(d["frame_w"]), "h": int(d["frame_h"]), "frames": int(d["frames"])}
+
+
+## 絵1枚ぶんの四角（中心が原点）。
+func _quad(w: float, h: float) -> ArrayMesh:
+	var x0 := -floorf(w / 2.0)
+	var y0 := -floorf(h / 2.0)
+	var verts := PackedVector2Array([Vector2(x0, y0), Vector2(x0 + w, y0), Vector2(x0 + w, y0 + h), Vector2(x0, y0), Vector2(x0 + w, y0 + h), Vector2(x0, y0 + h)])
+	var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 ## 1コマぶんの四角。頂点はドットの大きさのまま（拡大しない）。
@@ -179,6 +215,7 @@ func refresh() -> void:
 	for f in 2:
 		mm[f].buffer = bufs[f]
 		mm[f].visible_instance_count = counts[f]
+	_fill_gems(t)
 	_update_chunks()
 	back.queue_redraw()
 	queue_redraw()
@@ -239,9 +276,7 @@ func _update_chunks() -> void:
 
 
 func draw_back(c: CanvasItem) -> void:
-	var rect := _visible_rect()
 	c.draw_arc(g.p_pos, Params.n("近距離の半径"), 0.0, TAU, 72, RING, 1.5, false)
-	_draw_gems(c, rect.grow(48.0))
 
 
 ## 石畳。1段ごとに半分ずらし、石ごとに明るさを少し変え、ところどころ苔むさせる。
@@ -319,34 +354,92 @@ func draw_ruins(c: CanvasItem, rect: Rect2) -> void:
 
 
 func _draw() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_world()
+	g.prof_add("view._draw", t0)
+
+
+func _draw_world() -> void:
+	var t__draw_loot := Time.get_ticks_usec()
 	_draw_loot()
+	g.prof_add("v_draw_loot", t__draw_loot)
+	var t__draw_chests := Time.get_ticks_usec()
 	_draw_chests()
+	g.prof_add("v_draw_chests", t__draw_chests)
+	var t__draw_quest := Time.get_ticks_usec()
 	_draw_quest()
+	g.prof_add("v_draw_quest", t__draw_quest)
+	var t__draw_ground := Time.get_ticks_usec()
 	_draw_ground()
+	g.prof_add("v_draw_ground", t__draw_ground)
+	var t__draw_foes := Time.get_ticks_usec()
 	_draw_foes()
+	g.prof_add("v_draw_foes", t__draw_foes)
+	var t__draw_boss_bars := Time.get_ticks_usec()
 	_draw_boss_bars()
+	g.prof_add("v_draw_boss_bars", t__draw_boss_bars)
+	var t__draw_bullets := Time.get_ticks_usec()
 	_draw_bullets()
+	g.prof_add("v_draw_bullets", t__draw_bullets)
+	var t__draw_enemy_bullets := Time.get_ticks_usec()
 	_draw_enemy_bullets()
+	g.prof_add("v_draw_enemy_bullets", t__draw_enemy_bullets)
+	var t__draw_mui := Time.get_ticks_usec()
 	_draw_mui()
+	g.prof_add("v_draw_mui", t__draw_mui)
+	var t__draw_foxes := Time.get_ticks_usec()
 	_draw_foxes()
+	g.prof_add("v_draw_foxes", t__draw_foxes)
+	var t__draw_ryopon := Time.get_ticks_usec()
 	_draw_ryopon()
+	g.prof_add("v_draw_ryopon", t__draw_ryopon)
+	var t__draw_swings := Time.get_ticks_usec()
 	_draw_swings()
+	g.prof_add("v_draw_swings", t__draw_swings)
+	var t__draw_orbits := Time.get_ticks_usec()
 	_draw_orbits()
+	g.prof_add("v_draw_orbits", t__draw_orbits)
+	var t__draw_air := Time.get_ticks_usec()
 	_draw_air()
+	g.prof_add("v_draw_air", t__draw_air)
+	var t__draw_fx := Time.get_ticks_usec()
 	_draw_fx()
+	g.prof_add("v_draw_fx", t__draw_fx)
+	var t__draw_pointers := Time.get_ticks_usec()
 	_draw_pointers()
+	g.prof_add("v_draw_pointers", t__draw_pointers)
 
 
-func _draw_gems(c: CanvasItem, cull: Rect2) -> void:
-	var t := g.real_t
-	var k := 0
-	for p in g.g_pos:
-		k += 1
+## 見えている銭だけを MultiMesh に書く。きらめきは明るさを4段で変えるだけ。まとめた粒は白っぽく光る。
+func _fill_gems(t: float) -> void:
+	var cull := _visible_rect().grow(16.0)
+	var n := 0
+	var b := gem_buf
+	for k in g.g_pos.size():
+		if n >= GEM_MAX:
+			break
+		var p := g.g_pos[k]
 		if not cull.has_point(p):
 			continue
-		var tw := 0.75 + 0.25 * sin(t * 9.0 + k)
-		c.draw_circle(p, 6.0, Color(GEM, 0.18 * tw))
-		c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4.5), p + Vector2(3, 0), p + Vector2(0, 4.5), p + Vector2(-3, 0)]), GEM * Color(1, 1, 1, tw))
+		p = p.round()
+		var tw := 0.8 + 0.1 * float((int(t * 8.0) + k) % 4)
+		var big := g.g_val[k] > 1
+		var o := n * 12
+		b[o] = 1.0
+		b[o + 1] = 0.0
+		b[o + 2] = 0.0
+		b[o + 3] = p.x
+		b[o + 4] = 0.0
+		b[o + 5] = 1.0
+		b[o + 6] = 0.0
+		b[o + 7] = p.y
+		b[o + 8] = tw * (1.3 if big else 1.0)
+		b[o + 9] = tw * (1.3 if big else 1.0)
+		b[o + 10] = tw * (1.6 if big else 1.0)
+		b[o + 11] = 1.0
+		n += 1
+	gem_mm.buffer = b
+	gem_mm.visible_instance_count = n
 
 
 ## 中影: 小鬼の絵に金の縁の輪をまとわせ、HP の棒を付ける。
@@ -372,22 +465,43 @@ func _draw_elites() -> void:
 ## 床の落とし物（ゆっくり上下）と賽銭箱、灯籠の火（回る火の玉）。
 func _draw_loot() -> void:
 	var t := g.real_t
+	var cull := _visible_rect().grow(16.0)
 	for i in g.d_pos.size():
-		var ic: Array = Loot.ICONS[g.d_kind[i]]
+		if not cull.has_point(g.d_pos[i]):
+			continue
 		var bob := -1.0 if int(t * 3.0 + i) % 2 else 0.0
 		var p := g.d_pos[i].round() + Vector2(-6, -6 + bob)
 		draw_rect(Rect2(p + Vector2(1, 12), Vector2(10, 1)), Color(0, 0, 0, 0.35))
-		PixelFx.grid(self, ic[1], Loot.pal_of(ic[0]), p)
-	var lp := Loot.pal_of(Loot.BOX_PAL)
+		draw_texture(_grid_tex("loot_" + g.d_kind[i]), p)
 	for i in g.sb_pos.size():
 		var p := g.sb_pos[i].round()
+		if not cull.has_point(p):
+			continue
 		PixelFx.ring(self, p + Vector2(0, -2), 14.0 + (1.0 if int(t * 2.0) % 2 else 0.0), Color(1.0, 0.85, 0.3, 0.35))
-		PixelFx.grid(self, Loot.BOX[int(t * 2.0 + i) % 2], lp, p + Vector2(-5, -10))
+		draw_texture(_grid_tex("box%d" % (int(t * 2.0 + i) % 2)), p + Vector2(-5, -10))
 	var flames := g.arsenal.lantern_points()
 	for k in flames.size():
-		var q := flames[k].round()
-		var f := int(t * 10.0 + k) % 2
-		PixelFx.grid(self, [["..y..", ".yly.", "yllly", "ylwly", ".yly."], [".y...", ".yly.", "yllly", "ylwly", ".yly."]][f], {"y": Color("#ff9a3c"), "l": Color("#ffd45c"), "w": Color.WHITE}, q - Vector2(2, 2))
+		draw_texture(_grid_tex("flame%d" % (int(t * 10.0 + k) % 2)), flames[k].round() - Vector2(2, 2))
+
+
+## 何度も描く小さな絵は、1度だけテクスチャにして使い回す（1ドットずつ描くと重い）。
+var grid_cache := {}
+
+
+func _grid_tex(key: String) -> Texture2D:
+	if grid_cache.has(key):
+		return grid_cache[key]
+	var tex: Texture2D
+	if key.begins_with("loot_"):
+		var ic: Array = Loot.ICONS[key.substr(5)]
+		tex = PixelFx.texture(ic[1], Loot.pal_of(ic[0]))
+	elif key.begins_with("box"):
+		tex = PixelFx.texture(Loot.BOX[int(key.substr(3))], Loot.pal_of(Loot.BOX_PAL))
+	else:
+		var rows: Array = [["..y..", ".yly.", "yllly", "ylwly", ".yly."], [".y...", ".yly.", "yllly", "ylwly", ".yly."]][int(key.substr(5))]
+		tex = PixelFx.texture(rows, {"y": Color("#ff9a3c"), "l": Color("#ffd45c"), "w": Color.WHITE})
+	grid_cache[key] = tex
+	return tex
 
 
 ## 床の宝箱: 光の柱を立て、画面の外なら端に向きの印を出す。
@@ -677,9 +791,12 @@ func _draw_fx() -> void:
 	_draw_particles()
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
 	var calm := g.calm()
+	var cull := _visible_rect().grow(120.0)
 	for f in g.fx:
-		var k: float = f["t"] / f["life"]
 		var p: Vector2 = f["pos"]
+		if not cull.has_point(p):
+			continue
+		var k: float = f["t"] / f["life"]
 		match f["kind"]:
 			"hit":
 				var strong: bool = f["strong"]
