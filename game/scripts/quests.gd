@@ -51,8 +51,8 @@ func active() -> bool:
 func chances() -> Array:
 	var luck := g.luck() + 0.15 * Meta.level("quest") + 0.1 * int(g.lv["ledger"])
 	var m := 1.0 + luck
-	var leg := minf(20.0, 5.0 * m * (1.0 + g.time_s / 150.0))
-	var rare := minf(45.0, 25.0 * m * (1.0 + g.time_s / 300.0))
+	var leg := minf(8.0, 1.5 * m * (1.0 + g.time_s / 150.0))
+	var rare := minf(30.0, 12.0 * m * (1.0 + g.time_s / 300.0))
 	return [100.0 - rare - leg, rare, leg]
 
 

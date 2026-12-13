@@ -139,9 +139,9 @@ func _ready() -> void:
 	fps_label = _label("", 12, SUB)
 	fps_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	fps_label.offset_left = 8
-	fps_label.offset_top = -58
+	fps_label.offset_top = -82
 	fps_label.offset_right = 300
-	fps_label.offset_bottom = -40
+	fps_label.offset_bottom = -64
 	root.add_child(fps_label)
 
 	_build_title()
@@ -361,7 +361,8 @@ func _build_levelup() -> void:
 	var c := level_panel as Control
 	c.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	c.offset_top = 0
-	c.offset_bottom = -10
+	# 下の装備の枠は隠さない
+	c.offset_bottom = -64
 	c.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v: VBoxContainer = parts[1]
 	level_title = _label("", 20, ACCENT)
@@ -372,6 +373,7 @@ func _build_levelup() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(300, 0)
 		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_constant_override("h_separation", 10)
 		var idx := i
 		b.pressed.connect(func(): g.choose(idx))
 		v.add_child(b)
@@ -591,6 +593,7 @@ func show_levelup(options: Array, title: String) -> void:
 			card_text.append("%d. %s\n%s" % [i + 1, Upgrades.card_title(o, g.lv, g.legends), Upgrades.card_body(o, g.lv)])
 			# 文字は始めから入れておき、伏せている間は透明にする（めくっても枠の大きさが変わらない）
 			b.text = card_text[i]
+			b.icon = Icons.tex(o["key"], true)
 			_style_card(b, tier, true)
 			b.visible = true
 			b.modulate.a = 0.0
@@ -628,6 +631,9 @@ func _style_card(b: Button, tier: int, back: bool) -> void:
 	var fc := Color(0, 0, 0, 0) if back else TEXT
 	for k in ["font_color", "font_disabled_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, fc)
+	var ic := Color(0, 0, 0, 0) if back else Color.WHITE
+	for k in ["icon_normal_color", "icon_disabled_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		b.add_theme_color_override(k, ic)
 
 
 func cards_ready() -> bool:
@@ -1128,7 +1134,7 @@ func _shop_button(text: String, icon_key: String) -> Button:
 	b.add_theme_font_size_override("font_size", 12)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if icon_key != "":
-		b.icon = Icons.tex(icon_key)
+		b.icon = Icons.tex(icon_key, true)
 	shop_list.add_child(b)
 	return b
 
@@ -1176,8 +1182,12 @@ func _draw_quest_bar() -> void:
 # ---- 装備の枠 ----
 
 ## 画面の下: 1段目に武器、2段目にパッシブ、右下にむいちゃんの装備、右の1段目に印の数。
+const SLOT := 26.0
+const SLOT_STEP := 28.0
+
+
 func _draw_equip(size: Vector2) -> void:
-	var y0 := size.y - 34.0
+	var y0 := size.y - 4.0 - SLOT_STEP * 2.0
 	var ws: Array = []
 	var ps: Array = []
 	for k in g.lv:
@@ -1188,13 +1198,13 @@ func _draw_equip(size: Vector2) -> void:
 		else:
 			ps.append(k)
 	for i in g.weapon_slots():
-		_slot(Vector2(6 + i * 16, y0), ws[i] if i < ws.size() else "")
+		_slot(Vector2(6 + i * SLOT_STEP, y0), ws[i] if i < ws.size() else "")
 	for i in Upgrades.PASSIVE_SLOTS:
-		_slot(Vector2(6 + i * 16, y0 + 16), ps[i] if i < ps.size() else "")
+		_slot(Vector2(6 + i * SLOT_STEP, y0 + SLOT_STEP), ps[i] if i < ps.size() else "")
 	var ms: Array = g.mg.keys()
 	var n := g.mui_slots()
 	for i in n:
-		_mui_slot(Vector2(size.x - 6 - (n - i) * 16, y0 + 16), ms[i] if i < ms.size() else "")
+		_mui_slot(Vector2(size.x - 6 - (n - i) * SLOT_STEP, y0 + SLOT_STEP), ms[i] if i < ms.size() else "")
 	# 印: 2つ以上そろうと掛け算で強くなるので、数を見せる
 	var x := size.x - 6.0
 	var font: Font = g.font if g.font else ThemeDB.fallback_font
@@ -1205,17 +1215,17 @@ func _draw_equip(size: Vector2) -> void:
 			continue
 		var txt := "×%d" % c
 		x -= 12.0
-		overlay.draw_string_outline(font, Vector2(x, y0 + 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, DARK)
-		overlay.draw_string(font, Vector2(x, y0 + 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ACCENT if c >= 2 else TEXT)
+		overlay.draw_string_outline(font, Vector2(x, y0 + 18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, DARK)
+		overlay.draw_string(font, Vector2(x, y0 + 18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ACCENT if c >= 2 else TEXT)
 		x -= 13.0
-		overlay.draw_texture(Icons.tex("seal_" + seal), Vector2(x, y0 + 1))
+		overlay.draw_texture(Icons.tex("seal_" + seal), Vector2(x, y0 + 8))
 		x -= 3.0
 
 
 ## 1つの枠。空きは暗い縁、ふつうは灰、伝説は虹、覚醒は金。右下にレベル。
 func _slot(at: Vector2, key: String) -> void:
-	overlay.draw_rect(Rect2(at, Vector2(14, 14)), Color(DARK, 0.8))
-	var r := Rect2i(Vector2i(at), Vector2i(14, 14))
+	overlay.draw_rect(Rect2(at, Vector2(SLOT, SLOT)), Color(DARK, 0.8))
+	var r := Rect2i(Vector2i(at), Vector2i(int(SLOT), int(SLOT)))
 	if key == "":
 		PixelFx.edge(overlay, r, func(q: int) -> Color: return Color("#3a4160") if q % 2 == 0 else Color(0, 0, 0, 0))
 		return
@@ -1226,21 +1236,21 @@ func _slot(at: Vector2, key: String) -> void:
 		PixelFx.edge(overlay, r, func(_q: int) -> Color: return ACCENT)
 	else:
 		PixelFx.edge(overlay, r, func(_q: int) -> Color: return SUB)
-	overlay.draw_texture(Icons.tex(key), at + Vector2(1, 1))
+	overlay.draw_texture(Icons.tex(key, true), at + Vector2(1, 1))
 	var l := int(g.lv[key])
 	var top := l >= Upgrades.max_level(key, g.legends)
-	_small_num(at + Vector2(14, 15), str(l), ACCENT if top else TEXT)
+	_small_num(at + Vector2(SLOT, SLOT + 1), str(l), ACCENT if top else TEXT)
 
 
 func _mui_slot(at: Vector2, key: String) -> void:
-	overlay.draw_rect(Rect2(at, Vector2(14, 14)), Color(DARK, 0.8))
-	var r := Rect2i(Vector2i(at), Vector2i(14, 14))
+	overlay.draw_rect(Rect2(at, Vector2(SLOT, SLOT)), Color(DARK, 0.8))
+	var r := Rect2i(Vector2i(at), Vector2i(int(SLOT), int(SLOT)))
 	if key == "":
 		PixelFx.edge(overlay, r, func(q: int) -> Color: return Color("#5a4a6a") if q % 2 == 0 else Color(0, 0, 0, 0))
 		return
 	PixelFx.edge(overlay, r, func(_q: int) -> Color: return Color("#ffb3d1"))
-	overlay.draw_texture(Icons.tex(key), at + Vector2(1, 1))
-	_small_num(at + Vector2(14, 15), str(int(g.mg[key])), Color("#ffb3d1"))
+	overlay.draw_texture(Icons.tex(key, true), at + Vector2(1, 1))
+	_small_num(at + Vector2(SLOT, SLOT + 1), str(int(g.mg[key])), Color("#ffb3d1"))
 
 
 func _small_num(right_bottom: Vector2, txt: String, col: Color) -> void:

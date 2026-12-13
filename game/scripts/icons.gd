@@ -91,14 +91,46 @@ static func rows(key: String) -> Array:
 	return ICONS.get(k, ICONS["star"])
 
 
-## アイコンの絵（12×12）。1度作ったら使い回す。
-static func tex(key: String) -> Texture2D:
-	if _tex.has(key):
-		return _tex[key]
+## アイコンの絵。big なら Scale2x で 24×24 に描き直す（拡大ではないので1ドットの大きさは変わらない）。
+## 1度作ったら使い回す。
+static func tex(key: String, big := false) -> Texture2D:
+	var ck := key + ("@2" if big else "")
+	if _tex.has(ck):
+		return _tex[ck]
 	var ic := rows(key)
 	var pal := {"k": Color(K)}
 	for c in ic[0]:
 		pal[c] = Color(ic[0][c])
-	var t := PixelFx.texture(ic[1], pal)
-	_tex[key] = t
+	var t := PixelFx.texture(scale2x(ic[1]) if big else ic[1], pal)
+	_tex[ck] = t
 	return t
+
+
+## Scale2x（EPX）: 1文字を2×2にし、斜めの段差だけをなめらかにする。
+static func scale2x(src: Array) -> Array:
+	var h := src.size()
+	var w := (src[0] as String).length()
+	var out: Array = []
+	for y in h:
+		var top := ""
+		var bottom := ""
+		for x in w:
+			var p := _at(src, x, y)
+			var a := _at(src, x, y - 1)
+			var b := _at(src, x + 1, y)
+			var c := _at(src, x - 1, y)
+			var d := _at(src, x, y + 1)
+			top += (a if c == a and c != d and a != b else p) + (b if a == b and a != c and b != d else p)
+			bottom += (c if d == c and d != b and c != a else p) + (d if b == d and b != a and d != c else p)
+		out.append(top)
+		out.append(bottom)
+	return out
+
+
+static func _at(src: Array, x: int, y: int) -> String:
+	if y < 0 or y >= src.size():
+		return "."
+	var row: String = src[y]
+	if x < 0 or x >= row.length():
+		return "."
+	return row[x]

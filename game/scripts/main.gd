@@ -2007,7 +2007,7 @@ func _autoplay(delta: float) -> void:
 	elif not quests.q.is_empty() and quests.q["kind"] == "still":
 		stick_vec = Vector2.ZERO
 	else:
-		stick_vec = Vector2.from_angle(time_s * 0.7) * 0.5
+		stick_vec = Vector2.from_angle(time_s * 0.7) * 0.6
 	autoplay_log += delta
 	if autoplay_log >= 10.0 and not "--quiet" in OS.get_cmdline_user_args():
 		autoplay_log = 0.0
