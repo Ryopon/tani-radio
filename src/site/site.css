@@ -624,8 +624,8 @@
 
 @media (min-aspect-ratio: 390/844) and (min-width: 600px) and (min-height: 560px) and (prefers-color-scheme: dark) {
   :root {
-    --side: #0f1011;
-    --side-ink: #5d6160;
+    --side: #222426;
+    --side-ink: #74797a;
   }
 
   .site {
