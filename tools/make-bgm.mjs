@@ -83,6 +83,19 @@ export const CUES = {
     seconds: 60,
     seed: 111,
   },
+  // 反抗・レジスタンスの雰囲気。ギターが前に出る、明るすぎない短調の疾走曲（既存のゲーム曲の名前は書かず、特徴だけで指定する）
+  game5: {
+    label: 'ゲーム：プレイ中 その5（レジスタンス・ギター）',
+    style: 'instrumental, no vocals, handheld action game soundtrack, driving rock with chiptune synths, overdriven electric guitar riffs, palm muted chugs, pulse wave counter melody, punchy drums, melancholic, determined, rebellion, resistance, minor key, 120 bpm',
+    seconds: 60,
+    seed: 121,
+  },
+  game6: {
+    label: 'ゲーム：プレイ中 その6（レジスタンス・シンセ）',
+    style: 'instrumental, no vocals, handheld action game soundtrack, dark synth rock, distorted guitar lead melody, fast synth arpeggios, steady rock drums, bass guitar, lonely hero fighting back, bittersweet, tense, minor key, 120 bpm',
+    seconds: 60,
+    seed: 131,
+  },
 };
 const LYRICS = '[intro]\n\n[instrumental]\n\n[outro]\n';
 
