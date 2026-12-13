@@ -10,6 +10,9 @@ const TIERS := ["ふつう", "レア", "レジェンダリー"]
 const NAMES := {
 	"sword": "大剣",
 	"word": "言霊の光弾",
+	"bell": "鈴の結界",
+	"lantern": "灯籠の火",
+	"arrow": "星屑の矢",
 	"might": "腕力",
 	"haste": "詠唱短縮",
 	"star": "星読み",
@@ -28,7 +31,27 @@ const LEGENDS := {
 	"star": ["流れ星", "かけらの明かり ×2"],
 	"boots": ["韋駄天", "歩く速さ +25%、被弾後の無敵 +0.4秒"],
 	"breakfast": ["おかわり", "1度だけ、倒れても半分のHPで起きる"],
+	"bell": ["大鐘", "結界の広さ ×1.5"],
+	"lantern": ["鬼火", "火の玉 +2"],
+	"arrow": ["流星", "矢の数 ×2"],
 }
+
+## 覚醒: 最大レベルの武器と、決まったパッシブがそろうと、宝箱から覚醒が出る。
+const AWAKEN := {
+	"sword": {"passive": "might", "name": "夜明けの大剣", "text": "振るたびに光の三日月が飛んでいく"},
+	"word": {"passive": "haste", "name": "言霊の流星群", "text": "追いかける星が降りそそぐ"},
+}
+## 共鳴: 覚醒した2つと、むいちゃんのきもち満タンで、つつくと1つの武器になる。
+const RESONANCE := {"name": "灯りの言葉をまとう剣", "text": "振りから光の言葉が放たれる"}
+
+
+## 覚醒できる武器（最大レベル＋パッシブ1以上、まだ覚醒していない）。
+static func awaken_ready(lv: Dictionary, awakened: Dictionary) -> Array:
+	var out: Array = []
+	for k in AWAKEN:
+		if not awakened.has(k) and int(lv[k]) >= WEAPON_MAX and int(lv[AWAKEN[k]["passive"]]) >= 1:
+			out.append(k)
+	return out
 
 
 static func word_stats(l: int) -> Dictionary:
@@ -47,6 +70,32 @@ static func sword_stats(l: int) -> Dictionary:
 	var interval := float(p.get("間隔", 1.1)) * (0.85 if l >= 4 else 1.0)
 	var reach := float(p.get("届く距離", 58)) + (16.0 if l >= 5 else 0.0) + (16.0 if l >= 7 else 0.0)
 	return {"威力": dmg, "角度": ang, "間隔": interval, "届く距離": reach}
+
+
+static func bell_stats(l: int) -> Dictionary:
+	var p := Params.group("鈴の結界")
+	var dmg := float(p.get("威力", 6)) + (3.0 if l >= 3 else 0.0) + (4.0 if l >= 6 else 0.0) + (5.0 if l >= 8 else 0.0)
+	var r := float(p.get("広さ", 44)) + (10.0 if l >= 2 else 0.0) + (10.0 if l >= 5 else 0.0) + (12.0 if l >= 7 else 0.0)
+	var interval := float(p.get("間隔", 0.7)) * (0.85 if l >= 4 else 1.0)
+	return {"威力": dmg, "広さ": r, "間隔": interval}
+
+
+static func lantern_stats(l: int) -> Dictionary:
+	var p := Params.group("灯籠の火")
+	var dmg := float(p.get("威力", 10)) + (5.0 if l >= 3 else 0.0) + (6.0 if l >= 6 else 0.0)
+	var count := 2 + (1 if l >= 2 else 0) + (1 if l >= 5 else 0) + (1 if l >= 8 else 0)
+	var r := float(p.get("回る半径", 50)) + (12.0 if l >= 4 else 0.0)
+	var speed := float(p.get("回る速さ", 3.0)) * (1.25 if l >= 7 else 1.0)
+	return {"威力": dmg, "数": count, "回る半径": r, "回る速さ": speed}
+
+
+static func arrow_stats(l: int) -> Dictionary:
+	var p := Params.group("星屑の矢")
+	var dmg := float(p.get("威力", 14)) + (6.0 if l >= 3 else 0.0) + (8.0 if l >= 6 else 0.0)
+	var count := 1 + (1 if l >= 2 else 0) + (1 if l >= 5 else 0) + (2 if l >= 8 else 0)
+	var interval := float(p.get("間隔", 1.1)) * (0.85 if l >= 4 else 1.0)
+	var pierce := int(p.get("貫通", 2)) + (2 if l >= 7 else 0)
+	return {"威力": dmg, "数": count, "間隔": interval, "貫通": pierce}
 
 
 static func max_level(key: String) -> int:
@@ -135,7 +184,18 @@ static func card_body(o: Dictionary, lv: Dictionary) -> String:
 		lines.append("限界突破  全部の威力 ×%s" % _fmt(snappedf(m, 0.01)))
 	if o["legend"]:
 		lines.append("伝説：%s  %s" % LEGENDS[key])
+	lines.append_array(_awaken_hint(key, lv))
 	return "\n".join(lines)
+
+
+## 覚醒のしるし: 組み合わせに気づけるよう、関わるカードに1行添える。
+static func _awaken_hint(key: String, lv: Dictionary) -> Array:
+	var out: Array = []
+	for w in AWAKEN:
+		var a: Dictionary = AWAKEN[w]
+		if (key == w or key == a["passive"]) and int(lv[w]) >= 4:
+			out.append("【覚醒】%s（最大）＋%s → %s" % [NAMES[w], NAMES[a["passive"]], a["name"]])
+	return out
 
 
 static func _body(key: String, now: int, to: int) -> String:
@@ -146,6 +206,18 @@ static func _body(key: String, now: int, to: int) -> String:
 			if now == 0:
 				return "いちばん近い影へ、光の言葉を飛ばす" + ("（Lv%d から）" % to if to > 1 else "")
 			return _diff(word_stats(now), word_stats(to))
+		"bell":
+			if now == 0:
+				return "まわりに鈴の音の輪を広げ、近くの影を払う" + ("（Lv%d から）" % to if to > 1 else "")
+			return _diff(bell_stats(now), bell_stats(to))
+		"lantern":
+			if now == 0:
+				return "火の玉がまわりを回り、触れた影を焼く" + ("（Lv%d から）" % to if to > 1 else "")
+			return _diff(lantern_stats(now), lantern_stats(to))
+		"arrow":
+			if now == 0:
+				return "向いている方へ、影を貫く星の矢を放つ" + ("（Lv%d から）" % to if to > 1 else "")
+			return _diff(arrow_stats(now), arrow_stats(to))
 		"might":
 			return _mult("全部の威力", now, to, Params.sub("成長", "腕力1つの威力"))
 		"haste":

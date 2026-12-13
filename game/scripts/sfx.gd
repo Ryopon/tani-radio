@@ -228,6 +228,13 @@ func _build() -> void:
 		its.append(_wav(b))
 	streams["chest_item"] = its
 
+	# 鈴の結界: 高い「りん」（ミとソの重なり）
+	b = _buf(0.35)
+	_tone(b, 0.0, 0.3, _hz(88), _hz(88), "sine", 0.12, 0.001, 1.4)
+	_tone(b, 0.0, 0.25, _hz(91), _hz(91), "sine", 0.08, 0.001, 1.6)
+	_tone(b, 0.0, 0.05, _hz(100), _hz(100), "tri", 0.06, 0.001, 2.0)
+	streams["bell"] = _wav(b)
+
 	b = _buf(0.22)
 	_noise(b, 0.0, 0.18, 0.3, 0.1, 0.7, 1.2)
 	_tone(b, 0.0, 0.2, _hz(79), _hz(84), "tri", 0.2, 0.004, 1.5)

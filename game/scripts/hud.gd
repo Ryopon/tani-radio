@@ -650,6 +650,8 @@ func refresh() -> void:
 		time_label.text = "%s / %s" % [_mmss(g.time_s), _mmss(limit)]
 		level_label.text = "Lv %d" % g.level
 		score_label.text = "明かり %s" % Upgrades.num(g.lights())
+		if g.bottle_t > 0.0:
+			score_label.text = "×2 %d秒  " % ceili(g.bottle_t) + score_label.text
 		var unit := _unit_of(g.lights())
 		if unit > unit_seen:
 			unit_seen = unit

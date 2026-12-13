@@ -67,6 +67,21 @@ var kill_stop_at := -9.0
 var c_pos := PackedVector2Array()
 var c_tier := PackedInt32Array()
 var elite_n := 0
+## 覚醒した武器（キーが入っていれば覚醒済み）と、共鳴でひとつになったか。
+var awakened := {}
+var fused := false
+var bell_cd := 0.5
+var arrow_cd := 0.8
+var meteor_cd := 1.0
+var lantern_ang := 0.0
+## 影ごとの「火の玉に焼かれてから次に焼かれるまで」の秒。
+var e_burn := PackedFloat32Array()
+## 床の落とし物と灯籠。
+var d_pos := PackedVector2Array()
+var d_kind: Array[String] = []
+var l_pos := PackedVector2Array()
+var lantern_cd := 8.0
+var bottle_t := 0.0
 var num_count := 0
 
 # 武器
@@ -257,7 +272,19 @@ func _reset() -> void:
 	xp_need = _xp_for(level)
 	pending_levelups = 0
 	kills = 0
-	lv = {"sword": 1, "word": 0, "might": 0, "haste": 0, "star": 0, "boots": 0, "breakfast": 0}
+	lv = {"sword": 1, "word": 0, "bell": 0, "lantern": 0, "arrow": 0, "might": 0, "haste": 0, "star": 0, "boots": 0, "breakfast": 0}
+	awakened = {}
+	fused = false
+	bell_cd = 0.5
+	arrow_cd = 0.8
+	meteor_cd = 1.0
+	lantern_ang = 0.0
+	e_burn.clear()
+	d_pos.clear()
+	d_kind.clear()
+	l_pos.clear()
+	lantern_cd = 8.0
+	bottle_t = 0.0
 	legends = {}
 	pity = 0
 	breaks = 0
@@ -399,6 +426,8 @@ func _step(delta: float) -> void:
 	_update_swings(delta)
 	_update_gems(delta)
 	_update_chests()
+	_update_loot(delta)
+	bottle_t = maxf(0.0, bottle_t - delta)
 	_contact_damage()
 	_cleanup_dead()
 	_update_chains(delta)
@@ -579,6 +608,7 @@ func _add_enemy(t: int, pos: Vector2) -> void:
 	e_type.append(t)
 	e_flash.append(0.0)
 	e_cd.append(Params.sub("大影", "呼ぶ間隔"))
+	e_burn.append(0.0)
 
 
 ## 格子はりょぽんを中心にした GRID_W × GRID_W 升。外にいる影は端の升に入れる（距離は呼ぶ側で確かめる）。
@@ -666,7 +696,7 @@ func _move_enemies(delta: float) -> void:
 				_add_enemy(IMP, bp + Vector2.from_angle(rng.randf() * TAU) * 40.0)
 
 
-func hit_enemy(i: int, base: float, kb: Vector2) -> void:
+func hit_enemy(i: int, base: float, kb: Vector2, show_num := true) -> void:
 	if e_hp[i] <= 0.0:
 		return
 	var mult := signal_mult(e_pos[i].distance_to(p_pos))
@@ -674,7 +704,7 @@ func hit_enemy(i: int, base: float, kb: Vector2) -> void:
 	e_hp[i] -= dmg
 	# ダメージの数字（多すぎると読めないので上限まで。強打は上限を少し超えても出す）
 	var strong_hit := mult >= Params.n("近距離の威力倍率") - 0.01
-	if num_count < int(Params.sub("成長", "数字の上限")) or (strong_hit and num_count < 60):
+	if show_num and (num_count < int(Params.sub("成長", "数字の上限")) or (strong_hit and num_count < 60)):
 		num_count += 1
 		fx.append({"kind": "num", "pos": e_pos[i] + Vector2(rng.randf_range(-4, 4), -10), "t": 0.0, "life": 0.7, "v": dmg, "strong": strong_hit})
 	e_flash[i] = 0.09
@@ -716,6 +746,8 @@ func _cleanup_dead() -> void:
 			if fx.size() < 500:
 				fx.append({"kind": "pop", "pos": pos, "t": 0.0, "life": 0.32, "seed": rng.randf() * TAU})
 			burst_px(pos, 3 if calm() else 7, [WorldView.SHADOW_RIM, WorldView.GEM, Color.WHITE], 70.0, 0.4)
+			if rng.randf() * 100.0 < Params.sub("落とし物", "小鬼が落とす率"):
+				_drop_item(pos, Loot.roll(time_s, false, rng))
 			imp_deaths += 1
 		if pos.distance_to(p_pos) <= near:
 			_add_gauge(Params.sub("むい", "近距離撃破のきもち"))
@@ -742,6 +774,7 @@ func _cleanup_dead() -> void:
 		e_type[i] = e_type[last]
 		e_flash[i] = e_flash[last]
 		e_cd[i] = e_cd[last]
+		e_burn[i] = e_burn[last]
 		e_pos.resize(last)
 		e_vel.resize(last)
 		e_hp.resize(last)
@@ -749,6 +782,7 @@ func _cleanup_dead() -> void:
 		e_type.resize(last)
 		e_flash.resize(last)
 		e_cd.resize(last)
+		e_burn.resize(last)
 
 
 func _elite_killed(pos: Vector2) -> void:
@@ -794,6 +828,13 @@ func open_chest(t: int) -> void:
 	var n: int = [1, 3, 5][t]
 	var items: Array = []
 	var keys: Array = Upgrades.NAMES.keys()
+	# 銀と金は、覚醒できるなら1つ目が必ず覚醒
+	var ready := Upgrades.awaken_ready(lv, awakened)
+	if t >= 1 and not ready.is_empty():
+		var w: String = ready[0]
+		awakened[w] = true
+		items.append({"key": "awaken_" + w, "tier": 2, "legend": true, "label": Upgrades.AWAKEN[w]["name"], "awaken": true})
+		n -= 1
 	for k in n:
 		var tier := Upgrades.roll_tier(level, int(lv["star"]), rng)
 		if t == 1:
@@ -813,6 +854,8 @@ func open_chest(t: int) -> void:
 	stick_index = -1
 	stick_vec = Vector2.ZERO
 	hud.show_chest(t, items, bonus)
+	if not items.is_empty() and items[0].get("awaken", false):
+		hud.announce("覚醒！ %s" % items[0]["label"])
 
 
 func close_chest() -> void:
@@ -829,6 +872,78 @@ func _push_away(r: float, push: float) -> void:
 		if off.length() < r and e_type[i] == IMP:
 			e_vel[i] += off.normalized() * push
 	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.GLOW})
+
+
+# ---- 落とし物と灯籠 ----
+
+func _drop_item(pos: Vector2, kind: String) -> void:
+	d_pos.append(pos)
+	d_kind.append(kind)
+
+
+func _update_loot(delta: float) -> void:
+	# 灯籠を置く（画面の少し外。遠く離れたものは片づける）
+	lantern_cd -= delta
+	for i in range(l_pos.size() - 1, -1, -1):
+		if l_pos[i].distance_to(p_pos) > 700.0:
+			l_pos.remove_at(i)
+	if lantern_cd <= 0.0:
+		lantern_cd = Params.sub("落とし物", "灯籠の間隔")
+		if l_pos.size() < int(Params.sub("落とし物", "灯籠の上限")):
+			var a := rng.randf() * TAU
+			l_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(200.0, 280.0))
+	for i in range(d_pos.size() - 1, -1, -1):
+		if d_pos[i].distance_to(p_pos) < PLAYER_R + 10.0 or d_pos[i].distance_to(m_pos) < MUI_R + 6.0:
+			var k := d_kind[i]
+			d_pos.remove_at(i)
+			d_kind.remove_at(i)
+			_use_item(k)
+		elif d_pos[i].distance_to(p_pos) > 900.0:
+			d_pos.remove_at(i)
+			d_kind.remove_at(i)
+
+
+func _hit_lanterns(at: Vector2, r: float) -> void:
+	for i in range(l_pos.size() - 1, -1, -1):
+		if l_pos[i].distance_to(at) < r + 8.0:
+			var pos := l_pos[i]
+			l_pos.remove_at(i)
+			_drop_item(pos, Loot.roll(time_s, true, rng))
+			burst_px(pos + Vector2(0, -6), 14, [Color("#ffb347"), Color("#fff1b0"), Color("#7c8094")], 90.0, 0.6, 40.0)
+			sfx.play("pick", 8, -4.0)
+
+
+func _use_item(kind: String) -> void:
+	var p := Params.group("落とし物")
+	match kind:
+		"おにぎり":
+			p_hp = minf(p_max_hp, p_hp + float(p.get("おにぎりの回復", 30)))
+			hud.announce("おにぎり  HP +%d" % int(p.get("おにぎりの回復", 30)))
+		"金貨袋":
+			var v := gem_light() * float(p.get("金貨袋の明かり", 30))
+			light_total += int(v)
+			for k in 8:
+				hud.add_mote(p_pos + Vector2(rng.randf_range(-10, 10), rng.randf_range(-10, 10)))
+			hud.announce("金貨袋  明かり +%s" % Upgrades.num(v))
+		"星のしずく":
+			for k in g_fly.size():
+				g_fly[k] = 1
+				g_vel[k] = Vector2.ZERO
+			hud.announce("星のしずく  かけらが集まってくる")
+		"灯りの瓶":
+			bottle_t = float(p.get("灯りの瓶の秒数", 10))
+			hud.announce("灯りの瓶  明かり ×2（%d秒）" % int(bottle_t))
+		"夜明けの鐘":
+			_rebuild_grid()
+			var r := get_viewport_rect().size.length() * 0.5
+			for i in query(p_pos, r):
+				if e_type[i] == IMP and e_pos[i].distance_to(p_pos) < r:
+					e_hp[i] = 0.0
+			fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.7, "r": r, "col": Color("#ff9a6b")})
+			shake = maxf(shake, 6.0)
+			hud.announce("夜明けの鐘！")
+	sfx.play("chest_item", 2, -3.0)
+	burst_px(p_pos, 10, [WorldView.GEM, Color.WHITE], 60.0, 0.5, 20.0)
 
 
 func _boss_killed(pos: Vector2) -> void:
@@ -890,6 +1005,7 @@ func _weapons(delta: float) -> void:
 		var m := Upgrades.sword_stats(int(lv["sword"]))
 		_swing(m)
 		sword_cd = float(m["間隔"]) * _interval_mult()
+		_sword_extras(m)
 		if legends.has("sword"):
 			swing2_t = 0.13
 	if swing2_t > 0.0:
@@ -898,7 +1014,11 @@ func _weapons(delta: float) -> void:
 		if swing2_t <= 0.0:
 			swing2_t = -1.0
 			_swing(Upgrades.sword_stats(int(lv["sword"])))
-	if int(lv["word"]) > 0:
+	_bell(delta)
+	_lanterns(delta)
+	_arrows(delta)
+	_meteors(delta)
+	if int(lv["word"]) > 0 and not fused:
 		word_cd -= delta
 		if word_cd <= 0.0:
 			var s := Upgrades.word_stats(int(lv["word"]))
@@ -912,9 +1032,112 @@ func _weapons(delta: float) -> void:
 					var dir := (e_pos[ti] - p_pos).normalized()
 					if k >= targets.size():
 						dir = dir.rotated(0.25 * (k - targets.size() + 1))
-					bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.6})
+					bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.6, "homing": legends.has("word")})
 				sfx.play("voice", 0, -10.0)
 				word_cd = float(s["間隔"]) * _interval_mult()
+
+
+## 覚醒した大剣は光の三日月を飛ばし、共鳴した剣は振りから光の言葉も放つ。
+func _sword_extras(m: Dictionary) -> void:
+	var aw := Params.group("覚醒")
+	var fuse_m := float(aw.get("共鳴の威力", 2.0)) if fused else 1.0
+	if awakened.has("sword"):
+		var sp := float(aw.get("三日月の速さ", 300))
+		bullets.append({"pos": p_pos + p_dir * 10.0, "vel": p_dir * sp, "dmg": float(m["威力"]) * float(aw.get("三日月の威力", 1.5)) * fuse_m, "pierce": 999, "hit": {}, "life": 0.9, "kind": "crescent", "r": 12.0})
+	if fused:
+		var s := Upgrades.word_stats(int(lv["word"]))
+		var speed := Params.sub("言霊の光弾", "弾速")
+		var n := int(s["数"]) + 2
+		for k in n:
+			var dir := p_dir.rotated((k - (n - 1) / 2.0) * 0.35)
+			bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": float(s["威力"]) * fuse_m, "pierce": int(s["貫通"]) + 1, "hit": {}, "life": 1.4, "homing": true})
+
+
+## 鈴の結界: 決まった間隔で、まわりの影をまとめて払う。
+func _bell(delta: float) -> void:
+	if int(lv["bell"]) <= 0:
+		return
+	bell_cd -= delta
+	if bell_cd > 0.0:
+		return
+	var s := Upgrades.bell_stats(int(lv["bell"]))
+	bell_cd = float(s["間隔"]) * _interval_mult()
+	var r := float(s["広さ"]) * (1.5 if legends.has("bell") else 1.0)
+	for i in query(p_pos, r + 20.0):
+		var off: Vector2 = e_pos[i] - p_pos
+		if off.length() < r + _radius(e_type[i]):
+			hit_enemy(i, float(s["威力"]), off.normalized() * 30.0, false)
+	fx.append({"kind": "pring", "pos": p_pos, "t": 0.0, "life": 0.3, "r": r, "col": Color("#c8f4ff")})
+	sfx.play("bell", 0, -12.0)
+
+
+## 灯籠の火: 火の玉がりょぽんのまわりを回り、触れた影を焼く（同じ影は少し間を空けて）。
+func lantern_points() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if int(lv["lantern"]) <= 0:
+		return out
+	var s := Upgrades.lantern_stats(int(lv["lantern"]))
+	var n := int(s["数"]) + (2 if legends.has("lantern") else 0)
+	for k in n:
+		out.append(p_pos + Vector2.from_angle(lantern_ang + TAU * k / n) * float(s["回る半径"]))
+	return out
+
+
+func _lanterns(delta: float) -> void:
+	for i in e_burn.size():
+		if e_burn[i] > 0.0:
+			e_burn[i] -= delta
+	if int(lv["lantern"]) <= 0:
+		return
+	var s := Upgrades.lantern_stats(int(lv["lantern"]))
+	lantern_ang += float(s["回る速さ"]) * delta
+	var again := Params.sub("灯籠の火", "当たり直し秒")
+	for q in lantern_points():
+		for i in query(q, 24.0):
+			if e_burn[i] > 0.0:
+				continue
+			var rr := 6.0 + _radius(e_type[i])
+			if e_pos[i].distance_squared_to(q) < rr * rr:
+				e_burn[i] = again
+				hit_enemy(i, float(s["威力"]), (e_pos[i] - p_pos).normalized() * 20.0, false)
+
+
+## 星屑の矢: 向いている方へ、少し広げて矢を放つ。
+func _arrows(delta: float) -> void:
+	if int(lv["arrow"]) <= 0:
+		return
+	arrow_cd -= delta
+	if arrow_cd > 0.0:
+		return
+	var s := Upgrades.arrow_stats(int(lv["arrow"]))
+	arrow_cd = float(s["間隔"]) * _interval_mult()
+	var n := int(s["数"]) * (2 if legends.has("arrow") else 1)
+	var speed := Params.sub("星屑の矢", "弾速")
+	for k in n:
+		var dir := p_dir.rotated((k - (n - 1) / 2.0) * 0.12)
+		bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.0, "kind": "arrow", "r": 4.0})
+	sfx.play("voice", 3, -14.0)
+
+
+## 覚醒した言霊の光弾: 決まった間隔で、追いかける星が上から降りそそぐ。
+func _meteors(delta: float) -> void:
+	if not awakened.has("word"):
+		return
+	meteor_cd -= delta
+	if meteor_cd > 0.0:
+		return
+	var aw := Params.group("覚醒")
+	meteor_cd = float(aw.get("流星の間隔", 1.2)) * _interval_mult()
+	var targets := _nearest(int(aw.get("流星の数", 5)), 260.0)
+	if targets.is_empty():
+		meteor_cd = 0.3
+		return
+	var s := Upgrades.word_stats(int(lv["word"]))
+	var dmg := float(s["威力"]) * float(aw.get("流星の威力", 3.0)) * (float(aw.get("共鳴の威力", 2.0)) if fused else 1.0)
+	for ti in targets:
+		var from: Vector2 = e_pos[ti] + Vector2(rng.randf_range(-40, 40), -150)
+		bullets.append({"pos": from, "vel": (e_pos[ti] - from).normalized() * 320.0, "dmg": dmg, "pierce": 1, "hit": {}, "life": 1.0, "kind": "star", "r": 7.0, "homing": true})
+	sfx.play("voice", 6, -12.0)
 
 
 func _nearest(count: int, max_dist: float) -> Array:
@@ -944,6 +1167,7 @@ func _swing(m: Dictionary) -> void:
 			continue
 		hit_enemy(i, float(m["威力"]), off.normalized() * push)
 		hits += 1
+	_hit_lanterns(p_pos + p_dir * reach * 0.5, reach * 0.7)
 	# 振るたびに向きを入れ替え、往復で切っているように見せる
 	swing_flip = -swing_flip
 	swings.append({"dir": p_dir, "reach": reach, "half": half, "t": 0.0, "life": 0.22, "flip": swing_flip, "hits": hits})
@@ -953,9 +1177,8 @@ func _swing(m: Dictionary) -> void:
 func _update_bullets(delta: float) -> void:
 	var r := Params.sub("言霊の光弾", "半径")
 	var keep: Array = []
-	var homing := legends.has("word")
 	for b in bullets:
-		if homing:
+		if b.get("homing", false):
 			# 伝説「追尾」: 近くの影へ向きを少しずつ曲げる
 			var best_i := -1
 			var best_d := 140.0 * 140.0
@@ -970,10 +1193,12 @@ func _update_bullets(delta: float) -> void:
 				b["vel"] = v.rotated(turn)
 		b["pos"] += b["vel"] * delta
 		b["life"] -= delta
-		for j in query(b["pos"], r + 30.0):
+		var br: float = b.get("r", r)
+		_hit_lanterns(b["pos"], br)
+		for j in query(b["pos"], br + 30.0):
 			if e_hp[j] <= 0.0 or b["hit"].has(j):
 				continue
-			var rr := r + _radius(e_type[j])
+			var rr := br + _radius(e_type[j])
 			if e_pos[j].distance_squared_to(b["pos"]) < rr * rr:
 				hit_enemy(j, float(b["dmg"]), b["vel"].normalized() * 40.0)
 				b["hit"][j] = true
@@ -1048,6 +1273,8 @@ func gem_light() -> float:
 	var v := float(gr.get("かけら1つの明かり", 1)) * pow(float(gr.get("明かりの伸び", 15)), time_s / 60.0)
 	v *= 1.0 + float(gr.get("連続ごとの明かり", 0.1)) * chain
 	if legends.has("star"):
+		v *= 2.0
+	if bottle_t > 0.0:
 		v *= 2.0
 	return maxf(1.0, v)
 
@@ -1174,6 +1401,9 @@ func poke() -> void:
 	if not m_ready:
 		sfx.play("poke_no", 0, -4.0)
 		return
+	if awakened.size() >= 2 and not fused:
+		_resonate()
+		return
 	var used := _ready_face()
 	if used == "surprise":
 		var r := Params.sub("むい", "驚きの効果半径")
@@ -1196,6 +1426,24 @@ func poke() -> void:
 	m_gauge = 0.0
 	m_ready = false
 	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "つつき"))
+
+
+## 共鳴: 覚醒した2つの武器が、むいちゃんのきもちでひとつになる。
+func _resonate() -> void:
+	fused = true
+	cutin_t = 0.7
+	cutin_face = "surprise"
+	m_face = "surprise"
+	m_face_t = 1.2
+	m_gauge = 0.0
+	m_ready = false
+	hitstop = maxf(hitstop, 0.2)
+	shake = maxf(shake, 8.0)
+	sfx.play("card_legend")
+	hud.announce("共鳴！ %s" % Upgrades.RESONANCE["name"])
+	burst_px(p_pos, 60, [PixelFx.hue(0), PixelFx.hue(4), PixelFx.hue(8), PixelFx.hue(12), PixelFx.hue(16), PixelFx.hue(20)], 160.0, 1.0, 30.0, 2)
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.8, "r": 220.0, "col": Color.WHITE})
+	_push_away(220.0, 400.0)
 
 
 # ---- 演出 ----
@@ -1360,7 +1608,29 @@ func _autoplay_pick() -> int:
 	return best_i
 
 
+## --screen weapons: 始めから新しい武器をすべて最大にし、覚醒と共鳴も付けて戦う（見た目を確かめるため）。
+var debug_setup_done := false
+
+
+func _debug_setup() -> void:
+	if debug_setup_done or state != State.PLAY:
+		return
+	debug_setup_done = true
+	var args := OS.get_cmdline_user_args()
+	var k := args.find("--screen")
+	if k < 0 or k + 1 >= args.size() or args[k + 1] != "weapons":
+		return
+	for kk in ["bell", "lantern", "arrow", "word", "sword"]:
+		lv[kk] = Upgrades.WEAPON_MAX
+	awakened = {"sword": true, "word": true}
+	fused = true
+	for kk in 3:
+		_drop_item(p_pos + Vector2(-60 + kk * 40, 40), Loot.KINDS[kk + 1])
+	l_pos.append(p_pos + Vector2(90, -60))
+
+
 func _autoplay(delta: float) -> void:
+	_debug_setup()
 	if _autoplay_shot():
 		return
 	if state == State.LEVELUP:
@@ -1378,7 +1648,7 @@ func _autoplay(delta: float) -> void:
 	elif state == State.PAUSED:
 		resume()
 	elif state == State.RESULT and not "--shot" in OS.get_cmdline_user_args():
-		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f lights=%s breaks=%d legends=%s rare=%d leg=%d offers=%d elites=%d" % [time_s, level, kills, p_hp, Upgrades.num(light_total), breaks, ",".join(legends.keys()), auto_tiers[1], auto_tiers[2], auto_tiers[0] + auto_tiers[1] + auto_tiers[2], elite_n])
+		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f lights=%s breaks=%d legends=%s awakened=%s fused=%s rare=%d leg=%d offers=%d elites=%d" % [time_s, level, kills, p_hp, Upgrades.num(light_total), breaks, ",".join(legends.keys()), ",".join(awakened.keys()), fused, auto_tiers[1], auto_tiers[2], auto_tiers[0] + auto_tiers[1] + auto_tiers[2], elite_n])
 		get_tree().quit()
 		return
 	if state != State.PLAY:
@@ -1404,7 +1674,7 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|legendary|dawn|chest|chest1|chest2|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|legendary|dawn|dawn2|chest|chest1|chest2|awaken|weapons|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1431,6 +1701,12 @@ func _autoplay_shot() -> bool:
 			"dawn2":
 				_dawn()
 				hud.show_dawn()
+			"awaken":
+				# 大剣を最大に、腕力を1つにして、金の宝箱で覚醒させる
+				lv["sword"] = Upgrades.WEAPON_MAX
+				lv["might"] = 1
+				open_chest(2)
+				hud.chest.t = 3.0
 			"chest", "chest1", "chest2":
 				# 宝箱を開ける画面（chest は金、chest1 は銀、chest2 は木）。金は虹が広がりきったところを撮る
 				var ct: int = {"chest": 2, "chest1": 1, "chest2": 0}[args[k + 1]]

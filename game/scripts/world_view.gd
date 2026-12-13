@@ -27,6 +27,8 @@ const WORD_LAUGH := Color("#ffb3d1")
 const STRONG := Color("#ffd45c")
 const HP_OK := Color("#7ddc8a")
 const HP_LOW := Color("#ff7a6b")
+const STAR_COL := Color("#ffd45c")
+const DAWN_COL := Color("#ff9a6b")
 
 const MAX_INST := 512
 const TILE := 16.0
@@ -299,6 +301,7 @@ func draw_ruins(c: CanvasItem, rect: Rect2) -> void:
 
 
 func _draw() -> void:
+	_draw_loot()
 	_draw_chests()
 	_draw_boss_bars()
 	_draw_bullets()
@@ -339,6 +342,27 @@ func _draw_elites() -> void:
 
 
 ## 床の宝箱: 光の柱を立て、画面の外なら端に向きの印を出す。
+## 床の落とし物（ゆっくり上下）と灯籠、灯籠の火（回る火の玉）。
+func _draw_loot() -> void:
+	var t := g.real_t
+	for i in g.d_pos.size():
+		var ic: Array = Loot.ICONS[g.d_kind[i]]
+		var bob := -1.0 if int(t * 3.0 + i) % 2 else 0.0
+		var p := g.d_pos[i].round() + Vector2(-6, -6 + bob)
+		draw_rect(Rect2(p + Vector2(1, 12), Vector2(10, 1)), Color(0, 0, 0, 0.35))
+		PixelFx.grid(self, ic[1], Loot.pal_of(ic[0]), p)
+	var lp := Loot.pal_of(Loot.LANTERN_PAL)
+	for i in g.l_pos.size():
+		var p := g.l_pos[i].round()
+		PixelFx.ring(self, p + Vector2(0, -2), 14.0 + (1.0 if int(t * 2.0) % 2 else 0.0), Color(1.0, 0.7, 0.28, 0.35))
+		PixelFx.grid(self, Loot.LANTERN[int(t * 5.0 + i) % 2], lp, p + Vector2(-5, -10))
+	var flames := g.lantern_points()
+	for k in flames.size():
+		var q := flames[k].round()
+		var f := int(t * 10.0 + k) % 2
+		PixelFx.grid(self, [["..y..", ".yly.", "yllly", "ylwly", ".yly."], [".y...", ".yly.", "yllly", "ylwly", ".yly."]][f], {"y": Color("#ff9a3c"), "l": Color("#ffd45c"), "w": Color.WHITE}, q - Vector2(2, 2))
+
+
 func _draw_chests() -> void:
 	var t := g.real_t
 	var pals := ChestView.PALS
@@ -417,6 +441,32 @@ func _draw_bullets() -> void:
 	var col := WORD_LAUGH if g.laugh_t > 0.0 else WORD
 	for b in g.bullets:
 		var p: Vector2 = b["pos"]
+		match b.get("kind", ""):
+			"arrow":
+				# 星屑の矢: 1ドットの線の軌跡と、白い先
+				var d: Vector2 = b["vel"].normalized()
+				for k in 7:
+					var q := (p - d * k).floor()
+					draw_rect(Rect2(q, Vector2(1, 1)), STAR_COL if k > 0 else Color.WHITE)
+				continue
+			"crescent":
+				# 夜明けの三日月: 進む向きに開いたドットの弧を3重に
+				var a0: float = b["vel"].angle()
+				for k in 3:
+					var rr := 12.0 - k * 2.0
+					var cc: Color = [Color("#fff1c9"), DAWN_COL, GLOW][k]
+					for s in 13:
+						var aa := a0 - 1.2 + 2.4 * s / 12.0
+						draw_rect(Rect2((p - b["vel"].normalized() * 6.0 + Vector2.from_angle(aa) * rr).floor(), Vector2(2, 2)), cc)
+				continue
+			"star":
+				# 流星: 虹色の尾をひく星
+				var d2: Vector2 = b["vel"].normalized()
+				for k in 10:
+					if PixelFx.keep(int(p.x) + k, int(p.y), k / 10.0):
+						draw_rect(Rect2((p - d2 * k * 2.0).floor(), Vector2(1, 1)), PixelFx.hue(k + g.real_t * 20.0))
+				PixelFx.grid(self, [".w.", "www", ".w."], {"w": Color.WHITE}, p.floor() - Vector2(1, 1))
+				continue
 		var back_dir: Vector2 = -b["vel"].normalized()
 		draw_circle(p, r * 2.2, Color(col, 0.18))
 		draw_line(p, p + back_dir * (r + 9.0), Color(col, 0.5), r * 1.2)
@@ -546,6 +596,10 @@ func _draw_fx() -> void:
 				for n in 16:
 					var dir2 := Vector2.from_angle(TAU * n / 16.0 + 0.2)
 					draw_line(p + dir2 * (20.0 + 70.0 * e2), p + dir2 * (32.0 + 100.0 * e2), Color(GEM, 1.0 - k), 2.5)
+			"pring":
+				var pr: float = f["r"]
+				var pc: Color = f["col"]
+				PixelFx.ring(self, p, pr * (0.4 + 0.6 * k), Color(pc, 1.0 - floorf(k * 4.0) / 4.0))
 			"ring":
 				var rr: float = f["r"]
 				var col2: Color = f["col"]
