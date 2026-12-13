@@ -86,6 +86,9 @@ func _ready() -> void:
 		m.transform_format = MultiMesh.TRANSFORM_2D
 		m.use_colors = true
 		m.mesh = _frame_quad("imp", f)
+		# 影は毎フレーム動くのに、まとめた絵の範囲は作ったときのまま残り、範囲が画面から外れると
+		# 半分の影がまとめて消えてしまう。範囲を広く決めておき、隠れないようにする
+		m.custom_aabb = AABB(Vector3(-1.0e6, -1.0e6, -1.0), Vector3(2.0e6, 2.0e6, 2.0))
 		m.instance_count = MAX_INST
 		m.visible_instance_count = 0
 		var b := PackedFloat32Array()
