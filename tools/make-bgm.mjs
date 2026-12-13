@@ -70,6 +70,19 @@ export const CUES = {
     seconds: 60,
     seed: 91,
   },
+  // 携帯ゲーム機（32ビット世代）くらいの音: 矩形波と三角波に、少しだけサンプルの太鼓とストリングス
+  game3: {
+    label: 'ゲーム：プレイ中 その3（携帯機の冒険）',
+    style: 'instrumental, no vocals, 32-bit handheld console era video game music, chiptune with sampled instruments, pulse wave melody, soft triangle bass, sampled drum kit, light string pads, upbeat adventure, catchy hook, major key, 150 bpm',
+    seconds: 60,
+    seed: 101,
+  },
+  game4: {
+    label: 'ゲーム：プレイ中 その4（携帯機の夜のダンジョン）',
+    style: 'instrumental, no vocals, 32-bit handheld console era video game music, dungeon battle theme, square wave lead, fast arpeggios, sampled orchestra hits, slap bass, tight drums, tense but fun, minor key, 145 bpm',
+    seconds: 60,
+    seed: 111,
+  },
 };
 const LYRICS = '[intro]\n\n[instrumental]\n\n[outro]\n';
 
@@ -121,7 +134,13 @@ async function generate(name, cue, seed) {
   const started = Date.now();
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, 3000));
-    const history = (await (await request(`/history/${id}`)).json())[id];
+    // 生成中の ComfyUI は返事が遅れることがある。そのときは待って聞き直す
+    let history;
+    try {
+      history = (await (await request(`/history/${id}`)).json())[id];
+    } catch {
+      continue;
+    }
     if (!history) continue;
     if (history.status?.status_str === 'error') {
       const message = history.status.messages?.find(([kind]) => kind === 'execution_error')?.[1];
