@@ -178,7 +178,9 @@ func draw_sprite(ci: CanvasItem, name: String, frame: int, center: Vector2, flip
 	var s: Dictionary = sprites[name]
 	var w: float = s["w"]
 	var h: float = s["h"]
-	var pos := center.round()
+	# 丸めない（寄せた世界の1単位は画面の1.5ピクセルなので、ここで丸めるとカメラとずれてガクガクする）。
+	# ピクセルへの丸めは project の snap 設定で、画面のピクセルに1回だけ行う
+	var pos := center
 	ci.draw_set_transform(pos, 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
 	ci.draw_texture_rect_region(s["tex"], Rect2(-floorf(w / 2.0), -floorf(h / 2.0), w, h), Rect2(frame * w, 0, w, h), modulate)
 	ci.draw_set_transform(Vector2.ZERO)
@@ -191,7 +193,7 @@ func refresh() -> void:
 	for i in mini(g.e_pos.size(), MAX_INST):
 		if g.e_type[i] != Game.IMP:
 			continue
-		var p := g.e_pos[i].round()
+		var p := g.e_pos[i]
 		# 2コマを交互に。体ごとに少しずらして、そろって動かないようにする
 		var f := (int(t * 4.0) + i) % 2
 		var hit := g.e_flash[i] > 0.0
@@ -703,7 +705,7 @@ var last_walk := 0.0
 
 
 func _draw_ryopon() -> void:
-	var p: Vector2 = g.p_pos.round()
+	var p: Vector2 = g.p_pos
 	var fl := -1.0 if g.p_dir.x < -0.1 else 1.0
 	var moving: bool = g.p_walk != last_walk
 	last_walk = g.p_walk
@@ -749,9 +751,9 @@ func _mui_draw_pos() -> Vector2:
 
 
 func _draw_mui() -> void:
-	var p := _mui_draw_pos().round()
+	var p := _mui_draw_pos()
 	var glow := 1.0 + (0.4 if g.m_face_t > 0.0 else 0.0) * (0.5 + 0.5 * sin(g.real_t * 6.0))
-	_ellipse(g.m_pos.round() + Vector2(0, 8), Vector2(6, 2), 0.0, Color(0, 0, 0, 0.3))
+	_ellipse(g.m_pos + Vector2(0, 8), Vector2(6, 2), 0.0, Color(0, 0, 0, 0.3))
 	draw_circle(p, 16.0 * glow, MUI_GLOW)
 	draw_circle(p, 10.0 * glow, MUI_GLOW)
 	# 跳ねている間は耳の立ったコマ、止まっているときは座ったコマ

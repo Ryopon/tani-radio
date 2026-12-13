@@ -484,11 +484,12 @@ func _process(delta: float) -> void:
 
 func _update_camera(_delta: float) -> void:
 	# 寄り（拡大）はドットの大きさが変わるので使わない。ボス撃破はゆっくりと揺れだけで見せる
-	# 寄せた世界の1ドットの刻みに合わせて置く（半端な位置だとドットの幅がそろわない）
-	cam.position = (p_pos * ZOOM).round() / ZOOM
+	# 丸めずに置き、ピクセルへの丸めは描くとき（画面の1ピクセル）に1回だけにする。
+	# キャラも同じく丸めずに描くので、りょぽんは画面の真ん中から動かず、床は1ピクセル刻みでなめらかに流れる
+	cam.position = p_pos
 	var amount := shake * (0.35 if calm() else 1.0)
 	if Params.flag("画面のゆれ") and amount > 0.0:
-		cam.offset = (Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount).round() / ZOOM
+		cam.offset = (Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount / ZOOM)
 	else:
 		cam.offset = Vector2.ZERO
 
