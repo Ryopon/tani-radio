@@ -118,9 +118,9 @@ func start(kind: String, tier: int) -> void:
 	match kind:
 		"deliver":
 			for k in need:
-				q["items"].append(_far_point(140.0, 200.0))
+				q["items"].append(_far_point(165.0, 240.0))
 			if tier >= 1:
-				q["client"] = _far_point(130.0, 190.0)
+				q["client"] = _far_point(150.0, 225.0)
 		"bounty":
 			var p := g.spawn_point()
 			var i := g.add_enemy(Game.BOUNTY, p)

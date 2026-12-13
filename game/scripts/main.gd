@@ -28,8 +28,8 @@ const CELL := 32.0
 const GRID_W := 48
 const PLAYER_R := 11.0
 const MUI_R := 8.0
-## 世界（床・キャラ・影・演出）だけを2倍に寄せる。2倍ちょうどなので、世界の1ドットは UI の2ドットにそろう。
-const ZOOM := 2.0
+## 世界（床・キャラ・影・演出）だけを1.5倍に寄せる。UI と文字の細かさはそのまま。
+const ZOOM := 1.5
 
 var state: int = State.TITLE
 var time_s := 0.0
@@ -1416,7 +1416,7 @@ func _update_loot(delta: float) -> void:
 		box_cd = Params.sub("落とし物", "賽銭箱の間隔")
 		if sb_pos.size() < int(Params.sub("落とし物", "賽銭箱の上限")):
 			var a := rng.randf() * TAU
-			sb_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(130.0, 180.0))
+			sb_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(150.0, 210.0))
 	for i in range(d_pos.size() - 1, -1, -1):
 		if d_pos[i].distance_to(p_pos) < PLAYER_R + 10.0 or d_pos[i].distance_to(m_pos) < MUI_R + 6.0:
 			var k := d_kind[i]

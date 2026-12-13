@@ -247,7 +247,7 @@ func _meteors(delta: float) -> void:
 	var aw := Params.group("覚醒")
 	if not _ready("meteor", float(aw.get("流星の間隔", 1.2)), delta):
 		return
-	var targets := nearest(g.p_pos, int(aw.get("流星の数", 5)), 170.0 * g.range_mult())
+	var targets := nearest(g.p_pos, int(aw.get("流星の数", 5)), 195.0 * g.range_mult())
 	if targets.is_empty():
 		cds["meteor"] = 0.3
 		return
@@ -263,7 +263,7 @@ func _shuriken(delta: float) -> void:
 	if not _ready("shuriken", float(s["間隔"]), delta):
 		return
 	var n := count(s)
-	var targets := nearest(g.p_pos, n, 170.0 * g.range_mult())
+	var targets := nearest(g.p_pos, n, 195.0 * g.range_mult())
 	for k in n:
 		var dir := g.p_dir.rotated(TAU * k / n)
 		if k < targets.size():
@@ -277,7 +277,7 @@ func _icicle(delta: float) -> void:
 	if not _ready("icicle", float(s["間隔"]), delta):
 		return
 	var n := count(s)
-	var targets := random_targets(n, 160.0 * g.range_mult())
+	var targets := random_targets(n, 180.0 * g.range_mult())
 	for k in n:
 		var dir := g.p_dir.rotated(0.3 * (k - (n - 1) / 2.0))
 		if k < targets.size():
@@ -293,7 +293,7 @@ func _coin(delta: float) -> void:
 	var digits := str(maxi(g.earn, 1)).length()
 	var dmg := float(s["威力"]) * (1.0 + 0.1 * digits) * (float(digits) if has_leg("coin") else 1.0)
 	var n := count(s)
-	var targets := nearest(g.p_pos, n, 180.0 * g.range_mult())
+	var targets := nearest(g.p_pos, n, 210.0 * g.range_mult())
 	for k in n:
 		var dir := g.p_dir.rotated(0.2 * (k - (n - 1) / 2.0))
 		if k < targets.size():
@@ -409,7 +409,7 @@ func _drum(delta: float) -> void:
 	var s := S("drum")
 	if not _ready("drum", float(s["間隔"]), delta):
 		return
-	for ti in random_targets(count(s), 160.0 * g.range_mult()):
+	for ti in random_targets(count(s), 180.0 * g.range_mult()):
 		var at: Vector2 = g.e_pos[ti]
 		bolts.append({"pos": at, "t": 0.0})
 		g.hit_enemy(ti, float(s["威力"]), Vector2.ZERO, true, "drum", "shock", 1.0)
@@ -511,7 +511,7 @@ func _firework(delta: float) -> void:
 	var s := S("firework")
 	if not _ready("firework", float(s["間隔"]), delta):
 		return
-	var targets := random_targets(count(s), 150.0 * g.range_mult())
+	var targets := random_targets(count(s), 165.0 * g.range_mult())
 	for ti in targets:
 		shells.append({"from": g.p_pos, "to": g.e_pos[ti], "t": 0.0, "dur": 0.55, "r": float(s["広さ"]) * g.area_mult(), "dmg": float(s["威力"]), "left": 3 if has_leg("firework") else 1, "gap": 0.0})
 
@@ -596,7 +596,7 @@ func _mirror(delta: float) -> void:
 
 
 func _beam(from: Vector2, s: Dictionary) -> void:
-	var t := nearest(from, 1, 190.0 * g.range_mult())
+	var t := nearest(from, 1, 225.0 * g.range_mult())
 	if t.is_empty():
 		return
 	var dir := (g.e_pos[t[0]] - from).normalized()
@@ -633,7 +633,7 @@ func _fox(delta: float) -> void:
 		return
 	var ratio := float(s["威力"])
 	for q in fox_points():
-		var t := nearest(q, 1, 170.0)
+		var t := nearest(q, 1, 195.0)
 		var dir := g.p_dir if t.is_empty() else (g.e_pos[t[0]] - q).normalized()
 		swing(q, dir, S("sword"), ratio, false)
 		for w in SHOOTERS:

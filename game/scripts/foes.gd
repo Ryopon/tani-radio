@@ -135,24 +135,24 @@ func velocity(i: int, t: int, to: Vector2, d: float, delta: float) -> Vector2:
 			g.e_cd[i] -= delta
 			if g.e_cd[i] <= 0.0:
 				g.e_cd[i] = Params.sub("影狐火", "撃つ間隔")
-				if d < 180.0:
+				if d < 210.0:
 					shoot(g.e_pos[i], dir, Params.sub("影狐火", "弾の速さ"))
-			if d > 110.0:
+			if d > 125.0:
 				return dir * sp
-			if d < 75.0:
+			if d < 85.0:
 				return -dir * sp
 			return dir.orthogonal() * sp * 0.6
 		Game.BOAR, Game.YASHA:
 			return _charger(i, t, dir, d, sp, delta)
 		Game.SHAMAN:
-			if d < 90.0:
+			if d < 105.0:
 				return -dir * sp
-			if d > 130.0:
+			if d > 150.0:
 				return dir * sp
 			return dir.orthogonal() * sp * 0.5
 		Game.BOUNTY:
 			# 逃げる。追いつけるよう、りょぽんより少し遅い
-			return (-dir * 0.8 + dir.orthogonal() * 0.4).normalized() * sp if d < 170.0 else dir * sp * 0.3
+			return (-dir * 0.8 + dir.orthogonal() * 0.4).normalized() * sp if d < 200.0 else dir * sp * 0.3
 	return dir * sp
 
 
