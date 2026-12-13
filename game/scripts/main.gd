@@ -28,6 +28,8 @@ const CELL := 32.0
 const GRID_W := 48
 const PLAYER_R := 11.0
 const MUI_R := 8.0
+## 世界（床・キャラ・影・演出）だけを2倍に寄せる。2倍ちょうどなので、世界の1ドットは UI の2ドットにそろう。
+const ZOOM := 2.0
 
 var state: int = State.TITLE
 var time_s := 0.0
@@ -217,6 +219,7 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	cam = Camera2D.new()
+	cam.zoom = Vector2(ZOOM, ZOOM)
 	add_child(cam)
 	view = WorldView.new()
 	view.g = self
@@ -466,10 +469,11 @@ func _process(delta: float) -> void:
 
 func _update_camera(_delta: float) -> void:
 	# 寄り（拡大）はドットの大きさが変わるので使わない。ボス撃破はゆっくりと揺れだけで見せる
-	cam.position = p_pos
+	# 寄せた世界の1ドットの刻みに合わせて置く（半端な位置だとドットの幅がそろわない）
+	cam.position = (p_pos * ZOOM).round() / ZOOM
 	var amount := shake * (0.35 if calm() else 1.0)
 	if Params.flag("画面のゆれ") and amount > 0.0:
-		cam.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount
+		cam.offset = (Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * amount).round() / ZOOM
 	else:
 		cam.offset = Vector2.ZERO
 
@@ -823,8 +827,13 @@ func _spawn_row() -> Dictionary:
 	return pick
 
 
+## 世界の座標で見えている広さ（画面の大きさを寄せた倍率で割る）。
+func view_size() -> Vector2:
+	return get_viewport_rect().size / ZOOM
+
+
 func spawn_point() -> Vector2:
-	var size := get_viewport_rect().size
+	var size := view_size()
 	var dist := size.length() * 0.5 + 30.0
 	return p_pos + Vector2.from_angle(rng.randf() * TAU) * dist
 
@@ -1346,7 +1355,7 @@ func _update_loot(delta: float) -> void:
 		box_cd = Params.sub("落とし物", "賽銭箱の間隔")
 		if sb_pos.size() < int(Params.sub("落とし物", "賽銭箱の上限")):
 			var a := rng.randf() * TAU
-			sb_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(200.0, 280.0))
+			sb_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(130.0, 180.0))
 	for i in range(d_pos.size() - 1, -1, -1):
 		if d_pos[i].distance_to(p_pos) < PLAYER_R + 10.0 or d_pos[i].distance_to(m_pos) < MUI_R + 6.0:
 			var k := d_kind[i]
@@ -1391,7 +1400,7 @@ func _use_item(kind: String) -> void:
 			hud.announce("招き猫  稼ぎ ×2（%d秒）" % int(cat_t))
 		"夜明けの鐘":
 			_rebuild_grid()
-			var r := get_viewport_rect().size.length() * 0.5
+			var r := view_size().length() * 0.5
 			for i in query(p_pos, r):
 				if (e_type[i] == IMP or e_type[i] == BAT or e_type[i] == MITE) and e_pos[i].distance_to(p_pos) < r:
 					e_hp[i] = 0.0
@@ -1948,7 +1957,7 @@ func _debug_setup() -> void:
 		return
 	match args[k + 1]:
 		"weapons":
-			for kk in ["bell", "lantern", "arrow", "word", "sword", "sickle"]:
+			for kk in ["bell", "lantern", "arrow", "word", "sword", "sickle", "shuriken", "coin"]:
 				lv[kk] = Upgrades.WEAPON_MAX
 			awakened = {"sword": true, "word": true}
 			fused = true

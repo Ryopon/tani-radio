@@ -477,79 +477,111 @@ func _draw_swings() -> void:
 func _draw_bullets() -> void:
 	var r := Params.sub("言霊の光弾", "半径")
 	var col := WORD_LAUGH if g.laugh_t > 0.0 else WORD
+	var t := g.real_t
 	for b in g.arsenal.bullets:
 		var p: Vector2 = b["pos"]
+		var d: Vector2 = (b["vel"] as Vector2).normalized()
 		match b.get("kind", ""):
 			"arrow":
-				# 星屑の矢: 1ドットの線の軌跡と、白い先
-				var d: Vector2 = b["vel"].normalized()
-				for k in 7:
-					var q := (p - d * k).floor()
-					draw_rect(Rect2(q, Vector2(1, 1)), STAR_COL if k > 0 else Color.WHITE)
+				# 星屑の矢: 金の尾と、白く光る菱形の先
+				_trail(p, d, 14, 1.0, STAR_COL)
+				PixelFx.grid(self, [".w.", "wyw", ".w."], {"w": Color.WHITE, "y": STAR_COL}, p.floor() - Vector2(1, 1))
 				continue
 			"crescent":
 				# 夜明けの三日月: 進む向きに開いたドットの弧を3重に
-				var a0: float = b["vel"].angle()
+				var a0: float = d.angle()
 				for k in 3:
 					var rr := 12.0 - k * 2.0
 					var cc: Color = [Color("#fff1c9"), DAWN_COL, GLOW][k]
 					for s in 13:
 						var aa := a0 - 1.2 + 2.4 * s / 12.0
-						draw_rect(Rect2((p - b["vel"].normalized() * 6.0 + Vector2.from_angle(aa) * rr).floor(), Vector2(2, 2)), cc)
+						draw_rect(Rect2((p - d * 6.0 + Vector2.from_angle(aa) * rr).floor(), Vector2(2, 2)), cc)
 				continue
 			"shuriken":
-				var ph := int(g.real_t * 20.0) % 2
-				PixelFx.grid(self, [[".w.", "wkw", ".w."], ["w.w", ".k.", "w.w"]][ph], {"w": BLADE, "k": BLADE_EDGE}, p.floor() - Vector2(1, 1))
+				# 手裏剣: 4枚の刃がくるくる回り、残像の輪を引く
+				_trail(p, d, 8, 1.5, Color(BLADE, 0.7))
+				var a := t * 24.0
+				for k in 4:
+					var dir := Vector2.from_angle(a + k * PI / 2.0)
+					var side := dir.orthogonal()
+					for j in range(1, 7):
+						draw_rect(Rect2((p + dir * j).floor(), Vector2(1, 1)), Color.WHITE if j >= 5 else BLADE)
+					draw_rect(Rect2((p + dir * 4.0 + side).floor(), Vector2(1, 1)), BLADE_EDGE)
+					draw_rect(Rect2((p + dir * 3.0 + side).floor(), Vector2(1, 1)), BLADE_EDGE)
+				PixelFx.ring(self, p.floor(), 7.0, Color(BLADE, 0.35))
+				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(3, 3)), INK)
+				draw_rect(Rect2(p.floor(), Vector2(1, 1)), BLADE)
 				continue
 			"icicle":
-				var d3: Vector2 = b["vel"].normalized()
-				for k in 6:
-					var sz := 2.0 if k < 2 else 1.0
-					draw_rect(Rect2((p - d3 * k).floor(), Vector2(sz, sz)), Color.WHITE if k == 0 else Color("#8fe0ff"))
+				# 氷柱: 太い白い先から水色へ細くなり、氷のかけらが散る
+				for k in 12:
+					var w := 3.0 if k < 3 else (2.0 if k < 7 else 1.0)
+					var q := (p - d * k - d.orthogonal() * floorf(w / 2.0)).floor()
+					draw_rect(Rect2(q, Vector2(w, w)), Color.WHITE if k < 2 else (Color("#c8f4ff") if k < 7 else Color("#5ec8ff")))
+				if int(t * 15.0 + p.x) % 3 == 0:
+					draw_rect(Rect2((p - d * 6.0 + d.orthogonal() * 3.0).floor(), Vector2(1, 1)), Color.WHITE)
 				continue
 			"coin":
-				var cf := int(g.real_t * 12.0) % 4
-				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2([3, 1, 3, 2][cf], 3)), GLOW)
-				draw_rect(Rect2(p.floor(), Vector2(1, 1)), Color("#fff1b0"))
+				# 銭: 回って光る大きめの銭と、きらきらの尾
+				_trail(p, d, 10, 1.2, GLOW)
+				var cf := int(t * 12.0) % 4
+				var cw: int = [5, 3, 1, 3][cf]
+				draw_rect(Rect2(p.floor() - Vector2(floorf(cw / 2.0) + 1, 3), Vector2(cw + 2, 7)), INK)
+				draw_rect(Rect2(p.floor() - Vector2(floorf(cw / 2.0), 2), Vector2(cw, 5)), GLOW)
+				draw_rect(Rect2(p.floor() - Vector2(0, 1), Vector2(1, 1)), Color("#fff1b0"))
 				continue
 			"paper":
-				draw_rect(Rect2(p.floor(), Vector2(2, 2)), Color("#f3eee4") if int(p.x) % 2 else Color("#ff7a6b"))
+				# 扇の紙吹雪: 紅白の3ドットの紙が、ひらひら色を変える
+				var pc := Color("#f3eee4") if (int(t * 10.0) + int(p.x)) % 2 else Color("#ff7a6b")
+				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(3, 3)), pc)
+				draw_rect(Rect2((p - d * 3.0).floor(), Vector2(1, 1)), Color(pc, 0.6))
 				continue
 			"beam":
-				var d4: Vector2 = b["vel"].normalized()
-				for k in 10:
-					draw_rect(Rect2((p - d4 * k).floor(), Vector2(1, 1)), Color.WHITE if k < 3 else Color("#fff1b0"))
+				# 鏡の光線: 白い芯と金の縁の太い線
+				for k in 18:
+					var q := (p - d * k).floor()
+					draw_rect(Rect2(q - Vector2(1, 1), Vector2(3, 3)), Color("#ffd45c") if k > 2 else Color.WHITE)
+					draw_rect(Rect2(q, Vector2(1, 1)), Color.WHITE)
 				continue
 			"wave":
-				var d5: Vector2 = b["vel"].normalized()
-				var side := d5.orthogonal()
-				for k in 7:
-					var q := (p + side * (k - 3) * 2.0 - d5 * absf(k - 3)).floor()
-					draw_rect(Rect2(q, Vector2(2, 2)), BLADE if k % 2 else BLADE_EDGE)
+				# 大槌の衝撃波: 広い弧が2重に走る
+				var side2 := d.orthogonal()
+				for row in 2:
+					for k in 11:
+						var q := (p - d * (absf(k - 5) * 0.8 + row * 4.0) + side2 * (k - 5) * 2.0).floor()
+						draw_rect(Rect2(q, Vector2(2, 2)), (Color.WHITE if k % 2 else BLADE) if row == 0 else BLADE_EDGE)
 				continue
 			"whirl":
 				var wr: float = b["r"]
-				for k in 12:
-					var aa := g.real_t * 12.0 + k * 0.52
-					var rr := wr * (0.3 + 0.7 * k / 11.0)
-					draw_rect(Rect2((p + Vector2.from_angle(aa) * rr * Vector2(1.0, 0.6)).floor(), Vector2(1, 1)), WORD if k % 3 else Color.WHITE)
+				for k in 16:
+					var aa := t * 12.0 + k * 0.52
+					var rr := wr * (0.3 + 0.7 * k / 15.0)
+					draw_rect(Rect2((p + Vector2.from_angle(aa) * rr * Vector2(1.0, 0.6)).floor(), Vector2(2, 1)), WORD if k % 3 else Color.WHITE)
 				continue
 			"fox":
-				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(3, 3)), WORD_LAUGH)
+				# 狐火の玉: 桃色の火と白い芯、ゆらぐ尾
+				_trail(p, d, 8, 1.2, WORD_LAUGH)
+				PixelFx.grid(self, [".pp.", "pwwp", "pwwp", ".pp."], {"p": WORD_LAUGH, "w": Color.WHITE}, p.floor() - Vector2(2, 2))
 				continue
 			"star":
 				# 流星: 虹色の尾をひく星
-				var d2: Vector2 = b["vel"].normalized()
 				for k in 10:
 					if PixelFx.keep(int(p.x) + k, int(p.y), k / 10.0):
-						draw_rect(Rect2((p - d2 * k * 2.0).floor(), Vector2(1, 1)), PixelFx.hue(k + g.real_t * 20.0))
+						draw_rect(Rect2((p - d * k * 2.0).floor(), Vector2(1, 1)), PixelFx.hue(k + t * 20.0))
 				PixelFx.grid(self, [".w.", "www", ".w."], {"w": Color.WHITE}, p.floor() - Vector2(1, 1))
 				continue
-		var back_dir: Vector2 = -b["vel"].normalized()
 		draw_circle(p, r * 2.2, Color(col, 0.18))
-		draw_line(p, p + back_dir * (r + 9.0), Color(col, 0.5), r * 1.2)
+		draw_line(p, p - d * (r + 9.0), Color(col, 0.5), r * 1.2)
 		draw_circle(p, r, col)
 		draw_circle(p, r * 0.5, Color.WHITE)
+
+
+## 飛ぶものの尾。後ろほどディザで間引き、1ドットの点で描く。
+func _trail(p: Vector2, d: Vector2, n: int, step: float, col: Color) -> void:
+	for k in range(1, n):
+		var q := (p - d * k * step).floor()
+		if PixelFx.keep(int(q.x), int(q.y), float(k) / n):
+			draw_rect(Rect2(q, Vector2(1, 1)), col)
 
 
 ## りょぽん: 絵（game/art/ryopon.png）の2コマを、歩いている間だけ交互に出す。大剣は振りに合わせて回すので形で描く。
@@ -693,7 +725,7 @@ func _draw_fx() -> void:
 				var crit: bool = f.get("crit", false)
 				var heal: bool = f.get("heal", false)
 				var txt := ("+" if heal else "") + Upgrades.num(float(f["v"])) + ("!" if crit else "")
-				var sz := 12 if strong_n or crit else 9
+				var sz := 10 if strong_n or crit else 8
 				var nc := HP_OK if heal else (DAWN_COL if crit else (STRONG if strong_n else Color.WHITE))
 				draw_string_outline(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, 3, Color(0.04, 0.04, 0.08, a))
 				draw_string(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, Color(nc, a))
@@ -806,8 +838,9 @@ func _draw_air() -> void:
 		if k >= 1.0:
 			continue
 		var q: Vector2 = (sh["from"] as Vector2).lerp(sh["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
-		draw_rect(Rect2(q.floor() - Vector2(1, 1), Vector2(3, 3)), HP_LOW)
-		draw_rect(Rect2(q.floor(), Vector2(1, 1)), Color.WHITE)
+		var q0: Vector2 = (sh["from"] as Vector2).lerp(sh["to"], maxf(0.0, k - 0.08)) + Vector2(0, -sin(maxf(0.0, k - 0.08) * PI) * 50.0)
+		_trail(q, (q - q0).normalized(), 10, 1.5, GLOW)
+		PixelFx.grid(self, [".rr.", "rwwr", "rwwr", ".rr."], {"r": HP_LOW, "w": Color.WHITE}, q.floor() - Vector2(2, 2))
 	for b in a.bolts:
 		var p: Vector2 = b["pos"]
 		var bt: float = b["t"]
