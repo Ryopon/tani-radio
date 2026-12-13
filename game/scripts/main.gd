@@ -347,6 +347,9 @@ func _reset() -> void:
 
 func start_game() -> void:
 	_reset()
+	sfx.music.stop()
+	sfx.music.stream_paused = false
+	sfx.set_music(true)
 	state = State.PLAY
 	hud.show_play()
 
@@ -1512,6 +1515,7 @@ func pause() -> void:
 	if state != State.PLAY:
 		return
 	state = State.PAUSED
+	sfx.music.stream_paused = true
 	stick_index = -1
 	stick_vec = Vector2.ZERO
 	hud.show_pause()
@@ -1520,11 +1524,13 @@ func pause() -> void:
 func resume() -> void:
 	if state != State.PAUSED:
 		return
+	sfx.music.stream_paused = false
 	state = State.PLAY
 	hud.show_play()
 
 
 func to_title() -> void:
+	sfx.set_music(false)
 	_reset()
 	state = State.TITLE
 	hud.show_title()
@@ -1566,6 +1572,7 @@ func finish_at_dawn() -> void:
 
 
 func _end(cleared: bool) -> void:
+	sfx.set_music(false)
 	state = State.RESULT
 	stick_index = -1
 	stick_vec = Vector2.ZERO

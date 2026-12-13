@@ -57,6 +57,19 @@ export const CUES = {
     seconds: 60,
     seed: 71,
   },
+  // ミニゲーム「どぱがき！ヤバイバー」のプレイ中の曲（夜の森の遺跡、ドット絵、次々に影を倒す）。2案作って聞き比べる
+  game1: {
+    label: 'ゲーム：プレイ中 その1（レトロ）',
+    style: 'instrumental, no vocals, energetic retro video game music, chiptune square wave lead, fast arpeggios, driving drums, pulsing bass, night adventure, heroic, minor key, 140 bpm',
+    seconds: 60,
+    seed: 81,
+  },
+  game2: {
+    label: 'ゲーム：プレイ中 その2（ファンタジー）',
+    style: 'instrumental, no vocals, upbeat fantasy action game music, bright synth brass, plucky arpeggiated synths, punchy drums, mysterious forest ruins at night, hopeful, exciting, steady groove, 132 bpm',
+    seconds: 60,
+    seed: 91,
+  },
 };
 const LYRICS = '[intro]\n\n[instrumental]\n\n[outro]\n';
 

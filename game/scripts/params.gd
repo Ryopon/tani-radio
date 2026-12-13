@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "res://data/params.json"
 const SAVE := "user://settings.json"
-const SETTINGS := ["効果音", "画面のゆれ", "ゆっくり演出", "演出ひかえめ"]
+const SETTINGS := ["音楽", "効果音", "画面のゆれ", "ゆっくり演出", "演出ひかえめ"]
 
 static var data: Dictionary = {}
 

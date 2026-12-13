@@ -16,6 +16,11 @@ const SAMPLES := {"pick": "res://audio/pick.wav", "kill": "res://audio/kill.wav"
 var streams := {}
 var samples := {}
 var use_samples := true
+## BGM（audio/bgm.ogg）。曲の頭から鳴らし、終わりまで来たら loop_offset（ループの始まり）へ戻る。
+## ループの始まりは audio/bgm.json の loopStart（tools/game-bgm.mjs が書く）。
+var music: AudioStreamPlayer
+var music_on := false
+var music_fade := 0.0
 var players: Array[AudioStreamPlayer] = []
 var next_player := 0
 var played := {}
@@ -28,6 +33,17 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 	_build()
+	music = AudioStreamPlayer.new()
+	add_child(music)
+	var ogg := load("res://audio/bgm.ogg") as AudioStreamOggVorbis
+	if ogg:
+		ogg.loop = true
+		var f := FileAccess.open("res://audio/bgm.json", FileAccess.READ)
+		if f:
+			var d: Variant = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				ogg.loop_offset = float(d.get("loopStart", 0.0))
+		music.stream = ogg
 	for k in SAMPLES:
 		var s := load(SAMPLES[k]) as AudioStream
 		if s:
@@ -35,8 +51,27 @@ func _ready() -> void:
 	use_samples = str(Params.data.get("効果音の素材", "Lumina")) == "Lumina"
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	played.clear()
+	_update_music(delta)
+
+
+## 鳴らす・止めるは main が決める（遊んでいる間は鳴らし、結果とタイトルでは止める）。止めるときは少しずつ下げる。
+func set_music(on: bool) -> void:
+	music_on = on
+
+
+func _update_music(delta: float) -> void:
+	if music.stream == null:
+		return
+	var want := music_on and Params.flag("音楽")
+	if want and not music.playing:
+		music.play()
+		music_fade = 1.0
+	music_fade = move_toward(music_fade, 1.0 if want else 0.0, delta / (0.3 if want else 1.0))
+	if music.playing and music_fade <= 0.0:
+		music.stop()
+	music.volume_db = Params.n("音楽の音量") + linear_to_db(maxf(music_fade, 0.0001))
 
 
 ## name の音を鳴らす。同じ音は1フレームに1回まで。step は音程の段（連続撃破や回収で上がる）。
