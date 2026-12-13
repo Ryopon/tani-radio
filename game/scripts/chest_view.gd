@@ -21,22 +21,6 @@ const NAMES := ["木の宝箱", "銀の宝箱", "金の宝箱！"]
 const CHEST_C := ["...kkkkkkkkkkkkkkkkkk...", "..kbbbbbbbbbbbbbbbbbbk..", ".kbllllllllllllllllllbk.", ".kbbbbbbbbbbbbbbbbbbbbk.", "kTTTTTTTTTTTTTTTTTTTTTTk", "kbbbbbbbbbkTTkbbbbbbbbbk", "kkkkkkkkkkkTTkkkkkkkkkkk", "kbbbbbbbbbkkkkbbbbbbbbbk", "kbbbbbbbbbbbbbbbbbbbbbbk", "kbbbbbbbbbbbbbbbbbbbbbbk", "kddddddddddddddddddddddk", "kTTTTTTTTTTTTTTTTTTTTTTk", "kddddddddddddddddddddddk", ".kkkkkkkkkkkkkkkkkkkkkk."]
 const CHEST_O := [".kkkkkkkkkkkkkkkkkkkkkk.", "kWWWWWWWWWWWWWWWWWWWWWWk", "kbbbbbbbbbbbbbbbbbbbbbbk", "kTTTTTTTTTTTTTTTTTTTTTTk", "kbbbbbbbbbkkkkbbbbbbbbbk", "kbbbbbbbbbkTTkbbbbbbbbbk", "kbbbbbbbbbkkkkbbbbbbbbbk", "kddddddddddddddddddddddk", "kTTTTTTTTTTTTTTTTTTTTTTk", "kddddddddddddddddddddddk", ".kkkkkkkkkkkkkkkkkkkkkk."]
 
-## 12×12 のアイコン（中身）。
-const ICONS := {
-	"sword": [{"k": "#0b0d16", "b": "#d7dde9", "e": "#8f97ab", "h": "#7a5232", "g": "#d9b25a"}, ["..........kk", ".........kbk", "........kbek", ".......kbek.", "......kbek..", "..k..kbek...", "..kgkbek....", "...kgek.....", "...kgk......", "..khkgk.....", ".khk.kk.....", ".kk........."]],
-	"might": [{"k": "#0b0d16", "s": "#f2d5bd", "d": "#d9ae92", "r": "#ff7a6b"}, ["............", "...kkkkk....", "..ksssssk...", ".ksskskssk..", ".kssksksk...", ".kssssssk...", ".ksdssssk...", ".kdssssdk...", "..kddddk....", "...krrk.....", "...krrk.....", "...kkkk....."]],
-	"word": [{"k": "#0b0d16", "w": "#c8f4ff", "y": "#ffffff"}, [".....k......", "....kwk.....", "....kwk.....", ".kkkwywkkk..", "kwwwyyywwwk.", ".kwwyyywwk..", "..kwwywwk...", "..kwkkkwk...", ".kwk...kwk..", ".kk.....kk..", "............", "............"]],
-	"star": [{"k": "#0b0d16", "y": "#ffd45c", "w": "#ffffff"}, [".....k......", "....kyk.....", "....kyk.....", "kkkkywykkkk.", ".kyyywyyyk..", "..kyyyyyk...", "..kyykyyk...", ".kyyk.kyyk..", ".kyk...kyk..", ".kk.....kk..", "............", "............"]],
-	"breakfast": [{"k": "#0b0d16", "w": "#ffffff", "b": "#c24a3a", "d": "#8a2f24"}, ["............", "...k.k.k....", "..k.k.k.....", "............", ".kkkkkkkkkk.", ".kwwwwwwwwk.", ".kbbbbbbbbk.", "..kbbbbbbk..", "..kddddddk..", "...kkkkkk...", "............", "............"]],
-	"haste": [{"k": "#0b0d16", "g": "#d9b25a", "s": "#fff1c9", "w": "#c8f4ff"}, ["..kkkkkkkk..", "..kggggggk..", "...kwwwwk...", "...kwwwwk...", "....kwwk....", ".....kk.....", "....kssk....", "...kssssk...", "...kssssk...", "..kggggggk..", "..kkkkkkkk..", "............"]],
-	"bell": [{"k": "#0b0d16", "y": "#c8f4ff", "d": "#5ec8ff", "w": "#ffffff", "r": "#ff7a6b"}, [".....kk.....", "....krrk....", "...kyyyyk...", "..kywyyyyk..", "..kywyyyyk..", "..kyyyyyyk..", ".kyyyyyyyyk.", ".kddddddddk.", "..kkkkkkkk..", ".....kk.....", "....kddk....", ".....kk....."]],
-	"lantern": [{"k": "#0b0d16", "d": "#7c8094", "y": "#ffb347", "l": "#fff1b0"}, ["....kk......", "...kddk.....", "..kkkkkk....", "..kyyyyk....", ".kyylyyyk...", ".kyllyyyk...", ".kyylyyyk...", ".kyyyyyyk...", "..kkkkkk....", "...kddk.....", "..kddddk....", ".kkkkkkkk..."]],
-	"arrow": [{"k": "#0b0d16", "y": "#ffd45c", "w": "#ffffff", "s": "#5ec8ff"}, ["........kkk.", ".......kwwk.", "......kwyk..", ".....kyyk...", "....kyyk....", "...kyyk.....", "..kyyk......", ".kssk.......", "kssk........", "ksk.........", "kk..........", "............"]],
-	"awaken_sword": [{"k": "#0b0d16", "b": "#fff1c9", "e": "#ff9a6b", "h": "#7a5232", "g": "#ffd45c", "w": "#ffffff"}, ["..........kk", ".........kwk", "........kwbk", ".......kwbk.", "......kwek..", "..k..kwek...", "..kgkweek...", "...kgek.....", "...kgk......", "..khkgk.....", ".khk.kk.....", ".kk........."]],
-	"awaken_word": [{"k": "#0b0d16", "w": "#ffffff", "y": "#ffd45c", "s": "#5ec8ff", "p": "#ffb3d1"}, [".....k......", "....kwk.....", "...kwwwk....", "..kwwywwk...", "...kwwwk..k.", "....kwk..kyk", ".....k..kyyk", "..k....kyyk.", ".ksk..kyyk..", "ksssk.kyk...", ".ksk...k....", "..k........."]],
-	"boots": [{"k": "#0b0d16", "b": "#8a5a32", "l": "#b07a46", "w": "#ffffff"}, ["............", "...kkkk.....", "...kbbk.....", "...kblk.....", "...kblk.....", "...kblk.....", "...kbbkkk...", "...kbbbbbk..", "..kbbbbbbbk.", "..kwwwwwwwk.", "..kkkkkkkkk.", "............"]],
-}
-
 const PALS := [
 	{"k": "#0b0d16", "b": "#8a5a32", "l": "#b07a46", "d": "#5a3a20", "T": "#c9a06a", "W": "#2a1a0a"},
 	{"k": "#0b0d16", "b": "#8f97ab", "l": "#d7dde9", "d": "#5a6070", "T": "#5ec8ff", "W": "#1a2030"},
@@ -326,7 +310,7 @@ func _draw() -> void:
 		if not PixelFx.keep(int(q.x), int(q.y), (k - 0.45) / 0.55):
 			continue
 		_r(q.x, q.y, p["s"], p["s"], p["c"])
-	# 見出しと明かりの数え上げ
+	# 見出しと稼ぎの数え上げ
 	if t > OPEN + 0.1:
 		var k := minf(1.0, (t - OPEN - 0.1) / 0.2)
 		var y := roundf(-24.0 + 58.0 * k)
@@ -347,7 +331,7 @@ func _draw() -> void:
 			last_unit = u
 		if fr % 2 == 0 and k < 1.0:
 			g.sfx.play("tick", mini(int(k * 14.0), Sfx.PENTA.size() - 1), -10.0)
-		var s := "明かり ＋%s" % Upgrades.num(v)
+		var s := "稼ぎ ＋%s文" % Upgrades.num(v)
 		var y := size.y - 100.0 + (-2.0 if t - stamp < 0.05 else 0.0)
 		_r(c.x - 96, size.y - 104, 192, 24, INK)
 		if k >= 1.0 and tier == 2:
@@ -393,11 +377,7 @@ func _draw_items(c: Vector2, big: bool) -> void:
 			else:
 				var ec: Color = TIER_COL[it_tier]
 				PixelFx.edge(self, rect, func(_q: int) -> Color: return ec)
-		var ic: Array = ICONS.get(it["key"], ICONS["star"])
-		var pal := {}
-		for key in ic[0]:
-			pal[key] = Color(ic[0][key])
-		PixelFx.grid(self, ic[1], pal, Vector2(x - 6, y - 6))
+		draw_texture(Icons.tex(it["key"] if Icons.has(it["key"]) else "star"), Vector2(x - 6, y - 6))
 		if k >= 1.0:
 			_once("i%d" % i, func():
 				_burst(Vector2(x, y), (30 if big else 12) if it_tier >= 2 else 8, _rainbow_cols() if legend else [TIER_COL[it_tier], Color.WHITE], 90.0 if it_tier >= 2 else 50.0, 10.0, 0.7, 1, 40.0)

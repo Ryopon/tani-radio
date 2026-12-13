@@ -1,19 +1,33 @@
 class_name Game
 extends Node2D
-## 試作のゲーム全体。状態はここに持ち、絵は WorldView、文字とボタンは Hud、音は Sfx が受け持つ。
+## ゲーム全体。状態はここに持ち、絵は WorldView、文字とボタンは Hud、音は Sfx が受け持つ。
+## 武器は Arsenal、影の種類ごとの動きは Foes、依頼は Quests、むいちゃんの装備は MuiGear が受け持つ。
 ## 影は数百体になるので、1体ずつノードにせず配列で持ち、格子で近いものだけを調べる。
 
-enum State { TITLE, PLAY, LEVELUP, PAUSED, RESULT, DAWN, CHEST }
+enum State { TITLE, PLAY, LEVELUP, PAUSED, RESULT, DAWN, CHEST, SHOP }
 
 const IMP := 0
 const BOSS := 1
-## 中影: 決まった時間に1体だけ出る強い影。倒すと宝箱を落とす。
+## 中影: 決まった時間に出る強い影。出るたびに変異が1つ付き、倒すと宝箱を落とす。
 const ELITE := 2
+const BAT := 3
+const DARUMA := 4
+const FOX := 5
+const SPIDER := 6
+const MITE := 7
+const BOAR := 8
+const SHAMAN := 9
+## 夜叉影: 夜明け前の2体目のボス。
+const YASHA := 10
+## 賞金首: 依頼で出る、逃げる影。
+const BOUNTY := 11
+const TYPES := 12
+## 数えずに消す影の印（e_st）。
+const VANISH := 99
 const CELL := 32.0
 const GRID_W := 48
 const PLAYER_R := 11.0
 const MUI_R := 8.0
-const BEST_PATH := "user://best.json"
 
 var state: int = State.TITLE
 var time_s := 0.0
@@ -35,25 +49,42 @@ var p_inv := 0.0
 var p_face := "neutral"
 var p_face_t := 0.0
 var p_walk := 0.0
+var p_moving := false
 var level := 1
-var xp := 0
+var xp := 0.0
 var xp_need := 7
 var pending_levelups := 0
 var kills := 0
 var lv := {}
 var options: Array = []
-## レジェンダリーで付いた伝説の付与（キーが入っていれば付いている）。
+## 伝説（キーが入っていれば付いている。装備の key か、装備に付かない伝説の g_ ではじまる key）。
 var legends := {}
 ## レア以上が出なかった回数（天井）と、限界突破の数。
 var pity := 0
 var breaks := 0
-## 灯した明かり（スコア）。後半は億や兆まで増えるので int（64ビット）で持つ。
-var light_total := 0
-## 夜明け（試作の長さ）のあとも続けているか。おかわり（伝説）を使ったか。
+## 今夜の稼ぎ（スコア、単位は文）。後半は兆や京まで増えるので int（64ビット）で持つ。
+var earn := 0
+## 夜明けのあとも続けているか。起き上がり（伝説・店）を使ったか。
 var extended := false
 var revived := false
-var swing2_t := -1.0
+var revived_meta := false
 var power_cache := 1.0
+## 印ごとの倍率と、武器ごとの印（伝説が変わったときに作り直す）。
+var seal_mult := {}
+var seal_of := {}
+## カードの引き直しと封じの残り、封じた装備、封じるカードを選んでいるところか、伝説の3択か。
+var rerolls := 0
+var banishes := 0
+var banned := {}
+var banish_mode := false
+var legend_pick := false
+## むいちゃんの装備（key → レベル）。
+var mg := {}
+## 持ち帰る小判の内訳。
+var koban := {}
+var elites_killed := 0
+var bosses_killed := 0
+var flute_cut := 0.0
 ## ドットの粒（世界の座標）。消えるときはディザで間引く（PixelFx）。
 var pt_pos := PackedVector2Array()
 var pt_vel := PackedVector2Array()
@@ -63,6 +94,7 @@ var pt_col := PackedColorArray()
 var pt_size := PackedByteArray()
 var pt_cap := 1500
 var kill_stop_at := -9.0
+var pop_at := -9.0
 ## 床に落ちている宝箱（0: 木、1: 銀、2: 金）と、次に中影が出る秒。
 var c_pos := PackedVector2Array()
 var c_tier := PackedInt32Array()
@@ -70,28 +102,15 @@ var elite_n := 0
 ## 覚醒した武器（キーが入っていれば覚醒済み）と、共鳴でひとつになったか。
 var awakened := {}
 var fused := false
-var bell_cd := 0.5
-var arrow_cd := 0.8
-var meteor_cd := 1.0
-var lantern_ang := 0.0
-## 影ごとの「火の玉に焼かれてから次に焼かれるまで」の秒。
-var e_burn := PackedFloat32Array()
-## 床の落とし物と灯籠。
+## 床の落とし物と賽銭箱。
 var d_pos := PackedVector2Array()
 var d_kind: Array[String] = []
-var l_pos := PackedVector2Array()
-var lantern_cd := 8.0
-var bottle_t := 0.0
+var sb_pos := PackedVector2Array()
+var box_cd := 8.0
+var cat_t := 0.0
 var num_count := 0
 
-# 武器
-var word_cd := 0.6
-var sword_cd := 0.4
-var bullets: Array = []
-var swings: Array = []
-var swing_flip := 1.0
-
-# 影
+# 影（種類ごとの状態も同じ番号の配列で持つ）
 var e_pos := PackedVector2Array()
 var e_vel := PackedVector2Array()
 var e_hp := PackedFloat32Array()
@@ -99,18 +118,39 @@ var e_max := PackedFloat32Array()
 var e_type := PackedInt32Array()
 var e_flash := PackedFloat32Array()
 var e_cd := PackedFloat32Array()
+## 当たり直しを待つ秒（灯籠の火・鎖鎌・墨の筆）。
+var e_rh := PackedFloat32Array()
+var e_rh2 := PackedFloat32Array()
+var e_rh3 := PackedFloat32Array()
+## 状態: 燃焼（秒と1秒あたりのダメージ）、感電（重なりと秒）、凍結、浮き、照らし、釣られた、呪い師のまじない。
+var e_fire := PackedFloat32Array()
+var e_fire_dmg := PackedFloat32Array()
+var e_shock := PackedFloat32Array()
+var e_shock_t := PackedFloat32Array()
+var e_frz := PackedFloat32Array()
+var e_flt := PackedFloat32Array()
+var e_lit := PackedFloat32Array()
+var e_hook := PackedFloat32Array()
+var e_buff := PackedFloat32Array()
+## 種類ごとの動きの覚え（向き、2つ目の時計、段階、中影の変異）。
+var e_aux := PackedVector2Array()
+var e_aux2 := PackedFloat32Array()
+var e_st := PackedInt32Array()
+var e_mut := PackedInt32Array()
 var grid_origin := Vector2.ZERO
 var cell_of := PackedInt32Array()
 var cell_start := PackedInt32Array()
 var cell_fill := PackedInt32Array()
 var cell_items := PackedInt32Array()
-var rad := PackedFloat32Array([9.0, 28.0, 12.0])
-var spd := PackedFloat32Array([46.0, 30.0, 40.0])
+var rad := PackedFloat32Array()
+var spd := PackedFloat32Array()
+var touch := PackedFloat32Array()
 var frame_no := 0
 var spawn_cd := 0.0
 var boss_spawned := false
+var yasha_spawned := false
 
-# 灯のかけら
+# 銭（床に落ちたもの）
 var g_pos := PackedVector2Array()
 var g_vel := PackedVector2Array()
 var g_fly := PackedByteArray()
@@ -131,14 +171,13 @@ var hurt_t := 0.0
 var flash_log: Array[float] = []
 var cutin_t := 0.0
 var cutin_face := "smile"
-var best := 0
+var magnet_pop_at := -9.0
+var slash_at := -9.0
 
 # むいちゃん
 var m_pos := Vector2(-18, 8)
 var m_hist := PackedVector2Array()
 var m_hist_i := 0
-var m_gauge := 0.0
-var m_ready := false
 var m_face := "neutral"
 var m_face_t := 0.0
 var m_hop := 0.0
@@ -156,14 +195,25 @@ var view: WorldView
 var cam: Camera2D
 var hud: Hud
 var sfx: Sfx
+var arsenal: Arsenal
+var foes: Foes
+var quests: Quests
+var mui: MuiGear
 
 
 func _ready() -> void:
 	rng.randomize()
 	Params.load_all()
+	Meta.load_all()
+	rad.resize(TYPES)
+	spd.resize(TYPES)
+	touch.resize(TYPES)
 	_setup_input()
 	_setup_font()
-	_load_best()
+	arsenal = Arsenal.new(self)
+	foes = Foes.new(self)
+	quests = Quests.new(self)
+	mui = MuiGear.new(self)
 	sfx = Sfx.new()
 	add_child(sfx)
 	cam = Camera2D.new()
@@ -177,10 +227,16 @@ func _ready() -> void:
 	_reset()
 	hud.show_title()
 	# 確かめる用: godot --headless --path game -- --autoplay で、ひとりでに遊ぶ
-	if "--autoplay" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--autoplay" in args:
 		autoplay = true
-		debug_invincible = "--invincible" in OS.get_cmdline_user_args()
-		stress = "--stress" in OS.get_cmdline_user_args()
+		debug_invincible = "--invincible" in args
+		stress = "--stress" in args
+		var mi := args.find("--meta")
+		if mi >= 0 and mi + 1 < args.size():
+			Meta.simulate(args[mi + 1])
+		elif "--shot" in args:
+			Meta.simulate("none")
 		start_game()
 
 
@@ -191,7 +247,6 @@ func _setup_input() -> void:
 	_add_action("move_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], JOY_AXIS_LEFT_X, 1.0)
 	_add_action("move_up", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], JOY_AXIS_LEFT_Y, -1.0)
 	_add_action("move_down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], JOY_AXIS_LEFT_Y, 1.0)
-	_add_action("poke", [KEY_SPACE, KEY_Z], [JOY_BUTTON_A], -1, 0.0)
 	_add_action("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], -1, 0.0)
 
 
@@ -241,81 +296,84 @@ func _setup_font() -> void:
 	ThemeDB.fallback_font = font
 
 
-func _load_best() -> void:
-	var f := FileAccess.open(BEST_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var d: Variant = JSON.parse_string(f.get_as_text())
-	if d is Dictionary:
-		best = int(d.get("明かり", 0))
-
-
-func _save_best() -> void:
-	var f := FileAccess.open(BEST_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"明かり": best}))
-
-
 func _reset() -> void:
 	time_s = 0.0
 	hitstop = 0.0
 	shake = 0.0
 	p_pos = Vector2.ZERO
 	p_dir = Vector2.RIGHT
-	p_max_hp = Params.n("最大HP")
+	p_max_hp = Params.n("最大HP") + 10.0 * Meta.level("hp")
 	p_hp = p_max_hp
 	p_inv = 0.0
 	p_face = "neutral"
 	p_face_t = 0.0
+	p_moving = false
 	level = 1
-	xp = 0
+	xp = 0.0
 	xp_need = _xp_for(level)
 	pending_levelups = 0
 	kills = 0
-	lv = {"sword": 1, "word": 0, "bell": 0, "lantern": 0, "arrow": 0, "might": 0, "haste": 0, "star": 0, "boots": 0, "breakfast": 0}
+	lv = Upgrades.start_lv()
 	awakened = {}
 	fused = false
-	bell_cd = 0.5
-	arrow_cd = 0.8
-	meteor_cd = 1.0
-	lantern_ang = 0.0
-	e_burn.clear()
 	d_pos.clear()
 	d_kind.clear()
-	l_pos.clear()
-	lantern_cd = 8.0
-	bottle_t = 0.0
+	sb_pos.clear()
+	box_cd = 8.0
+	cat_t = 0.0
 	legends = {}
 	pity = 0
 	breaks = 0
-	light_total = 0
+	earn = 0
 	extended = false
 	revived = false
-	swing2_t = -1.0
+	revived_meta = false
 	num_count = 0
-	power_cache = 1.0
+	rerolls = Meta.level("reroll")
+	banishes = Meta.level("banish")
+	banned = {}
+	banish_mode = false
+	legend_pick = false
+	mg = {}
+	koban = {}
+	elites_killed = 0
+	bosses_killed = 0
+	flute_cut = 0.0
 	pt_pos.clear()
-	c_pos.clear()
-	c_tier.clear()
-	elite_n = 0
 	pt_vel.clear()
 	pt_t.clear()
 	pt_life.clear()
 	pt_col.clear()
 	pt_size.clear()
-	word_cd = 0.6
-	sword_cd = 0.4
-	bullets.clear()
-	swings.clear()
+	c_pos.clear()
+	c_tier.clear()
+	elite_n = 0
 	e_pos.clear()
 	e_vel.clear()
+	e_aux.clear()
+	e_type.clear()
+	e_st.clear()
+	e_mut.clear()
 	e_hp.clear()
 	e_max.clear()
-	e_type.clear()
 	e_flash.clear()
 	e_cd.clear()
+	e_rh.clear()
+	e_rh2.clear()
+	e_rh3.clear()
+	e_fire.clear()
+	e_fire_dmg.clear()
+	e_shock.clear()
+	e_shock_t.clear()
+	e_frz.clear()
+	e_flt.clear()
+	e_lit.clear()
+	e_hook.clear()
+	e_buff.clear()
+	e_aux2.clear()
 	spawn_cd = 0.3
 	boss_spawned = false
+	yasha_spawned = false
 	g_pos.clear()
 	g_vel.clear()
 	g_fly.clear()
@@ -336,13 +394,16 @@ func _reset() -> void:
 	m_hist.resize(maxi(n, 1))
 	m_hist.fill(m_pos)
 	m_hist_i = 0
-	m_gauge = 0.0
-	m_ready = false
 	m_face = "neutral"
 	m_face_t = 0.0
 	laugh_t = 0.0
 	stick_index = -1
 	stick_vec = Vector2.ZERO
+	arsenal.reset()
+	foes.reset()
+	quests.reset()
+	mui.reset()
+	_recalc()
 
 
 func start_game() -> void:
@@ -381,8 +442,6 @@ func _process(delta: float) -> void:
 	else:
 		_update_fx(delta)
 	if state == State.PLAY:
-		if Input.is_action_just_pressed("poke"):
-			poke()
 		if Input.is_action_just_pressed("pause"):
 			pause()
 		elif hitstop > 0.0:
@@ -421,16 +480,20 @@ func _step(delta: float) -> void:
 	_cache_params()
 	_move_player(delta)
 	_update_mui(delta)
+	mui.update(delta)
 	_spawn(delta)
+	foes.update_events()
 	_rebuild_grid()
+	foes.update_shamans(delta)
 	_move_enemies(delta)
-	_weapons(delta)
-	_update_bullets(delta)
-	_update_swings(delta)
+	_update_status(delta)
+	arsenal.update(delta)
+	foes.update_bullets(delta)
 	_update_gems(delta)
 	_update_chests()
 	_update_loot(delta)
-	bottle_t = maxf(0.0, bottle_t - delta)
+	quests.update(delta)
+	cat_t = maxf(0.0, cat_t - delta)
 	_contact_damage()
 	_cleanup_dead()
 	_update_chains(delta)
@@ -439,14 +502,8 @@ func _step(delta: float) -> void:
 	p_face_t -= delta
 	if p_face_t <= 0.0:
 		p_face = "neutral"
-	if p_hp <= 0.0 and legends.has("breakfast") and not revived:
-		# 伝説「おかわり」: 1度だけ起き上がる
-		revived = true
-		p_hp = p_max_hp * 0.5
-		p_inv = 2.0
-		hud.announce("おかわり！")
-		sfx.play("levelup")
-		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 160.0, "col": WorldView.GLOW})
+	if p_hp <= 0.0:
+		_try_revive()
 	if p_hp <= 0.0:
 		_end(false)
 	elif not extended and time_s >= Params.n("試作の長さ秒"):
@@ -456,6 +513,25 @@ func _step(delta: float) -> void:
 			_end(true)
 	elif pending_levelups > 0 and levelup_wait <= 0.0:
 		_arm_levelup()
+
+
+## 倒れたとき: 伝説「おかわり」、店の「起き上がり」の順に1度ずつ起きる。
+func _try_revive() -> void:
+	var how := ""
+	if legends.has("breakfast") and not revived:
+		revived = true
+		how = "おかわり！"
+	elif Meta.level("revive") > 0 and not revived_meta:
+		revived_meta = true
+		how = "起き上がった！"
+	if how == "":
+		return
+	p_hp = p_max_hp * 0.5
+	p_inv = 2.0
+	hud.announce(how)
+	sfx.play("levelup")
+	_push_away(160.0, 400.0)
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 160.0, "col": WorldView.GLOW})
 
 
 ## ゆっくりにする（設定で切れる）。
@@ -482,9 +558,10 @@ func _move_player(delta: float) -> void:
 	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if stick_index != -1:
 		v = stick_vec
-	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["boots"])) * (1.25 if legends.has("boots") else 1.0)
+	var speed := Params.n("移動速度") * (1.0 + 0.1 * int(lv["boots"])) * (1.25 if legends.has("boots") else 1.0) * (1.0 + 0.03 * Meta.level("speed"))
 	p_pos += v * speed * delta
-	if v.length() > 0.2:
+	p_moving = v.length() > 0.2
+	if p_moving:
 		p_dir = v.normalized()
 		p_walk += delta * 12.0
 
@@ -506,32 +583,166 @@ func signal_mult(dist: float) -> float:
 	return lerpf(top, 1.0, (dist - near) / (far - near))
 
 
-# ---- 影 ----
+## りょぽんが受けるダメージ（敵に触れた、敵の弾に当たった）。
+func hurt(dmg: float) -> void:
+	if p_inv > 0.0 or debug_invincible:
+		return
+	var m := 1.0 - 0.06 * int(lv["armor"])
+	if legends.has("armor") and not p_moving:
+		m *= 0.5
+	var d := dmg * maxf(0.2, m)
+	if p_hp - d <= 0.0 and mui.try_charm():
+		d = maxf(0.0, p_hp - 1.0)
+	p_hp -= d
+	p_inv = Params.n("被弾後の無敵秒") + (0.4 if legends.has("boots") else 0.0)
+	_set_face("cry", 0.6)
+	shake = 5.0
+	hurt_t = 0.45
+	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "被弾"))
+	sfx.play("hurt")
+	quests.on_hurt()
 
-func _radius(t: int) -> float:
-	return rad[t]
 
+func heal(v: float) -> void:
+	v *= 1.0 + 0.2 * int(lv["belly"])
+	p_hp = minf(p_max_hp, p_hp + v)
+	fx.append({"kind": "num", "pos": p_pos + Vector2(0, -18), "t": 0.0, "life": 0.7, "v": v, "strong": false, "heal": true})
+
+
+## 敵の触れたときのダメージは、時間とともに少しずつ重くなる。
+func hp_scale_dmg() -> float:
+	return 1.0 + Params.sub("成長", "被ダメージの伸び") * time_s / 60.0
+
+
+# ---- 強さの倍率 ----
 
 ## 毎フレーム何百回も読む値は、フレームの頭で写しておく（辞書を引く回数を減らす）。
 func _cache_params() -> void:
-	rad[IMP] = Params.sub("影小鬼", "半径")
-	rad[BOSS] = Params.sub("大影", "半径")
-	spd[IMP] = Params.sub("影小鬼", "速さ")
-	spd[BOSS] = Params.sub("大影", "速さ")
-	rad[ELITE] = Params.sub("中影", "半径")
-	spd[ELITE] = Params.sub("中影", "速さ")
+	for t in TYPES:
+		var p := Params.group(Foes.pname(t))
+		rad[t] = float(p.get("半径", 9))
+		spd[t] = float(p.get("速さ", 40))
+		touch[t] = float(p.get("接触ダメージ", 8))
 	power_cache = power()
 
 
-## りょぽんの威力の倍率。レベル1つごと、腕力1つごと、限界突破1つごとに掛け算で増える。
+## 伝説や装備が変わったとき: 印ごとの倍率を作り直す。
+func _recalc() -> void:
+	var n := {}
+	for s in Upgrades.SEALS:
+		n[s] = 0
+	for k in legends:
+		for s in Upgrades.legend_of(k)[2]:
+			n[s] = int(n[s]) + 1
+	seal_mult = {}
+	for s in Upgrades.SEALS:
+		var base := Params.sub("成長", "印の倍率")
+		for gk in Upgrades.SEAL_OF_G:
+			if Upgrades.SEAL_OF_G[gk] == s and legends.has(gk):
+				base = Params.sub("成長", "神髄の印の倍率")
+		seal_mult[s] = pow(base, maxi(0, int(n[s]) - 1))
+	seal_of = {}
+	for k in Upgrades.W:
+		seal_of[k] = Upgrades.W[k]["seal"]
+	power_cache = power()
+
+
+func seal_count(s: String) -> int:
+	var n := 0
+	for k in legends:
+		if s in Upgrades.legend_of(k)[2]:
+			n += 1
+	return n
+
+
+## りょぽんの威力の倍率。レベル、腕力、限界突破、店の腕っぷし、伝説で掛け算に増える。
 func power() -> float:
 	var gr := Params.group("成長")
 	var m := pow(float(gr.get("レベルごとの威力", 1.25)), level - 1)
 	m *= pow(float(gr.get("腕力1つの威力", 1.12)), int(lv["might"]))
 	m *= pow(float(gr.get("限界突破の威力", 1.2)), breaks)
+	m *= pow(1.05, Meta.level("power"))
+	var hp_r := clampf(p_hp / maxf(p_max_hp, 1.0), 0.0, 1.0)
+	m *= 1.0 + 0.2 * int(lv["brink"]) * (1.0 - hp_r)
 	if legends.has("might"):
 		m *= 1.5
+	if legends.has("belly") and hp_r >= 0.999:
+		m *= 1.5
+	if legends.has("armor") and not p_moving:
+		m *= 1.5
+	if legends.has("brink") and hp_r <= 0.3:
+		m *= 3.0
+	if legends.has("g_moon") and int(time_s / 30.0) % 2 == 1:
+		m *= 3.0
+	if legends.has("g_once"):
+		m *= pow(1.15, legends.size())
+	if legends.has("beads"):
+		m *= 1.0 + 0.001 * kills
 	return m
+
+
+func interval_mult() -> float:
+	var m := 1.0 - 0.08 * int(lv["haste"])
+	if legends.has("haste"):
+		m *= 0.85
+	if laugh_t > 0.0:
+		m *= 1.0 - flute_cut
+	return maxf(0.15, m)
+
+
+func area_mult() -> float:
+	return 1.0 + 0.1 * int(lv["whet"])
+
+
+func proj_speed() -> float:
+	return (1.0 + 0.1 * int(lv["quill"])) * (2.0 if legends.has("quill") else 1.0)
+
+
+func proj_life() -> float:
+	return 1.0 + 0.1 * int(lv["quill"])
+
+
+func pierce_bonus() -> int:
+	return 2 if legends.has("quill") else 0
+
+
+func extra_count() -> int:
+	return Upgrades.steps_at("tongue", int(lv["tongue"])) + (2 if legends.has("tongue") else 0)
+
+
+func range_mult() -> float:
+	return (1.0 + 0.1 * int(lv["owl"])) * (2.0 if legends.has("owl") else 1.0)
+
+
+func bullet_slow() -> float:
+	return maxf(0.4, 1.0 - 0.1 * int(lv["owl"]))
+
+
+## 運（カード・依頼・宝箱のレアリティの率に「1＋運」を掛ける）。
+func luck() -> float:
+	var m := (1.0 + 0.1 * int(lv["star"]) + mui.luck()) * pow(1.06, Meta.level("luck"))
+	if legends.has("g_luck"):
+		m *= 2.0
+	return m - 1.0
+
+
+func weapon_slots() -> int:
+	return Upgrades.WEAPON_SLOTS + (1 if legends.has("g_dual") else 0)
+
+
+func mui_slots() -> int:
+	return MuiGear.SLOTS + Meta.level("mui_slot")
+
+
+func crit_chance() -> float:
+	return 0.05 * int(lv["band"]) + (0.2 if legends.has("owl") else 0.0)
+
+
+func boss_alive() -> bool:
+	for i in e_pos.size():
+		if e_type[i] == BOSS or e_type[i] == YASHA:
+			return true
+	return false
 
 
 ## 影の硬さの倍率。時間とともに掛け算で増える（1分ごとに「影のHPの伸び」倍、延長戦は「延長戦の影のHPの伸び」倍）。
@@ -542,12 +753,15 @@ func hp_scale() -> float:
 	# 延長戦は、もっと速く硬くなる
 	if time_s > dawn:
 		m *= pow(Params.sub("成長", "延長戦の影のHPの伸び"), (time_s - dawn) / 60.0)
+	m *= 1.0 + 0.05 * int(lv["mask"])
 	return m
 
 
+# ---- 影 ----
+
 ## 影の種類の名前（params.json のグループ名）。
 static func ename(t: int) -> String:
-	return ["影小鬼", "大影", "中影"][t]
+	return Foes.pname(t)
 
 
 ## n 体目の中影が出る秒。決まった秒のあとは、延長戦の間隔ごとに出る。
@@ -561,29 +775,42 @@ func _elite_time(n: int) -> float:
 
 func _spawn(delta: float) -> void:
 	spawn_cd -= delta
+	var cap := int(Params.n("影の上限"))
 	if time_s >= _elite_time(elite_n):
 		elite_n += 1
-		_add_enemy(ELITE, _spawn_point())
-		hud.announce("中影が来た　倒すと宝箱")
+		var i := add_enemy(ELITE, spawn_point())
+		var mut := rng.randi_range(1, 4)
+		e_mut[i] = mut
+		if mut == 2:
+			e_hp[i] *= 2.0
+			e_max[i] = e_hp[i]
+		hud.announce("中影が来た（%s）　倒すと宝箱" % Foes.MUTS[mut])
 		sfx.play("boss_come", 0, -6.0)
 	if not boss_spawned and time_s >= Params.sub("大影", "出る秒"):
 		boss_spawned = true
-		_add_enemy(BOSS, _spawn_point())
+		add_enemy(BOSS, spawn_point())
 		hud.announce("大影が来た")
 		sfx.play("boss_come")
 		shake = maxf(shake, 4.0)
+	if not yasha_spawned and time_s >= Params.sub("夜叉影", "出る秒"):
+		yasha_spawned = true
+		var i := add_enemy(YASHA, spawn_point())
+		e_aux2[i] = 3.0
+		hud.announce("夜叉影が来た！")
+		sfx.play("boss_come")
+		shake = maxf(shake, 6.0)
 	if spawn_cd > 0.0:
 		return
 	var row := _spawn_row()
 	spawn_cd = float(row.get("間隔", 1.0))
-	var cap := int(Params.n("影の上限"))
 	var count := int(row.get("一度に", 1))
+	count = int(roundf(count * (1.0 + 0.1 * int(lv["mask"])) * (2.0 if legends.has("mask") else 1.0)))
 	if stress:
 		count = cap
 	for i in count:
 		if e_pos.size() >= cap:
 			break
-		_add_enemy(IMP, _spawn_point())
+		foes.spawn_one(cap)
 
 
 func _spawn_row() -> Dictionary:
@@ -596,22 +823,38 @@ func _spawn_row() -> Dictionary:
 	return pick
 
 
-func _spawn_point() -> Vector2:
+func spawn_point() -> Vector2:
 	var size := get_viewport_rect().size
 	var dist := size.length() * 0.5 + 30.0
 	return p_pos + Vector2.from_angle(rng.randf() * TAU) * dist
 
 
-func _add_enemy(t: int, pos: Vector2) -> void:
+func add_enemy(t: int, pos: Vector2) -> int:
 	var hp := Params.sub(ename(t), "HP") * hp_scale()
 	e_pos.append(pos)
 	e_vel.append(Vector2.ZERO)
+	e_aux.append(Vector2.ZERO)
 	e_hp.append(hp)
 	e_max.append(hp)
 	e_type.append(t)
+	e_st.append(0)
+	e_mut.append(0)
 	e_flash.append(0.0)
-	e_cd.append(Params.sub("大影", "呼ぶ間隔"))
-	e_burn.append(0.0)
+	e_cd.append(Params.sub("大影", "呼ぶ間隔") if t == BOSS else (4.0 if t == ELITE else 0.0))
+	e_aux2.append(0.0)
+	e_rh.append(0.0)
+	e_rh2.append(0.0)
+	e_rh3.append(0.0)
+	e_fire.append(0.0)
+	e_fire_dmg.append(0.0)
+	e_shock.append(0.0)
+	e_shock_t.append(0.0)
+	e_frz.append(0.0)
+	e_flt.append(0.0)
+	e_lit.append(0.0)
+	e_hook.append(0.0)
+	e_buff.append(0.0)
+	return e_pos.size() - 1
 
 
 ## 格子はりょぽんを中心にした GRID_W × GRID_W 升。外にいる影は端の升に入れる（距離は呼ぶ側で確かめる）。
@@ -645,31 +888,55 @@ func _rebuild_grid() -> void:
 ## pos から radius 以内にいそうな影の番号（格子で絞るだけなので、距離は呼ぶ側で確かめる）。
 func query(pos: Vector2, radius: float) -> PackedInt32Array:
 	var out := PackedInt32Array()
+	if cell_items.size() != e_pos.size():
+		return out
 	var a := _cell_xy(pos - Vector2(radius, radius))
 	var b := _cell_xy(pos + Vector2(radius, radius))
 	for cy in range(a.y, b.y + 1):
 		for cx in range(a.x, b.x + 1):
 			var k := cy * GRID_W + cx
 			for q in range(cell_start[k], cell_start[k + 1]):
-				out.append(cell_items[q])
+				var i := cell_items[q]
+				if i < e_pos.size():
+					out.append(i)
 	return out
 
 
 func _move_enemies(delta: float) -> void:
-	var boss_summons: Array = []
+	var summons: Array = []
 	var parity := frame_no % 3
-	for i in e_pos.size():
+	var lure: Variant = quests.lure()
+	var slow_r := mui.slow_radius()
+	var n0 := e_pos.size()
+	for i in n0:
 		var t := e_type[i]
 		var pos := e_pos[i]
-		var to := p_pos - pos
+		var goal := p_pos
+		if lure != null and t == IMP and pos.distance_squared_to(lure) < 160.0 * 160.0:
+			goal = lure
+		var to := goal - pos
 		var d := to.length()
-		var dir := to / d if d > 0.01 else Vector2.ZERO
-		var v := dir * spd[t] + e_vel[i]
+		var v: Vector2
+		if t == IMP or t == ELITE or t == BOSS or t == MITE or t == DARUMA or t == SPIDER:
+			v = (to / d if d > 0.01 else Vector2.ZERO) * spd[t]
+			if t == ELITE and e_mut[i] == 1:
+				v *= 1.6
+		else:
+			v = foes.velocity(i, t, to, d, delta)
+		if e_frz[i] > 0.0:
+			v *= 0.5 if (t == BOSS or t == YASHA) else 0.0
+		elif e_flt[i] > 0.0 and t != BOSS and t != YASHA:
+			v = Vector2.ZERO
+		if e_buff[i] > 0.0:
+			v *= 1.3
+		if slow_r > 0.0 and pos.distance_squared_to(m_pos) < slow_r * slow_r:
+			v *= 0.7
+		v += e_vel[i]
 		if e_vel[i] != Vector2.ZERO:
 			e_vel[i] = e_vel[i].move_toward(Vector2.ZERO, 900.0 * delta)
 		var push := Vector2.ZERO
 		# 重なりをほどく。重いので、3分の1ずつ順番のフレームで行い、そのぶん強めに押す
-		if t == IMP and i % 3 == parity:
+		if (t == IMP or t == MITE) and i % 3 == parity:
 			var r := rad[t]
 			var c := _cell_xy(pos)
 			for cy in range(maxi(c.y - 1, 0), mini(c.y + 2, GRID_W)):
@@ -677,7 +944,7 @@ func _move_enemies(delta: float) -> void:
 					var k := cy * GRID_W + cx
 					for q in range(cell_start[k], cell_start[k + 1]):
 						var j := cell_items[q]
-						if j == i:
+						if j == i or j >= n0:
 							continue
 						var off: Vector2 = pos - e_pos[j]
 						var dd := off.length_squared()
@@ -688,39 +955,119 @@ func _move_enemies(delta: float) -> void:
 		e_pos[i] = pos + v * delta + push * 0.6
 		if e_flash[i] > 0.0:
 			e_flash[i] = maxf(0.0, e_flash[i] - delta)
-		if t == BOSS:
+		if t == BOSS or (t == ELITE and e_mut[i] == 4):
 			e_cd[i] -= delta
 			if e_cd[i] <= 0.0:
-				e_cd[i] = Params.sub("大影", "呼ぶ間隔")
-				boss_summons.append(e_pos[i])
-	for bp in boss_summons:
-		for k in int(Params.sub("大影", "呼ぶ数")):
-			if e_pos.size() < int(Params.n("影の上限")):
-				_add_enemy(IMP, bp + Vector2.from_angle(rng.randf() * TAU) * 40.0)
+				e_cd[i] = Params.sub("大影", "呼ぶ間隔") if t == BOSS else 4.0
+				summons.append([e_pos[i], int(Params.sub("大影", "呼ぶ数")) if t == BOSS else 3])
+		elif t == BAT and pos.distance_squared_to(p_pos) > 800.0 * 800.0:
+			# 飛び去ったこうもりは片づける（数えない）
+			vanish(i)
+	for s in summons:
+		foes.summon(s[0], s[1])
 
 
-func hit_enemy(i: int, base: float, kb: Vector2, show_num := true) -> void:
+## 状態の時計を進め、燃えている影を焼く。当たり直しの時計もここで進める。
+func _update_status(delta: float) -> void:
+	for i in e_pos.size():
+		if e_rh[i] > 0.0:
+			e_rh[i] -= delta
+		if e_rh2[i] > 0.0:
+			e_rh2[i] -= delta
+		if e_rh3[i] > 0.0:
+			e_rh3[i] -= delta
+		if e_fire[i] > 0.0:
+			e_fire[i] -= delta
+			e_hp[i] -= e_fire_dmg[i] * delta
+		if e_shock_t[i] > 0.0:
+			e_shock_t[i] -= delta
+			if e_shock_t[i] <= 0.0:
+				e_shock[i] = 0.0
+		if e_frz[i] > 0.0:
+			e_frz[i] -= delta
+		if e_flt[i] > 0.0:
+			e_flt[i] -= delta
+		if e_lit[i] > 0.0:
+			e_lit[i] -= delta
+		if e_hook[i] > 0.0:
+			e_hook[i] -= delta
+		if e_buff[i] > 0.0:
+			e_buff[i] -= delta
+
+
+## 影に当てる。src は当てた武器（印の倍率）、status は付ける状態（burn、shock、freeze、float、lit）。
+func hit_enemy(i: int, base: float, kb: Vector2, show_num := true, src := "", status := "", amt := 0.0) -> void:
 	if e_hp[i] <= 0.0:
 		return
+	var t := e_type[i]
 	var mult := signal_mult(e_pos[i].distance_to(p_pos))
-	var dmg := base * power_cache * mult
+	var seal: String = seal_of.get(src, "")
+	var dmg := base * power_cache * mult * float(seal_mult.get(seal, 1.0))
+	# 状態の掛け合わせ
+	if e_frz[i] > 0.0 and seal == "鉄":
+		dmg *= 6.0 if (src == "hammer" and legends.has("hammer")) else 3.0
+		e_frz[i] = 0.0
+		burst_px(e_pos[i], 8, [Color("#8fe0ff"), Color.WHITE], 80.0, 0.5)
+	if e_fire[i] > 0.0 and e_shock_t[i] > 0.0:
+		dmg *= 2.0
+		if real_t - pop_at > 0.12:
+			pop_at = real_t
+			fx.append({"kind": "blast", "pos": e_pos[i], "t": 0.0, "life": 0.25, "r": 18.0, "col": Color("#ffd45c")})
+	if e_flt[i] > 0.0:
+		dmg *= 1.5
+	if e_lit[i] > 0.0:
+		dmg *= 3.0 if legends.has("sky") else 1.5
+	if seal == "雷" and e_shock[i] > 0.0:
+		dmg *= pow(1.2, e_shock[i])
+	if e_hook[i] > 0.0:
+		dmg *= 3.0
+		e_hook[i] = 0.0
+	if e_buff[i] > 0.0:
+		dmg *= 0.7
+	var crit := rng.randf() < crit_chance()
+	if crit:
+		dmg *= 4.0 if legends.has("whet") else 2.0
+		if legends.has("band") and real_t - slash_at > 0.15:
+			slash_at = real_t
+			for j in query(e_pos[i], 40.0):
+				if j != i and e_pos[j].distance_squared_to(e_pos[i]) < 1600.0:
+					e_hp[j] -= dmg * 0.5
+			fx.append({"kind": "pring", "pos": e_pos[i], "t": 0.0, "life": 0.25, "r": 40.0, "col": Color.WHITE})
+	if seal == "風" and e_fire[i] > 0.0 and rng.randf() < 0.3:
+		# 燃焼 × 風: 火がまわりへ広がる
+		for j in query(e_pos[i], 34.0):
+			if e_pos[j].distance_squared_to(e_pos[i]) < 34.0 * 34.0:
+				e_fire[j] = maxf(e_fire[j], 2.0)
+				e_fire_dmg[j] = maxf(e_fire_dmg[j], e_fire_dmg[i])
 	e_hp[i] -= dmg
-	# ダメージの数字（多すぎると読めないので上限まで。強打は上限を少し超えても出す）
-	var strong_hit := mult >= Params.n("近距離の威力倍率") - 0.01
-	if show_num and (num_count < int(Params.sub("成長", "数字の上限")) or (strong_hit and num_count < 60)):
-		num_count += 1
-		fx.append({"kind": "num", "pos": e_pos[i] + Vector2(rng.randf_range(-4, 4), -10), "t": 0.0, "life": 0.7, "v": dmg, "strong": strong_hit})
-	e_flash[i] = 0.09
+	match status:
+		"burn":
+			e_fire[i] = maxf(e_fire[i], amt)
+			e_fire_dmg[i] = maxf(e_fire_dmg[i], base * power_cache * 0.35)
+		"shock":
+			e_shock[i] = minf(10.0, e_shock[i] + 1.0)
+			e_shock_t[i] = 3.0
+		"freeze":
+			e_frz[i] = maxf(e_frz[i], amt)
+		"float":
+			if t != BOSS and t != YASHA:
+				e_flt[i] = maxf(e_flt[i], amt)
+		"lit":
+			e_lit[i] = maxf(e_lit[i], amt)
+	# ダメージの数字（多すぎると読めないので上限まで。強打と会心は上限を少し超えても出す）
 	var strong := mult >= Params.n("近距離の威力倍率") - 0.01
-	if e_type[i] == BOSS:
-		e_vel[i] += kb * 0.1
-		if strong and dmg >= e_max[i] * 0.02:
-			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボスへの強打"))
-	else:
-		e_vel[i] += kb
-	if strong:
+	if (show_num or crit) and (num_count < int(Params.sub("成長", "数字の上限")) or ((strong or crit) and num_count < 60)):
+		num_count += 1
+		fx.append({"kind": "num", "pos": e_pos[i] + Vector2(rng.randf_range(-4, 4), -10), "t": 0.0, "life": 0.7, "v": dmg, "strong": strong, "crit": crit})
+	e_flash[i] = 0.09
+	if e_frz[i] <= 0.0:
+		e_vel[i] += kb * foes.kb_mult(t)
+	if (t == BOSS or t == YASHA) and strong and dmg >= e_max[i] * 0.02:
+		hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボスへの強打"))
+	if strong and show_num:
 		sfx.play("strong", 0, -8.0)
-	fx.append({"kind": "hit", "pos": e_pos[i], "t": 0.0, "life": 0.14 if strong else 0.1, "strong": strong})
+	if show_num or strong:
+		fx.append({"kind": "hit", "pos": e_pos[i], "t": 0.0, "life": 0.14 if strong else 0.1, "strong": strong})
 
 
 func _cleanup_dead() -> void:
@@ -733,27 +1080,47 @@ func _cleanup_dead() -> void:
 		return
 	var near := Params.n("近距離の半径")
 	for i in dead:
-		kills += 1
+		var t := e_type[i]
 		var pos := e_pos[i]
-		if e_type[i] == BOSS:
-			_boss_killed(pos)
-		elif e_type[i] == ELITE:
-			_elite_killed(pos)
-		else:
-			_drop_gem(pos, Vector2.ZERO)
-			chain = mini(chain + 1, int(_fxp("連続の上限"))) if chain_t > 0.0 else 0
-			chain_t = _fxp("連続の受付秒")
-			burst += 1
-			burst_t = _fxp("大量撃破の受付秒")
-			sfx.play("kill", chain, -2.0)
-			if fx.size() < 500:
-				fx.append({"kind": "pop", "pos": pos, "t": 0.0, "life": 0.32, "seed": rng.randf() * TAU})
-			burst_px(pos, 3 if calm() else 7, [WorldView.SHADOW_RIM, WorldView.GEM, Color.WHITE], 70.0, 0.4)
-			if rng.randf() * 100.0 < Params.sub("落とし物", "小鬼が落とす率"):
-				_drop_item(pos, Loot.roll(time_s, false, rng))
-			imp_deaths += 1
-		if pos.distance_to(p_pos) <= near:
-			_add_gauge(Params.sub("むい", "近距離撃破のきもち"))
+		if e_st[i] == VANISH:
+			# 飛び去ったこうもり、夜明けで銭にかわった影（数えない）
+			continue
+		kills += 1
+		var is_near := pos.distance_to(p_pos) <= near
+		quests.on_kill(t, is_near)
+		if int(lv["beads"]) > 0:
+			p_hp = minf(p_max_hp, p_hp + 0.2 * int(lv["beads"]))
+		if legends.has("icicle") and e_frz[i] > 0.0:
+			# 伝説「永久凍土」: まわりも凍る
+			for j in query(pos, 40.0):
+				if e_pos[j].distance_squared_to(pos) < 1600.0:
+					e_frz[j] = maxf(e_frz[j], 1.0)
+		foes.on_death(t, i, pos)
+		match t:
+			BOSS, YASHA:
+				_boss_killed(pos, t)
+			ELITE:
+				_elite_killed(pos)
+			BOUNTY:
+				for k in 20:
+					_drop_gem(pos, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(60.0, 180.0))
+				_drop_item(pos, "銭袋")
+			_:
+				_drop_gem(pos, Vector2.ZERO)
+				if t == DARUMA or t == BOAR or t == SHAMAN:
+					_drop_gem(pos + Vector2(4, 0), Vector2.from_angle(rng.randf() * TAU) * 60.0)
+				chain = mini(chain + 1, int(_fxp("連続の上限"))) if chain_t > 0.0 else 0
+				chain_t = _fxp("連続の受付秒")
+				burst += 1
+				burst_t = _fxp("大量撃破の受付秒")
+				sfx.play("kill", chain, -2.0)
+				if fx.size() < 500:
+					fx.append({"kind": "pop", "pos": pos, "t": 0.0, "life": 0.32, "seed": rng.randf() * TAU})
+				burst_px(pos, 3 if calm() else 7, [WorldView.SHADOW_RIM, WorldView.GEM, Color.WHITE], 70.0, 0.4)
+				var drop := Params.sub("落とし物", "小鬼が落とす率")
+				if rng.randf() * 100.0 < drop:
+					_drop_item(pos, Loot.roll(time_s, false, rng, 1.0 + 0.25 * int(lv["belly"])))
+				imp_deaths += 1
 	# 倒した手応え: 少しだけ止める。4体以上まとめてなら長め。続けて止まり続けないよう間を空ける
 	if imp_deaths > 0 and real_t - kill_stop_at > Params.sub("ヒットストップ", "撃破の間隔"):
 		kill_stop_at = real_t
@@ -769,26 +1136,68 @@ func _cleanup_dead() -> void:
 		hud.show_combo(burst)
 	dead.reverse()
 	for i in dead:
-		var last := e_pos.size() - 1
-		e_pos[i] = e_pos[last]
-		e_vel[i] = e_vel[last]
-		e_hp[i] = e_hp[last]
-		e_max[i] = e_max[last]
-		e_type[i] = e_type[last]
-		e_flash[i] = e_flash[last]
-		e_cd[i] = e_cd[last]
-		e_burn[i] = e_burn[last]
-		e_pos.resize(last)
-		e_vel.resize(last)
-		e_hp.resize(last)
-		e_max.resize(last)
-		e_type.resize(last)
-		e_flash.resize(last)
-		e_cd.resize(last)
-		e_burn.resize(last)
+		_remove_enemy(i)
+
+
+## 倒したことにせず消す（次の片づけで消える）。
+func vanish(i: int) -> void:
+	e_hp[i] = 0.0
+	e_st[i] = VANISH
+
+
+## 影を1体消す（最後の影を空いた番号へ移す）。
+func _remove_enemy(i: int) -> void:
+	var last := e_pos.size() - 1
+	e_pos[i] = e_pos[last]
+	e_vel[i] = e_vel[last]
+	e_aux[i] = e_aux[last]
+	e_hp[i] = e_hp[last]
+	e_max[i] = e_max[last]
+	e_type[i] = e_type[last]
+	e_st[i] = e_st[last]
+	e_mut[i] = e_mut[last]
+	e_flash[i] = e_flash[last]
+	e_cd[i] = e_cd[last]
+	e_aux2[i] = e_aux2[last]
+	e_rh[i] = e_rh[last]
+	e_rh2[i] = e_rh2[last]
+	e_rh3[i] = e_rh3[last]
+	e_fire[i] = e_fire[last]
+	e_fire_dmg[i] = e_fire_dmg[last]
+	e_shock[i] = e_shock[last]
+	e_shock_t[i] = e_shock_t[last]
+	e_frz[i] = e_frz[last]
+	e_flt[i] = e_flt[last]
+	e_lit[i] = e_lit[last]
+	e_hook[i] = e_hook[last]
+	e_buff[i] = e_buff[last]
+	e_pos.resize(last)
+	e_vel.resize(last)
+	e_aux.resize(last)
+	e_hp.resize(last)
+	e_max.resize(last)
+	e_type.resize(last)
+	e_st.resize(last)
+	e_mut.resize(last)
+	e_flash.resize(last)
+	e_cd.resize(last)
+	e_aux2.resize(last)
+	e_rh.resize(last)
+	e_rh2.resize(last)
+	e_rh3.resize(last)
+	e_fire.resize(last)
+	e_fire_dmg.resize(last)
+	e_shock.resize(last)
+	e_shock_t.resize(last)
+	e_frz.resize(last)
+	e_flt.resize(last)
+	e_lit.resize(last)
+	e_hook.resize(last)
+	e_buff.resize(last)
 
 
 func _elite_killed(pos: Vector2) -> void:
+	elites_killed += 1
 	for k in 10:
 		_drop_gem(pos, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(60.0, 160.0))
 	_drop_chest(pos, _roll_chest())
@@ -799,16 +1208,21 @@ func _elite_killed(pos: Vector2) -> void:
 	sfx.play("big")
 
 
-## 宝箱の格を引く（params.json の「宝箱」）。
+## 宝箱の格を引く（params.json の「宝箱」）。宝探しの勘と宝の地図で1段上がりやすい。
 func _roll_chest() -> int:
 	var p := Params.group("宝箱")
 	var w := [float(p.get("木", 70)), float(p.get("銀", 25)), float(p.get("金", 5))]
 	var r: float = rng.randf() * (w[0] + w[1] + w[2])
+	var t := 0
 	if r < w[2]:
-		return 2
-	if r < w[2] + w[1]:
-		return 1
-	return 0
+		t = 2
+	elif r < w[2] + w[1]:
+		t = 1
+	if rng.randf() < 0.08 * int(lv["hunch"]) + mui.chest_up():
+		t = mini(2, t + 1)
+	if legends.has("hunch"):
+		t = maxi(t, 1)
+	return t
 
 
 func _drop_chest(pos: Vector2, t: int) -> void:
@@ -830,35 +1244,54 @@ func _update_chests() -> void:
 func open_chest(t: int) -> void:
 	var n: int = [1, 3, 5][t]
 	var items: Array = []
-	var keys: Array = Upgrades.NAMES.keys()
-	# 銀と金は、覚醒できるなら1つ目が必ず覚醒
+	# 覚醒が2つそろっていれば共鳴。銀と金は、覚醒できるなら1つ目が必ず覚醒
+	if awakened.size() >= 2 and not fused:
+		_resonate()
+		items.append({"key": "awaken_word", "tier": 2, "legend": true, "label": Upgrades.RESONANCE["name"], "awaken": true})
+		n -= 1
 	var ready := Upgrades.awaken_ready(lv, awakened)
-	if t >= 1 and not ready.is_empty():
+	if t >= 1 and not ready.is_empty() and n > 0:
 		var w: String = ready[0]
 		awakened[w] = true
 		items.append({"key": "awaken_" + w, "tier": 2, "legend": true, "label": Upgrades.AWAKEN[w]["name"], "awaken": true})
 		n -= 1
+	# 銀と金は、むいちゃんの装備が入っていることがある
+	if t >= 1 and n > 0 and rng.randf() < [0.0, 0.3, 0.6][t]:
+		var gk := give_mui_gear()
+		if gk != "":
+			items.append({"key": gk, "tier": 1, "legend": false, "label": "%s %d" % [Upgrades.name_of(gk), int(mg[gk])]})
+			n -= 1
+	var pool := Upgrades.pool(lv, Meta.unlocked, banned, weapon_slots(), Upgrades.PASSIVE_SLOTS)
 	for k in n:
-		var tier := Upgrades.roll_tier(level, int(lv["star"]), rng)
+		var tier := Upgrades.roll_tier(level, luck(), rng)
 		if t == 1:
 			tier = maxi(tier, 1 if k == 0 else 0)
 		elif t == 2:
 			tier = 2 if k == n - 1 else maxi(tier, 1)
-		var key: String = keys[rng.randi_range(0, keys.size() - 1)]
-		var o := Upgrades.make_option(key, tier, lv, legends)
-		var label := "%s +%d" % [Upgrades.NAMES[key], int(o["inc"])] if int(o["inc"]) > 0 else "限界突破"
+		# 金の最後は、ときどき装備に付かない伝説
+		if t == 2 and k == n - 1 and rng.randf() < 0.35:
+			var gl: Array = Upgrades.G.keys().filter(func(x): return not legends.has(x))
+			if not gl.is_empty():
+				var key: String = gl[rng.randi_range(0, gl.size() - 1)]
+				apply_option(Upgrades.legend_option(key))
+				items.append({"key": key, "tier": 2, "legend": true, "label": Upgrades.legend_of(key)[0]})
+				continue
+		var key2: String = pool[rng.randi_range(0, pool.size() - 1)] if not pool.is_empty() else "sword"
+		var o := Upgrades.make_option(key2, tier, lv, legends)
+		var label := "%s +%d" % [Upgrades.name_of(key2), int(o["inc"])] if int(o["inc"]) > 0 else "限界突破"
 		if o["legend"]:
-			label = Upgrades.LEGENDS[key][0]
-		items.append({"key": key, "tier": tier, "legend": o["legend"], "label": label})
+			label = Upgrades.legend_of(key2)[0]
+		items.append({"key": key2, "tier": tier, "legend": o["legend"], "label": label})
 		apply_option(o)
-	var bonus := gem_light() * float([20, 100, 800][t])
-	light_total += int(bonus)
+		pool = Upgrades.pool(lv, Meta.unlocked, banned, weapon_slots(), Upgrades.PASSIVE_SLOTS)
+	var bonus := coin_value() * float([20, 100, 800][t])
+	earn += int(bonus)
 	state = State.CHEST
 	stick_index = -1
 	stick_vec = Vector2.ZERO
 	hud.show_chest(t, items, bonus)
 	if not items.is_empty() and items[0].get("awaken", false):
-		hud.announce("覚醒！ %s" % items[0]["label"])
+		hud.announce("%s！ %s" % ["共鳴" if fused and items[0]["label"] == Upgrades.RESONANCE["name"] else "覚醒", items[0]["label"]])
 
 
 func close_chest() -> void:
@@ -872,12 +1305,31 @@ func close_chest() -> void:
 func _push_away(r: float, push: float) -> void:
 	for i in query(p_pos, r):
 		var off: Vector2 = e_pos[i] - p_pos
-		if off.length() < r and e_type[i] == IMP:
-			e_vel[i] += off.normalized() * push
+		if off.length() < r and e_type[i] != BOSS and e_type[i] != YASHA:
+			e_vel[i] += off.normalized() * push * foes.kb_mult(e_type[i])
 	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.GLOW})
 
 
-# ---- 落とし物と灯籠 ----
+## むいちゃんの装備を1つ足す（新しいものか、持っているもののレベル）。足したものの key（無ければ ""）。
+func give_mui_gear() -> String:
+	var full := mg.size() >= mui_slots()
+	var cands: Array = []
+	for k in MuiGear.DEFS:
+		var own := int(mg.get(k, 0))
+		if own >= MuiGear.MAX:
+			continue
+		if own == 0 and (full or not Meta.unlocked.has(k)):
+			continue
+		cands.append(k)
+	if cands.is_empty():
+		return ""
+	var k: String = cands[rng.randi_range(0, cands.size() - 1)]
+	mg[k] = int(mg.get(k, 0)) + 1
+	mui_cheer("smile")
+	return k
+
+
+# ---- 落とし物と賽銭箱 ----
 
 func _drop_item(pos: Vector2, kind: String) -> void:
 	d_pos.append(pos)
@@ -885,16 +1337,16 @@ func _drop_item(pos: Vector2, kind: String) -> void:
 
 
 func _update_loot(delta: float) -> void:
-	# 灯籠を置く（画面の少し外。遠く離れたものは片づける）
-	lantern_cd -= delta
-	for i in range(l_pos.size() - 1, -1, -1):
-		if l_pos[i].distance_to(p_pos) > 700.0:
-			l_pos.remove_at(i)
-	if lantern_cd <= 0.0:
-		lantern_cd = Params.sub("落とし物", "灯籠の間隔")
-		if l_pos.size() < int(Params.sub("落とし物", "灯籠の上限")):
+	# 賽銭箱を置く（画面の少し外。遠く離れたものは片づける）
+	box_cd -= delta
+	for i in range(sb_pos.size() - 1, -1, -1):
+		if sb_pos[i].distance_to(p_pos) > 700.0:
+			sb_pos.remove_at(i)
+	if box_cd <= 0.0:
+		box_cd = Params.sub("落とし物", "賽銭箱の間隔")
+		if sb_pos.size() < int(Params.sub("落とし物", "賽銭箱の上限")):
 			var a := rng.randf() * TAU
-			l_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(200.0, 280.0))
+			sb_pos.append(p_pos + Vector2.from_angle(a) * rng.randf_range(200.0, 280.0))
 	for i in range(d_pos.size() - 1, -1, -1):
 		if d_pos[i].distance_to(p_pos) < PLAYER_R + 10.0 or d_pos[i].distance_to(m_pos) < MUI_R + 6.0:
 			var k := d_kind[i]
@@ -906,13 +1358,14 @@ func _update_loot(delta: float) -> void:
 			d_kind.remove_at(i)
 
 
-func _hit_lanterns(at: Vector2, r: float) -> void:
-	for i in range(l_pos.size() - 1, -1, -1):
-		if l_pos[i].distance_to(at) < r + 8.0:
-			var pos := l_pos[i]
-			l_pos.remove_at(i)
-			_drop_item(pos, Loot.roll(time_s, true, rng))
-			burst_px(pos + Vector2(0, -6), 14, [Color("#ffb347"), Color("#fff1b0"), Color("#7c8094")], 90.0, 0.6, 40.0)
+## 武器が賽銭箱に当たったら壊して、中身を出す。
+func hit_boxes(at: Vector2, r: float) -> void:
+	for i in range(sb_pos.size() - 1, -1, -1):
+		if sb_pos[i].distance_to(at) < r + 8.0:
+			var pos := sb_pos[i]
+			sb_pos.remove_at(i)
+			_drop_item(pos, Loot.roll(time_s, true, rng, 1.0 + 0.25 * int(lv["belly"])))
+			burst_px(pos + Vector2(0, -6), 14, [Color("#a8743e"), Color("#ffd45c"), Color("#fff1b0")], 90.0, 0.6, 40.0)
 			sfx.play("pick", 8, -4.0)
 
 
@@ -920,27 +1373,27 @@ func _use_item(kind: String) -> void:
 	var p := Params.group("落とし物")
 	match kind:
 		"おにぎり":
-			p_hp = minf(p_max_hp, p_hp + float(p.get("おにぎりの回復", 30)))
-			hud.announce("おにぎり  HP +%d" % int(p.get("おにぎりの回復", 30)))
-		"金貨袋":
-			var v := gem_light() * float(p.get("金貨袋の明かり", 30))
-			light_total += int(v)
+			heal(float(p.get("おにぎりの回復", 30)))
+			hud.announce("おにぎり  HP +%d" % int(float(p.get("おにぎりの回復", 30)) * (1.0 + 0.2 * int(lv["belly"]))))
+		"銭袋":
+			var v := coin_value() * float(p.get("銭袋の稼ぎ", 30))
+			earn += int(v)
 			for k in 8:
 				hud.add_mote(p_pos + Vector2(rng.randf_range(-10, 10), rng.randf_range(-10, 10)))
-			hud.announce("金貨袋  明かり +%s" % Upgrades.num(v))
+			hud.announce("銭袋  稼ぎ +%s文" % Upgrades.num(v))
 		"星のしずく":
 			for k in g_fly.size():
 				g_fly[k] = 1
 				g_vel[k] = Vector2.ZERO
-			hud.announce("星のしずく  かけらが集まってくる")
-		"灯りの瓶":
-			bottle_t = float(p.get("灯りの瓶の秒数", 10))
-			hud.announce("灯りの瓶  明かり ×2（%d秒）" % int(bottle_t))
+			hud.announce("星のしずく  銭が集まってくる")
+		"招き猫":
+			cat_t = float(p.get("招き猫の秒数", 10))
+			hud.announce("招き猫  稼ぎ ×2（%d秒）" % int(cat_t))
 		"夜明けの鐘":
 			_rebuild_grid()
 			var r := get_viewport_rect().size.length() * 0.5
 			for i in query(p_pos, r):
-				if e_type[i] == IMP and e_pos[i].distance_to(p_pos) < r:
+				if (e_type[i] == IMP or e_type[i] == BAT or e_type[i] == MITE) and e_pos[i].distance_to(p_pos) < r:
 					e_hp[i] = 0.0
 			fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.7, "r": r, "col": Color("#ff9a6b")})
 			shake = maxf(shake, 6.0)
@@ -949,17 +1402,18 @@ func _use_item(kind: String) -> void:
 	burst_px(p_pos, 10, [WorldView.GEM, Color.WHITE], 60.0, 0.5, 20.0)
 
 
-func _boss_killed(pos: Vector2) -> void:
+func _boss_killed(pos: Vector2, t: int) -> void:
+	bosses_killed += 1
 	_drop_chest(pos + Vector2(0, 10), 2)
-	# かけらを噴水のように出す
-	for k in int(Params.sub("大影", "落とすかけら")):
+	# 銭を噴水のように出す
+	for k in int(Params.sub("大影", "落とすかけら")) * (2 if t == YASHA else 1):
 		_drop_gem(pos, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(90.0, 260.0))
 	fx.append({"kind": "boom", "pos": pos, "t": 0.0, "life": 0.9, "flash": can_flash()})
 	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "ボス撃破"))
 	slow(_fxp("ボス撃破のゆっくり秒"), _fxp("ボス撃破のゆっくり速さ"))
 	shake = 9.0
 	sfx.play("boss_kill")
-	hud.announce("大影を払った！")
+	hud.announce("%sを払った！" % ename(t))
 	_set_face("smile", 2.0)
 
 
@@ -979,251 +1433,15 @@ func _contact_damage() -> void:
 		return
 	for i in query(p_pos, PLAYER_R + 32.0):
 		var t: int = e_type[i]
-		var rr := PLAYER_R + _radius(t)
+		if e_frz[i] > 0.0 or e_flt[i] > 0.0:
+			continue
+		var rr := PLAYER_R + rad[t]
 		if e_pos[i].distance_squared_to(p_pos) < rr * rr:
-			p_hp -= Params.sub(ename(t), "接触ダメージ")
-			p_inv = Params.n("被弾後の無敵秒") + (0.4 if legends.has("boots") else 0.0)
-			_set_face("cry", 0.6)
-			shake = 5.0
-			hurt_t = 0.45
-			hitstop = maxf(hitstop, Params.sub("ヒットストップ", "被弾"))
-			sfx.play("hurt")
+			hurt(touch[t] * hp_scale_dmg() * (2.0 if e_st[i] == 2 else 1.0))
 			return
 
 
-# ---- 武器 ----
-
-func _interval_mult() -> float:
-	var m := 1.0 - 0.08 * int(lv["haste"])
-	if legends.has("haste"):
-		m *= 0.85
-	if laugh_t > 0.0:
-		m *= 1.0 - Params.sub("むい", "笑いの間隔短縮")
-	return m
-
-
-func _weapons(delta: float) -> void:
-	sword_cd -= delta
-	if sword_cd <= 0.0:
-		var m := Upgrades.sword_stats(int(lv["sword"]))
-		_swing(m)
-		sword_cd = float(m["間隔"]) * _interval_mult()
-		_sword_extras(m)
-		if legends.has("sword"):
-			swing2_t = 0.13
-	if swing2_t > 0.0:
-		# 伝説「二の太刀」: 少し遅れて、反対向きにもう1回
-		swing2_t -= delta
-		if swing2_t <= 0.0:
-			swing2_t = -1.0
-			_swing(Upgrades.sword_stats(int(lv["sword"])))
-	_bell(delta)
-	_lanterns(delta)
-	_arrows(delta)
-	_meteors(delta)
-	if int(lv["word"]) > 0 and not fused:
-		word_cd -= delta
-		if word_cd <= 0.0:
-			var s := Upgrades.word_stats(int(lv["word"]))
-			var targets := _nearest(int(s["数"]), Params.sub("言霊の光弾", "射程"))
-			if targets.is_empty():
-				word_cd = 0.15
-			else:
-				var speed := Params.sub("言霊の光弾", "弾速")
-				for k in int(s["数"]):
-					var ti: int = targets[k % targets.size()]
-					var dir := (e_pos[ti] - p_pos).normalized()
-					if k >= targets.size():
-						dir = dir.rotated(0.25 * (k - targets.size() + 1))
-					bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.6, "homing": legends.has("word")})
-				sfx.play("voice", 0, -10.0)
-				word_cd = float(s["間隔"]) * _interval_mult()
-
-
-## 覚醒した大剣は光の三日月を飛ばし、共鳴した剣は振りから光の言葉も放つ。
-func _sword_extras(m: Dictionary) -> void:
-	var aw := Params.group("覚醒")
-	var fuse_m := float(aw.get("共鳴の威力", 2.0)) if fused else 1.0
-	if awakened.has("sword"):
-		var sp := float(aw.get("三日月の速さ", 300))
-		bullets.append({"pos": p_pos + p_dir * 10.0, "vel": p_dir * sp, "dmg": float(m["威力"]) * float(aw.get("三日月の威力", 1.5)) * fuse_m, "pierce": 999, "hit": {}, "life": 0.9, "kind": "crescent", "r": 12.0})
-	if fused:
-		var s := Upgrades.word_stats(int(lv["word"]))
-		var speed := Params.sub("言霊の光弾", "弾速")
-		var n := int(s["数"]) + 2
-		for k in n:
-			var dir := p_dir.rotated((k - (n - 1) / 2.0) * 0.35)
-			bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": float(s["威力"]) * fuse_m, "pierce": int(s["貫通"]) + 1, "hit": {}, "life": 1.4, "homing": true})
-
-
-## 鈴の結界: 決まった間隔で、まわりの影をまとめて払う。
-func _bell(delta: float) -> void:
-	if int(lv["bell"]) <= 0:
-		return
-	bell_cd -= delta
-	if bell_cd > 0.0:
-		return
-	var s := Upgrades.bell_stats(int(lv["bell"]))
-	bell_cd = float(s["間隔"]) * _interval_mult()
-	var r := float(s["広さ"]) * (1.5 if legends.has("bell") else 1.0)
-	for i in query(p_pos, r + 20.0):
-		var off: Vector2 = e_pos[i] - p_pos
-		if off.length() < r + _radius(e_type[i]):
-			hit_enemy(i, float(s["威力"]), off.normalized() * 30.0, false)
-	fx.append({"kind": "pring", "pos": p_pos, "t": 0.0, "life": 0.3, "r": r, "col": Color("#c8f4ff")})
-	sfx.play("bell", 0, -12.0)
-
-
-## 灯籠の火: 火の玉がりょぽんのまわりを回り、触れた影を焼く（同じ影は少し間を空けて）。
-func lantern_points() -> PackedVector2Array:
-	var out := PackedVector2Array()
-	if int(lv["lantern"]) <= 0:
-		return out
-	var s := Upgrades.lantern_stats(int(lv["lantern"]))
-	var n := int(s["数"]) + (2 if legends.has("lantern") else 0)
-	for k in n:
-		out.append(p_pos + Vector2.from_angle(lantern_ang + TAU * k / n) * float(s["回る半径"]))
-	return out
-
-
-func _lanterns(delta: float) -> void:
-	for i in e_burn.size():
-		if e_burn[i] > 0.0:
-			e_burn[i] -= delta
-	if int(lv["lantern"]) <= 0:
-		return
-	var s := Upgrades.lantern_stats(int(lv["lantern"]))
-	lantern_ang += float(s["回る速さ"]) * delta
-	var again := Params.sub("灯籠の火", "当たり直し秒")
-	for q in lantern_points():
-		for i in query(q, 24.0):
-			if e_burn[i] > 0.0:
-				continue
-			var rr := 6.0 + _radius(e_type[i])
-			if e_pos[i].distance_squared_to(q) < rr * rr:
-				e_burn[i] = again
-				hit_enemy(i, float(s["威力"]), (e_pos[i] - p_pos).normalized() * 20.0, false)
-
-
-## 星屑の矢: 向いている方へ、少し広げて矢を放つ。
-func _arrows(delta: float) -> void:
-	if int(lv["arrow"]) <= 0:
-		return
-	arrow_cd -= delta
-	if arrow_cd > 0.0:
-		return
-	var s := Upgrades.arrow_stats(int(lv["arrow"]))
-	arrow_cd = float(s["間隔"]) * _interval_mult()
-	var n := int(s["数"]) * (2 if legends.has("arrow") else 1)
-	var speed := Params.sub("星屑の矢", "弾速")
-	for k in n:
-		var dir := p_dir.rotated((k - (n - 1) / 2.0) * 0.12)
-		bullets.append({"pos": p_pos, "vel": dir * speed, "dmg": s["威力"], "pierce": s["貫通"], "hit": {}, "life": 1.0, "kind": "arrow", "r": 4.0})
-	sfx.play("voice", 3, -14.0)
-
-
-## 覚醒した言霊の光弾: 決まった間隔で、追いかける星が上から降りそそぐ。
-func _meteors(delta: float) -> void:
-	if not awakened.has("word"):
-		return
-	meteor_cd -= delta
-	if meteor_cd > 0.0:
-		return
-	var aw := Params.group("覚醒")
-	meteor_cd = float(aw.get("流星の間隔", 1.2)) * _interval_mult()
-	var targets := _nearest(int(aw.get("流星の数", 5)), 260.0)
-	if targets.is_empty():
-		meteor_cd = 0.3
-		return
-	var s := Upgrades.word_stats(int(lv["word"]))
-	var dmg := float(s["威力"]) * float(aw.get("流星の威力", 3.0)) * (float(aw.get("共鳴の威力", 2.0)) if fused else 1.0)
-	for ti in targets:
-		var from: Vector2 = e_pos[ti] + Vector2(rng.randf_range(-40, 40), -150)
-		bullets.append({"pos": from, "vel": (e_pos[ti] - from).normalized() * 320.0, "dmg": dmg, "pierce": 1, "hit": {}, "life": 1.0, "kind": "star", "r": 7.0, "homing": true})
-	sfx.play("voice", 6, -12.0)
-
-
-func _nearest(count: int, max_dist: float) -> Array:
-	var pairs: Array = []
-	var md2 := max_dist * max_dist
-	for i in e_pos.size():
-		var d2 := e_pos[i].distance_squared_to(p_pos)
-		if d2 <= md2:
-			pairs.append([d2, i])
-	pairs.sort_custom(func(a, b): return a[0] < b[0])
-	var out: Array = []
-	for k in mini(count, pairs.size()):
-		out.append(pairs[k][1])
-	return out
-
-
-func _swing(m: Dictionary) -> void:
-	var reach := float(m["届く距離"])
-	var half := deg_to_rad(float(m["角度"])) * 0.5
-	var push := Params.sub("大剣", "押し返し")
-	var hits := 0
-	for i in query(p_pos, reach + 30.0):
-		var off: Vector2 = e_pos[i] - p_pos
-		if off.length() > reach + _radius(e_type[i]):
-			continue
-		if absf(p_dir.angle_to(off)) > half and off.length() > PLAYER_R + _radius(e_type[i]):
-			continue
-		hit_enemy(i, float(m["威力"]), off.normalized() * push)
-		hits += 1
-	_hit_lanterns(p_pos + p_dir * reach * 0.5, reach * 0.7)
-	# 振るたびに向きを入れ替え、往復で切っているように見せる
-	swing_flip = -swing_flip
-	swings.append({"dir": p_dir, "reach": reach, "half": half, "t": 0.0, "life": 0.22, "flip": swing_flip, "hits": hits})
-	sfx.play("slash", 0, -4.0 if hits > 0 else -9.0)
-
-
-func _update_bullets(delta: float) -> void:
-	var r := Params.sub("言霊の光弾", "半径")
-	var keep: Array = []
-	for b in bullets:
-		if b.get("homing", false):
-			# 伝説「追尾」: 近くの影へ向きを少しずつ曲げる
-			var best_i := -1
-			var best_d := 140.0 * 140.0
-			for j in query(b["pos"], 140.0):
-				var d2 := e_pos[j].distance_squared_to(b["pos"])
-				if d2 < best_d and e_hp[j] > 0.0:
-					best_d = d2
-					best_i = j
-			if best_i != -1:
-				var v: Vector2 = b["vel"]
-				var turn := clampf(v.angle_to(e_pos[best_i] - b["pos"]), -6.0 * delta, 6.0 * delta)
-				b["vel"] = v.rotated(turn)
-		b["pos"] += b["vel"] * delta
-		b["life"] -= delta
-		var br: float = b.get("r", r)
-		_hit_lanterns(b["pos"], br)
-		for j in query(b["pos"], br + 30.0):
-			if e_hp[j] <= 0.0 or b["hit"].has(j):
-				continue
-			var rr := br + _radius(e_type[j])
-			if e_pos[j].distance_squared_to(b["pos"]) < rr * rr:
-				hit_enemy(j, float(b["dmg"]), b["vel"].normalized() * 40.0)
-				b["hit"][j] = true
-				b["pierce"] -= 1
-				if b["pierce"] < 0:
-					b["life"] = 0.0
-					break
-		if b["life"] > 0.0:
-			keep.append(b)
-	bullets = keep
-
-
-func _update_swings(delta: float) -> void:
-	var keep: Array = []
-	for s in swings:
-		s["t"] += delta
-		if s["t"] < s["life"]:
-			keep.append(s)
-	swings = keep
-
-
-# ---- 灯のかけら ----
+# ---- 銭 ----
 
 func _drop_gem(pos: Vector2, vel: Vector2) -> void:
 	g_pos.append(pos)
@@ -1232,7 +1450,7 @@ func _drop_gem(pos: Vector2, vel: Vector2) -> void:
 
 
 func _update_gems(delta: float) -> void:
-	var magnet := Params.n("拾う半径") * (1.0 + 0.3 * int(lv["star"]))
+	var magnet := Params.n("拾う半径") * (1.0 + 0.3 * int(lv["magnet"])) * (1.0 + 0.1 * Meta.level("pick"))
 	var speed := Params.n("かけらの飛ぶ速さ")
 	var i := g_pos.size() - 1
 	while i >= 0:
@@ -1249,20 +1467,24 @@ func _update_gems(delta: float) -> void:
 			g_pos.remove_at(i)
 			g_vel.remove_at(i)
 			g_fly.remove_at(i)
-			_collect_gem()
+			_collect_gem(gp)
 		i -= 1
 
 
-func _collect_gem() -> void:
-	xp += 1
-	light_total += int(gem_light())
+func _collect_gem(at: Vector2) -> void:
+	xp += (1.0 + 0.08 * int(lv["early"])) * (1.0 + 0.1 * int(lv["mask"]))
+	earn += int(coin_value())
+	quests.on_coin()
 	# 拾うたびに音階を1つ上げ、2オクターブで止まる（間が空くと戻る）
 	pick_step = mini(pick_step + 1, Sfx.SCALE.size() - 1) if pick_t > 0.0 else 0
 	pick_t = _fxp("回収の音階が戻る秒")
 	sfx.play("pick", pick_step, -6.0)
 	hud.xp_pulse()
 	hud.add_mote(p_pos)
-	_add_gauge(Params.sub("むい", "かけら1つのきもち"))
+	if legends.has("magnet") and real_t - magnet_pop_at > 0.1:
+		# 伝説「引力」: 拾うたびに、まわりで小さく弾ける
+		magnet_pop_at = real_t
+		arsenal.explode(at, 26.0, 10.0, "")
 	while xp >= xp_need:
 		xp -= xp_need
 		level += 1
@@ -1270,14 +1492,20 @@ func _collect_gem() -> void:
 		pending_levelups += 1
 
 
-## かけら1つの明かり。時間とともに掛け算で増え、連続で倒しているほど多い。
-func gem_light() -> float:
+## 銭1枚の稼ぎ。時間とともに掛け算で増え、連続で倒しているほど多い。
+func coin_value() -> float:
 	var gr := Params.group("成長")
-	var v := float(gr.get("かけら1つの明かり", 1)) * pow(float(gr.get("明かりの伸び", 15)), time_s / 60.0)
-	v *= 1.0 + float(gr.get("連続ごとの明かり", 0.1)) * chain
+	var v := float(gr.get("銭1枚の稼ぎ", 1)) * pow(float(gr.get("稼ぎの伸び", 15)), time_s / 60.0)
+	v *= 1.0 + float(gr.get("連続ごとの稼ぎ", 0.1)) * chain
+	v *= 1.0 + 0.1 * int(lv["purse"])
+	v *= 1.0 + 0.15 * int(lv["mask"])
 	if legends.has("star"):
 		v *= 2.0
-	if bottle_t > 0.0:
+	if legends.has("purse"):
+		v *= 2.0
+	if legends.has("mask"):
+		v *= 3.0
+	if cat_t > 0.0:
 		v *= 2.0
 	return maxf(1.0, v)
 
@@ -1293,19 +1521,69 @@ func _arm_levelup() -> void:
 	_set_face("smile", 1.0)
 
 
+func card_count() -> int:
+	return 4 if legends.has("early") else 3
+
+
 func _open_levelup() -> void:
 	if state != State.PLAY:
 		return
-	var roll := Upgrades.roll_offers(lv, legends, level, pity, rng)
+	_roll_options()
+	state = State.LEVELUP
+	legend_pick = false
+	banish_mode = false
+	hud.show_levelup(options, "")
+
+
+func _roll_options() -> void:
+	var keys := Upgrades.pool(lv, Meta.unlocked, banned, weapon_slots(), Upgrades.PASSIVE_SLOTS)
+	var roll := Upgrades.roll_offers(keys, lv, legends, level, pity, luck(), card_count(), rng)
 	options = roll["options"]
 	pity = roll["pity"]
+
+
+## 伝説の3択（レジェンダリーの依頼のごほうび）。
+func open_legend_pick() -> bool:
+	var pool := Upgrades.legend_pool(lv, legends)
+	if pool.is_empty():
+		return false
+	pool.shuffle()
+	options = []
+	for k in pool.slice(0, 3):
+		options.append(Upgrades.legend_option(k))
 	state = State.LEVELUP
-	hud.show_levelup(options)
+	legend_pick = true
+	banish_mode = false
+	stick_index = -1
+	stick_vec = Vector2.ZERO
+	hud.show_levelup(options, "伝説を1つ選んでください")
+	return true
+
+
+## カードを引き直す（店の「引き直し」の回数ぶん）。
+func reroll() -> void:
+	if state != State.LEVELUP or legend_pick or rerolls <= 0 or not hud.cards_ready():
+		return
+	rerolls -= 1
+	_roll_options()
+	sfx.play("card_new", 0, -2.0)
+	hud.show_levelup(options, "")
+
+
+func toggle_banish() -> void:
+	if state != State.LEVELUP or legend_pick or banishes <= 0:
+		return
+	banish_mode = not banish_mode
+	hud.update_card_tools()
 
 
 ## カード（または宝箱の中身）1つを付ける。
 func apply_option(o: Dictionary) -> void:
 	var key: String = o["key"]
+	if o.get("only_legend", false):
+		legends[key] = true
+		_recalc()
+		return
 	var inc: int = o["inc"]
 	lv[key] = int(lv[key]) + inc
 	breaks += int(o["break"])
@@ -1314,121 +1592,147 @@ func apply_option(o: Dictionary) -> void:
 	if key == "breakfast":
 		p_max_hp += 20.0 * inc
 		p_hp = minf(p_max_hp, p_hp + 20.0 * inc)
-	power_cache = power()
+	_recalc()
 
 
 func choose(index: int) -> void:
 	if state != State.LEVELUP or index < 0 or index >= options.size() or not hud.cards_ready():
 		return
 	var o: Dictionary = options[index]
+	if banish_mode:
+		# 封じる: その装備は今夜もう出ない。カードを引き直す
+		banish_mode = false
+		banishes -= 1
+		banned[o["key"]] = true
+		hud.announce("%s を封じた" % Upgrades.name_of(o["key"]))
+		_roll_options()
+		hud.show_levelup(options, "")
+		return
 	apply_option(o)
 	if int(o["tier"]) == 2:
 		sfx.play("best")
 		shake = maxf(shake, 4.0)
 		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 140.0, "col": Color("#ffc93c")})
-	pending_levelups -= 1
 	sfx.play("choose")
-	if pending_levelups > 0:
-		_open_levelup()
-		return
+	if legend_pick:
+		legend_pick = false
+	else:
+		pending_levelups -= 1
+		if pending_levelups > 0:
+			_open_levelup()
+			return
 	state = State.PLAY
 	hud.show_play()
 	# 選んだ瞬間、まわりの影を押し返す
-	var r := _fxp("選んだときの押し返し半径")
-	var push := _fxp("選んだときの押し返し")
-	for i in query(p_pos, r):
-		var off: Vector2 = e_pos[i] - p_pos
-		if off.length() < r and e_type[i] != BOSS:
-			e_vel[i] += off.normalized() * push
-	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.GLOW})
+	_push_away(_fxp("選んだときの押し返し半径"), _fxp("選んだときの押し返し"))
+
+
+# ---- 依頼のごほうび ----
+
+func quest_reward(tier: int, kb: int) -> void:
+	koban["依頼"] = int(koban.get("依頼", 0)) + kb
+	earn += int(coin_value() * [30.0, 120.0, 600.0][tier])
+	sfx.play("best")
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.6, "r": 120.0, "col": Hud.TIER_COL[tier]})
+	mui_cheer("smile")
+	var near := p_pos + p_dir * 30.0
+	match tier:
+		0:
+			if rng.randf() < 0.5:
+				_drop_item(near, "おにぎり")
+			else:
+				pending_levelups += 1
+		1:
+			_drop_chest(near, 1)
+			var gk := give_mui_gear()
+			if gk != "":
+				hud.announce("むいちゃんの装備：%s Lv%d" % [Upgrades.name_of(gk), int(mg[gk])])
+		2:
+			var gk := give_mui_gear()
+			var un := Meta.unlock_random(rng)
+			if un != "":
+				hud.announce("解放！ %s" % Upgrades.name_of(un))
+			elif gk != "":
+				hud.announce("むいちゃんの装備：%s Lv%d" % [Upgrades.name_of(gk), int(mg[gk])])
+			if rng.randf() < 0.5 or not open_legend_pick():
+				_drop_chest(near, 2)
 
 
 # ---- むいちゃん ----
-
-func _add_gauge(v: float) -> void:
-	if m_ready:
-		return
-	m_gauge += v
-	if m_gauge >= Params.sub("むい", "ゲージ満タン"):
-		m_gauge = Params.sub("むい", "ゲージ満タン")
-		m_ready = true
-		sfx.play("ready")
-
 
 func _update_mui(delta: float) -> void:
 	m_hist[m_hist_i] = p_pos
 	m_hist_i = (m_hist_i + 1) % m_hist.size()
 	var target := m_hist[m_hist_i] + Vector2(-6, 6)
-	# 近くのかけらを拾いに跳ねていく（りょぽんから離れすぎない範囲で）
-	var reach := Params.sub("むい", "拾いに行く半径")
-	var best_k := -1
+	# 近くの銭（拾い籠があれば落とし物も）を拾いに跳ねていく（りょぽんから離れすぎない範囲で）
+	var reach := Params.sub("むい", "拾いに行く半径") * mui.pick_reach_mult()
 	var best_d := reach
+	var found := false
 	for k in g_pos.size():
 		var d := g_pos[k].distance_to(m_pos)
-		if d < best_d and g_pos[k].distance_to(p_pos) < 150.0:
+		if d < best_d and g_pos[k].distance_to(p_pos) < 150.0 * mui.pick_reach_mult():
 			best_d = d
-			best_k = k
-	if best_k != -1:
-		target = g_pos[best_k]
+			target = g_pos[k]
+			found = true
+	if mui.lv("basket") > 0:
+		for k in d_pos.size():
+			var d := d_pos[k].distance_to(m_pos)
+			if d < reach * 1.5:
+				target = d_pos[k]
+				found = true
+				break
 	var speed := Params.n("移動速度") * 1.3
 	var to := target - m_pos
-	if best_k == -1 and m_pos.distance_to(p_pos) < 24.0 and to.length() < 30.0:
+	if not found and m_pos.distance_to(p_pos) < 24.0 and to.length() < 30.0:
 		to = Vector2.ZERO
 	if to.length() > 1.0:
 		m_pos += to.normalized() * minf(to.length(), speed * delta)
 		m_hop += delta * 14.0
 	m_jump = maxf(0.0, m_jump - delta * 3.0)
 	m_face_t -= delta
-	if m_ready:
-		m_face = _ready_face()
-	elif m_face_t <= 0.0:
+	if m_face_t <= 0.0:
 		m_face = "neutral"
 
 
-## ゲージが満タンのときの顔。まわりに影が多ければ驚き、少なければ笑い。
-func _ready_face() -> String:
-	var near_count := 0
-	var r := Params.sub("むい", "驚きの半径")
-	for i in query(p_pos, r):
-		if e_pos[i].distance_squared_to(p_pos) < r * r:
-			near_count += 1
-	return "surprise" if near_count >= int(Params.sub("むい", "驚きの数")) else "smile"
-
-
-func poke() -> void:
-	if state != State.PLAY:
-		return
-	# 前のフレームの格子は、倒した影を消したあとの番号とずれているので作り直す
-	_rebuild_grid()
+## むいちゃんの装備が動いたときの顔。
+func mui_cheer(face: String) -> void:
+	m_face = face
+	m_face_t = 1.0
 	m_jump = 1.0
-	if not m_ready:
-		sfx.play("poke_no", 0, -4.0)
-		return
-	if awakened.size() >= 2 and not fused:
-		_resonate()
-		return
-	var used := _ready_face()
-	if used == "surprise":
-		var r := Params.sub("むい", "驚きの効果半径")
-		var dmg := Params.sub("むい", "驚きの威力")
-		var push := Params.sub("むい", "驚きの押し返し")
-		for i in query(p_pos, r):
-			var off: Vector2 = e_pos[i] - p_pos
-			if off.length() < r:
-				hit_enemy(i, dmg, off.normalized() * push)
-		fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.MUI})
-		sfx.play("poke_surprise")
-		shake = maxf(shake, 6.0)
-	else:
-		laugh_t = Params.sub("むい", "笑いの秒")
-		fx.append({"kind": "notes", "pos": m_pos, "t": 0.0, "life": 0.8})
+
+
+## 小太鼓: りょぽんのまわりに衝撃波（今までの「驚き」）。
+func mui_shockwave(dmg: float) -> void:
+	var r := Params.sub("むい", "驚きの効果半径")
+	var push := Params.sub("むい", "驚きの押し返し")
+	for i in query(p_pos, r):
+		var off: Vector2 = e_pos[i] - p_pos
+		if off.length() < r:
+			hit_enemy(i, dmg, off.normalized() * push, true, "")
+	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.4, "r": r, "col": WorldView.MUI})
+	sfx.play("poke_surprise")
+	shake = maxf(shake, 4.0)
 	cutin_t = 0.7
-	cutin_face = used
-	m_face = used
-	m_face_t = 1.2
-	m_gauge = 0.0
-	m_ready = false
-	hitstop = maxf(hitstop, Params.sub("ヒットストップ", "つつき"))
+	cutin_face = "surprise"
+	mui_cheer("surprise")
+
+
+## にんじん: むいちゃんが近くの影に体当たりする。
+func mui_dash(dmg: float) -> void:
+	var best := -1
+	var bd := 110.0 * 110.0
+	for i in query(m_pos, 110.0):
+		var d2 := e_pos[i].distance_squared_to(m_pos)
+		if d2 < bd:
+			bd = d2
+			best = i
+	if best < 0:
+		return
+	var at := e_pos[best]
+	m_pos = m_pos.lerp(at, 0.8)
+	hit_enemy(best, dmg, (at - p_pos).normalized() * 120.0, true, "")
+	burst_px(at, 6, [WorldView.MUI, Color("#ff9a3c")], 60.0, 0.4)
+	mui_cheer("smile")
 
 
 ## 共鳴: 覚醒した2つの武器が、むいちゃんのきもちでひとつになる。
@@ -1436,17 +1740,12 @@ func _resonate() -> void:
 	fused = true
 	cutin_t = 0.7
 	cutin_face = "surprise"
-	m_face = "surprise"
-	m_face_t = 1.2
-	m_gauge = 0.0
-	m_ready = false
+	mui_cheer("surprise")
 	hitstop = maxf(hitstop, 0.2)
 	shake = maxf(shake, 8.0)
 	sfx.play("card_legend")
-	hud.announce("共鳴！ %s" % Upgrades.RESONANCE["name"])
 	burst_px(p_pos, 60, [PixelFx.hue(0), PixelFx.hue(4), PixelFx.hue(8), PixelFx.hue(12), PixelFx.hue(16), PixelFx.hue(20)], 160.0, 1.0, 30.0, 2)
 	fx.append({"kind": "ring", "pos": p_pos, "t": 0.0, "life": 0.8, "r": 220.0, "col": Color.WHITE})
-	_push_away(220.0, 400.0)
 
 
 # ---- 演出 ----
@@ -1536,23 +1835,29 @@ func to_title() -> void:
 	hud.show_title()
 
 
-## 試作の長さに届いた: 夜明け。ここで終えるか、続けて灯すかを選ぶ。
+func open_shop() -> void:
+	state = State.SHOP
+	hud.show_shop()
+
+
+## 試作の長さに届いた: 夜明け。ここで終えるか、続けるかを選ぶ。
 func _dawn() -> void:
 	state = State.DAWN
 	stick_index = -1
 	stick_vec = Vector2.ZERO
 	slow_t = 0.0
 	sfx.play("best")
-	# 朝の光で小鬼がみんな灯りにかわる（1体ごとに明かりが入る）
+	# 朝の光で小さな影がみんな銭にかわる（1体ごとに稼ぎが入る）
 	var gained := 0.0
 	for i in e_pos.size():
-		if e_type[i] == IMP:
-			e_hp[i] = 0.0
-			gained += gem_light()
+		var t := e_type[i]
+		if t != BOSS and t != YASHA and t != ELITE:
+			vanish(i)
+			gained += coin_value()
 			burst_px(e_pos[i], 2 if calm() else 5, [WorldView.GEM, Color("#ff9a6b"), Color.WHITE], 60.0, 0.9, 30.0)
 			if i % 3 == 0:
 				hud.add_mote(e_pos[i])
-	light_total += int(gained)
+	earn += int(gained)
 	_cleanup_dead()
 	hud.start_dawn()
 
@@ -1571,6 +1876,24 @@ func finish_at_dawn() -> void:
 		_end(true)
 
 
+## 持ち帰る小判の内訳を決める（夜の終わりに1度）。
+func _settle_koban(cleared: bool) -> int:
+	var dawn := Params.n("試作の長さ秒")
+	var kp := Params.group("小判")
+	koban["時間"] = int(minf(time_s, dawn) / 60.0 * float(kp.get("1分ごと", 10)))
+	koban["中影"] = elites_killed * int(kp.get("中影", 10))
+	koban["ボス"] = bosses_killed * int(kp.get("ボス", 40))
+	if cleared or extended:
+		koban["夜明け"] = int(kp.get("夜明け", 100))
+	if time_s > dawn:
+		koban["延長戦"] = int((time_s - dawn) / 60.0 * float(kp.get("延長戦の1分ごと", 30)))
+	var total := 0
+	for k in koban:
+		total += int(koban[k])
+	var m := (1.0 + 0.1 * Meta.level("trade")) * mui.koban_mult() * (1.2 if legends.has("purse") else 1.0)
+	return int(roundf(total * m))
+
+
 func _end(cleared: bool) -> void:
 	sfx.set_music(false)
 	state = State.RESULT
@@ -1580,17 +1903,9 @@ func _end(cleared: bool) -> void:
 	if not cleared:
 		_set_face("void", 99.0)
 		sfx.play("lose")
-	var score := lights()
-	var new_best := score > best
-	if new_best:
-		best = score
-		_save_best()
-	hud.show_result(cleared, time_s, level, score, new_best)
-
-
-## スコアは灯した明かりの数として見せる（払った影の分だけ森の明かりが戻る、という言い方）。
-func lights() -> int:
-	return light_total
+	var got := _settle_koban(cleared)
+	var new_best := Meta.finish_night(got, earn)
+	hud.show_result(cleared, time_s, level, earn, new_best, got)
 
 
 func _notification(what: int) -> void:
@@ -1598,7 +1913,11 @@ func _notification(what: int) -> void:
 		pause()
 
 
+# ---- 確かめる用（自動プレイと撮影） ----
+
 var auto_tiers := [0, 0, 0]
+var runs_left := 0
+var run_log: Array = []
 
 
 ## 自動プレイのカード選び: いちばん良いレアリティを取り、同じなら武器を先に（集計用）。
@@ -1608,14 +1927,14 @@ func _autoplay_pick() -> int:
 	for i in options.size():
 		var o: Dictionary = options[i]
 		auto_tiers[o["tier"]] += 1
-		var sc := float(o["tier"]) * 10.0 + (2.0 if not o["key"] in Upgrades.PASSIVES else 0.0) + (1.0 if o["key"] == "might" else 0.0)
+		var sc := float(o["tier"]) * 10.0 + (2.0 if Upgrades.is_weapon(o["key"]) else 0.0) + (1.0 if o["key"] == "might" else 0.0) + rng.randf() * 0.5
 		if sc > best_score:
 			best_score = sc
 			best_i = i
 	return best_i
 
 
-## --screen weapons: 始めから新しい武器をすべて最大にし、覚醒と共鳴も付けて戦う（見た目を確かめるため）。
+## --screen weapons: 始めから武器をたくさん最大にし、覚醒と共鳴も付けて戦う（見た目を確かめるため）。
 var debug_setup_done := false
 
 
@@ -1625,15 +1944,31 @@ func _debug_setup() -> void:
 	debug_setup_done = true
 	var args := OS.get_cmdline_user_args()
 	var k := args.find("--screen")
-	if k < 0 or k + 1 >= args.size() or args[k + 1] != "weapons":
+	if k < 0 or k + 1 >= args.size():
 		return
-	for kk in ["bell", "lantern", "arrow", "word", "sword"]:
-		lv[kk] = Upgrades.WEAPON_MAX
-	awakened = {"sword": true, "word": true}
-	fused = true
-	for kk in 3:
-		_drop_item(p_pos + Vector2(-60 + kk * 40, 40), Loot.KINDS[kk + 1])
-	l_pos.append(p_pos + Vector2(90, -60))
+	match args[k + 1]:
+		"weapons":
+			for kk in ["bell", "lantern", "arrow", "word", "sword", "sickle"]:
+				lv[kk] = Upgrades.WEAPON_MAX
+			awakened = {"sword": true, "word": true}
+			fused = true
+			for kk in 3:
+				_drop_item(p_pos + Vector2(-60 + kk * 40, 40), Loot.KINDS[kk + 1])
+			sb_pos.append(p_pos + Vector2(90, -60))
+		"weapons2":
+			for kk in ["drum", "icicle", "whirl", "talisman", "firework", "fox", "fan", "brush", "mirror", "sky"]:
+				lv[kk] = Upgrades.WEAPON_MAX
+			legends = {"brush": true, "sky": true, "fox": true}
+			for kk in 6:
+				mg[MuiGear.DEFS.keys()[kk]] = 2
+		"foes":
+			for t in [BAT, DARUMA, FOX, SPIDER, MITE, BOAR, SHAMAN, BOUNTY]:
+				add_enemy(t, p_pos + Vector2.from_angle(TAU * t / 8.0) * 110.0)
+			var y := add_enemy(YASHA, p_pos + Vector2(0, -150))
+			e_aux2[y] = 99.0
+		"quest":
+			quests.start("deliver", 1)
+	_recalc()
 
 
 func _autoplay(delta: float) -> void:
@@ -1655,8 +1990,7 @@ func _autoplay(delta: float) -> void:
 	elif state == State.PAUSED:
 		resume()
 	elif state == State.RESULT and not "--shot" in OS.get_cmdline_user_args():
-		print("autoplay end: time=%.1f level=%d kills=%d hp=%.0f lights=%s breaks=%d legends=%s awakened=%s fused=%s rare=%d leg=%d offers=%d elites=%d" % [time_s, level, kills, p_hp, Upgrades.num(light_total), breaks, ",".join(legends.keys()), ",".join(awakened.keys()), fused, auto_tiers[1], auto_tiers[2], auto_tiers[0] + auto_tiers[1] + auto_tiers[2], elite_n])
-		get_tree().quit()
+		_autoplay_result()
 		return
 	if state != State.PLAY:
 		return
@@ -1665,15 +1999,36 @@ func _autoplay(delta: float) -> void:
 	if ui >= 0 and time_s >= float(OS.get_cmdline_user_args()[ui + 1]):
 		_end(true)
 		return
-	if m_ready:
-		poke()
 	stick_index = 99
-	# 速くなっても影から逃げ切らないよう、歩く強さを落として円を描く
-	stick_vec = Vector2.from_angle(time_s * 0.7) * 0.5
+	# 速くなっても影から逃げ切らないよう、歩く強さを落として円を描く。依頼の品があればそちらへ
+	var tgt: Variant = quests.target()
+	if tgt != null and quests.q["kind"] != "bounty":
+		stick_vec = ((tgt as Vector2) - p_pos).normalized() * 0.8
+	elif not quests.q.is_empty() and quests.q["kind"] == "still":
+		stick_vec = Vector2.ZERO
+	else:
+		stick_vec = Vector2.from_angle(time_s * 0.7) * 0.5
 	autoplay_log += delta
-	if autoplay_log >= 10.0:
+	if autoplay_log >= 10.0 and not "--quiet" in OS.get_cmdline_user_args():
 		autoplay_log = 0.0
-		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f power=%s hp_scale=%s ratio=%.2f lights=%s fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, Upgrades.num(power_cache), Upgrades.num(hp_scale()), power_cache / hp_scale(), Upgrades.num(light_total), Engine.get_frames_per_second()])
+		print("t=%.0f level=%d kills=%d shadows=%d hp=%.0f power=%s hp_scale=%s ratio=%.2f earn=%s fps=%d" % [time_s, level, kills, e_pos.size(), p_hp, Upgrades.num(power_cache), Upgrades.num(hp_scale()), power_cache / hp_scale(), Upgrades.num(earn), Engine.get_frames_per_second()])
+
+
+## 自動プレイの1夜の終わり。--runs N なら N 夜続けて、倒れた秒の中央値と夜明けまでの割合を出す。
+func _autoplay_result() -> void:
+	var args := OS.get_cmdline_user_args()
+	var ri := args.find("--runs")
+	var runs := int(args[ri + 1]) if ri >= 0 and ri + 1 < args.size() else 1
+	run_log.append({"time": time_s, "dawn": time_s >= Params.n("試作の長さ秒"), "level": level, "legends": legends.size(), "quests": quests.done_count, "koban": Meta.koban})
+	print("night %d: time=%.1f level=%d kills=%d earn=%s breaks=%d legends=%s mui=%s quests=%s/%d rare=%d leg=%d offers=%d elites=%d" % [run_log.size(), time_s, level, kills, Upgrades.num(earn), breaks, ",".join(legends.keys()), ",".join(mg.keys()), str(quests.done_count), quests.failed, auto_tiers[1], auto_tiers[2], auto_tiers[0] + auto_tiers[1] + auto_tiers[2], elite_n])
+	if run_log.size() < runs:
+		start_game()
+		return
+	var times: Array = run_log.map(func(r): return r["time"])
+	times.sort()
+	var dawns := run_log.filter(func(r): return r["dawn"]).size()
+	print("summary: nights=%d median=%.1f min=%.1f max=%.1f dawn=%d (%.0f%%)" % [run_log.size(), times[times.size() / 2], times[0], times[-1], dawns, 100.0 * dawns / run_log.size()])
+	get_tree().quit()
 
 
 ## 確かめる用: -- --autoplay --shot 秒 パス で、起動からその秒の画面を PNG に書いて終わる（窓を出して動かすとき）。
@@ -1681,7 +2036,8 @@ func _autoplay(delta: float) -> void:
 var shot_wait := -1
 
 
-## --screen title|levelup|legendary|poke|dawn|dawn2|chest|chest1|chest2|awaken|weapons|pause|result|boss|cutin|cutin2 を付けると、撮る前にその画面を出す（UI のドットを確かめるため）。
+## --screen title|levelup|legendary|dawn|dawn2|chest|chest1|chest2|awaken|weapons|weapons2|foes|quest|shop|pause|result|boss|cutin|cutin2 を付けると、
+## 撮る前にその画面を出す（UI のドットを確かめるため）。
 func _autoplay_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shot")
@@ -1692,6 +2048,10 @@ func _autoplay_shot() -> bool:
 		match args[k + 1] if k >= 0 and k + 1 < args.size() else "":
 			"title":
 				to_title()
+			"shop":
+				to_title()
+				Meta.koban = 1234
+				open_shop()
 			"levelup":
 				pending_levelups = 1
 				_open_levelup()
@@ -1700,17 +2060,11 @@ func _autoplay_shot() -> bool:
 				# 3つのレアリティを並べる（枠と光を確かめるため）
 				state = State.LEVELUP
 				options = [Upgrades.make_option("word", 0, lv, legends), Upgrades.make_option("might", 1, lv, legends), Upgrades.make_option("sword", 2, lv, legends)]
-				hud.show_levelup(options)
+				hud.show_levelup(options, "")
 				hud.card_t = 1.5
 			"dawn":
 				_dawn()
 				hud.dawn_t = 1.0
-			"poke":
-				# つつけるときのボタン（光る縁）を確かめる
-				m_gauge = Params.sub("むい", "ゲージ満タン")
-				m_ready = true
-				hud.poke_btn.visible = true
-				hud.poke_t = 1.0
 			"dawn2":
 				_dawn()
 				hud.show_dawn()
@@ -1736,7 +2090,7 @@ func _autoplay_shot() -> bool:
 			"boss":
 				# 大影をりょぽんの近くに呼ぶ（絵を確かめるため）
 				boss_spawned = true
-				_add_enemy(BOSS, p_pos + Vector2(70, -30))
+				add_enemy(BOSS, p_pos + Vector2(70, -30))
 		# 画面が描き直されるまで数フレーム待つ
 		shot_wait = 4
 		return true
@@ -1761,10 +2115,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
 			if state != State.PLAY:
-				return
-			var world := get_viewport().get_canvas_transform().affine_inverse() * st.position
-			if world.distance_to(m_pos) < 28.0:
-				poke()
 				return
 			if stick_index == -1:
 				stick_index = st.index
@@ -1802,3 +2152,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F6:
 				sfx.use_samples = not sfx.use_samples
 				hud.announce("撃破と回収の音: " + ("Lumina" if sfx.use_samples else "合成"))
+			KEY_F7:
+				if state == State.PLAY:
+					quests.start(Quests.KINDS[rng.randi_range(0, Quests.KINDS.size() - 1)], rng.randi_range(0, 2))
+			KEY_F8:
+				if state == State.PLAY:
+					var gk := give_mui_gear()
+					hud.announce("むいちゃんの装備：%s" % Upgrades.name_of(gk))

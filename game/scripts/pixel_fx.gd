@@ -120,3 +120,19 @@ static func grid(ci: CanvasItem, rows: Array, pal: Dictionary, at: Vector2) -> v
 			var ch := row[i]
 			if ch != "." and pal.has(ch):
 				ci.draw_rect(Rect2(x0 + i, y0 + j, 1, 1), pal[ch])
+
+
+## 文字の並びを絵にする（拡大しない。いちばん長い行が幅）。何度も描くものは、これで1度だけ絵にする。
+static func texture(rows: Array, pal: Dictionary) -> ImageTexture:
+	var w := 1
+	for r in rows:
+		w = maxi(w, (r as String).length())
+	var img := Image.create(w, maxi(rows.size(), 1), false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for j in rows.size():
+		var row: String = rows[j]
+		for i in row.length():
+			var ch := row[i]
+			if ch != "." and pal.has(ch):
+				img.set_pixel(i, j, pal[ch])
+	return ImageTexture.create_from_image(img)

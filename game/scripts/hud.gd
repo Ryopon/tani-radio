@@ -2,6 +2,7 @@ class_name Hud
 extends CanvasLayer
 ## 画面の文字とボタン。タイトル、プレイ中の表示、レベルアップのカード、一時停止、結果。
 ## 画面に貼りつく演出（周りの暗がり、被弾の赤、大量撃破の数、むいちゃんの大きな顔、紙吹雪）もここで描く。
+## プレイ中は、下に装備の枠（武器・パッシブ・むいちゃん）、上に急ぎの依頼を出す。
 
 const TEXT := Color("#f3eee4")
 const SUB := Color("#b9bfd3")
@@ -32,14 +33,24 @@ var combo_label: Label
 var combo_t := 0.0
 var combo_pop := 0.0
 var pause_btn: Button
-var poke_btn: Button
-var poke_t := -1.0
-var poke_styles: Array = []
 var title_panel: Control
 var title_btn: Button
+var title_info: Label
+var shop_btn: Button
+var shop_panel: Control
+var shop_title: Label
+var shop_list: VBoxContainer
+var shop_tab := 0
+var shop_tab_btns: Array[Button] = []
 var level_panel: Control
 var level_title: Label
 var level_buttons: Array[Button] = []
+var reroll_btn: Button
+var banish_btn: Button
+var quest_label: Label
+var pause_equip: Label
+var wipe_btn: Button
+var wipe_armed := false
 var card_t := 0.0
 var cards_shown := 0
 var card_styles: Array = []
@@ -57,7 +68,7 @@ var dawn_stats: Label
 var dawn_end_btn: Button
 var dawn_go_btn: Button
 var unit_seen := 0
-## 拾った灯りが「明かり」の数へ流れ込む粒（画面の座標）。
+## 拾った銭が「稼ぎ」の数へ流れ込む粒（画面の座標）。
 var motes: Array = []
 var score_pop := 0.0
 var pause_panel: Control
@@ -66,8 +77,10 @@ var setting_buttons := {}
 var result_panel: Control
 var result_title: Label
 var result_stats: Label
+var result_koban: Label
 var result_best: Label
 var result_btn: Button
+var result_shop_btn: Button
 var result_t := 0.0
 var result_data := {}
 var result_tick := -1
@@ -102,6 +115,16 @@ func _ready() -> void:
 	_outline(announce_label, 6)
 	root.add_child(announce_label)
 
+	quest_label = _label("", 13, TEXT)
+	quest_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	quest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	quest_label.offset_left = -300
+	quest_label.offset_right = -10
+	quest_label.offset_top = 40
+	quest_label.offset_bottom = 80
+	_outline(quest_label, 5)
+	root.add_child(quest_label)
+
 	combo_label = _label("", 54, ACCENT)
 	combo_label.set_anchors_preset(Control.PRESET_CENTER)
 	combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -116,12 +139,13 @@ func _ready() -> void:
 	fps_label = _label("", 12, SUB)
 	fps_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	fps_label.offset_left = 8
-	fps_label.offset_top = -22
+	fps_label.offset_top = -58
 	fps_label.offset_right = 300
-	fps_label.offset_bottom = -4
+	fps_label.offset_bottom = -40
 	root.add_child(fps_label)
 
 	_build_title()
+	_build_shop()
 	_build_levelup()
 	_build_pause()
 	_build_result()
@@ -265,22 +289,6 @@ func _build_corner_buttons() -> void:
 	pause_btn.position = Vector2(10, 40)
 	pause_btn.pressed.connect(func(): g.pause())
 	root.add_child(pause_btn)
-	poke_btn = Button.new()
-	poke_btn.text = "つつく"
-	poke_btn.focus_mode = Control.FOCUS_NONE
-	poke_btn.custom_minimum_size = Vector2(96, 56)
-	poke_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	poke_btn.offset_left = -112
-	poke_btn.offset_top = -76
-	poke_btn.offset_right = -16
-	poke_btn.offset_bottom = -20
-	poke_btn.pressed.connect(func(): g.poke())
-	poke_btn.visible = false
-	poke_btn.add_theme_font_size_override("font_size", 18)
-	root.add_child(poke_btn)
-	# 光る縁の段（金→白→金…と色だけが巡る。点滅はさせない）
-	for k in 6:
-		poke_styles.append(pixel_box(Color("#4a3a1a"), ACCENT.lerp(Color.WHITE, [0.0, 0.25, 0.5, 0.75, 0.5, 0.25][k])))
 
 
 func _center_panel() -> Array:
@@ -328,15 +336,22 @@ func _build_title() -> void:
 	title_panel = parts[0]
 	var v: VBoxContainer = parts[1]
 	v.add_child(_build_logo())
-	var s := _label("試作・5分　夜の森で、夜明けまで", 14, ACCENT)
+	var s := _label("夜な夜な、影を払って銭を稼ぐ。夜明けまで5分", 14, ACCENT)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(s)
-	var h := _label("動く：WASD、矢印キー、画面をなぞる\nむいちゃんをつつく：スペース、むいちゃんをタップ\n大剣は自動で振る。影に近いほど、よく効く", 14, SUB)
+	var h := _label("動く：WASD、矢印キー、画面をなぞる\n武器は自動。影に近いほど、よく効く\n持ち帰った小判で、店の強化と装備の解放を", 14, SUB)
 	v.add_child(h)
+	title_info = _label("", 13, TEXT)
+	title_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title_info)
 	title_btn = Button.new()
 	title_btn.text = "はじめる"
 	title_btn.pressed.connect(func(): g.start_game())
 	v.add_child(title_btn)
+	shop_btn = Button.new()
+	shop_btn.text = "店"
+	shop_btn.pressed.connect(func(): g.open_shop())
+	v.add_child(shop_btn)
 
 
 func _build_levelup() -> void:
@@ -352,15 +367,29 @@ func _build_levelup() -> void:
 	level_title = _label("", 20, ACCENT)
 	level_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(level_title)
-	for i in 3:
+	for i in 4:
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(300, 0)
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 14)
 		var idx := i
 		b.pressed.connect(func(): g.choose(idx))
 		v.add_child(b)
 		level_buttons.append(b)
+	var tools := HBoxContainer.new()
+	tools.alignment = BoxContainer.ALIGNMENT_CENTER
+	tools.add_theme_constant_override("separation", 8)
+	v.add_child(tools)
+	reroll_btn = Button.new()
+	reroll_btn.add_theme_font_size_override("font_size", 13)
+	reroll_btn.focus_mode = Control.FOCUS_NONE
+	reroll_btn.pressed.connect(func(): g.reroll())
+	tools.add_child(reroll_btn)
+	banish_btn = Button.new()
+	banish_btn.add_theme_font_size_override("font_size", 13)
+	banish_btn.focus_mode = Control.FOCUS_NONE
+	banish_btn.pressed.connect(func(): g.toggle_banish())
+	tools.add_child(banish_btn)
 
 
 func _build_pause() -> void:
@@ -374,20 +403,45 @@ func _build_pause() -> void:
 	pause_resume_btn.text = "つづける"
 	pause_resume_btn.pressed.connect(func(): g.resume())
 	v.add_child(pause_resume_btn)
+	pause_equip = _label("", 12, SUB)
+	v.add_child(pause_equip)
 	# 企画書「安全の決まり」: 揺れとゆっくりは切れる。演出ひかえめでまとめて弱める
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	v.add_child(grid)
 	for key in Params.SETTINGS:
 		var b := Button.new()
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 13)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var k: String = key
 		b.pressed.connect(func():
 			Params.set_flag(k, not Params.flag(k))
 			_update_settings())
-		v.add_child(b)
+		grid.add_child(b)
 		setting_buttons[key] = b
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
 	var q := Button.new()
 	q.text = "タイトルへ"
+	q.add_theme_font_size_override("font_size", 14)
+	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	q.pressed.connect(func(): g.to_title())
-	v.add_child(q)
+	row.add_child(q)
+	wipe_btn = Button.new()
+	wipe_btn.add_theme_font_size_override("font_size", 12)
+	wipe_btn.pressed.connect(func():
+		if not wipe_armed:
+			wipe_armed = true
+			wipe_btn.text = "本当に消す？"
+			return
+		Meta.wipe()
+		wipe_armed = false
+		wipe_btn.text = "店の記録を消した"
+		wipe_btn.disabled = true)
+	row.add_child(wipe_btn)
 
 
 func _update_settings() -> void:
@@ -405,6 +459,8 @@ func _build_result() -> void:
 	v.add_child(result_title)
 	result_stats = _label("", 16, TEXT)
 	v.add_child(result_stats)
+	result_koban = _label("", 14, ACCENT)
+	v.add_child(result_koban)
 	result_best = _label("", 18, ACCENT)
 	result_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(result_best)
@@ -412,6 +468,10 @@ func _build_result() -> void:
 	result_btn.text = "もう一回"
 	result_btn.pressed.connect(_on_result_button)
 	v.add_child(result_btn)
+	result_shop_btn = Button.new()
+	result_shop_btn.text = "店へ"
+	result_shop_btn.pressed.connect(func(): g.open_shop())
+	v.add_child(result_shop_btn)
 
 
 # ---- 画面の切り替え ----
@@ -426,7 +486,7 @@ func _build_dawn() -> void:
 	dawn_stats = _label("", 16, TEXT)
 	v.add_child(dawn_stats)
 	dawn_go_btn = Button.new()
-	dawn_go_btn.text = "延長戦へ（影はもっと強い）"
+	dawn_go_btn.text = "延長戦へ（影はもっと強い。小判も増える）"
 	dawn_go_btn.pressed.connect(func(): g.keep_going())
 	v.add_child(dawn_go_btn)
 	dawn_end_btn = Button.new()
@@ -437,6 +497,7 @@ func _build_dawn() -> void:
 
 func _hide_panels() -> void:
 	title_panel.visible = false
+	shop_panel.visible = false
 	level_panel.visible = false
 	pause_panel.visible = false
 	result_panel.visible = false
@@ -469,7 +530,7 @@ func show_dawn() -> void:
 	_hide_panels()
 	_set_play_ui(false)
 	dawn_panel.visible = true
-	dawn_stats.text = "灯した明かり  %s\nレベル  %d\n\n延長戦では影が硬くなり続けます。\n明かりも、もっと大きく増えます。" % [Upgrades.num(g.lights()), g.level]
+	dawn_stats.text = "今夜の稼ぎ  %s文\nレベル  %d\n\n延長戦では影が硬くなり続けます。\n稼ぎも小判も、もっと増えます。" % [Upgrades.num(g.earn), g.level]
 	dawn_go_btn.disabled = true
 	dawn_end_btn.disabled = true
 	dawn_go_btn.grab_focus()
@@ -483,6 +544,8 @@ func show_title() -> void:
 	title_panel.visible = true
 	_set_play_ui(false)
 	confetti.clear()
+	title_info.text = "小判 %s枚　・　%d夜目　・　稼ぎの最高 %s文" % [Upgrades.comma(Meta.koban), Meta.nights + 1, Upgrades.num(Meta.best)]
+	shop_btn.text = "店（小判 %s枚）" % Upgrades.comma(Meta.koban)
 	title_btn.grab_focus()
 
 
@@ -499,17 +562,16 @@ func show_play() -> void:
 func _set_play_ui(on: bool) -> void:
 	top_bar.visible = on
 	pause_btn.visible = on
-	if not on:
-		poke_btn.visible = false
+	quest_label.visible = on
 	if not on:
 		combo_t = 0.0
 
 
 ## カードは1枚ずつ出す。金の縁は新しい武器と、最大レベルに届くもの。
-func show_levelup(options: Array) -> void:
+func show_levelup(options: Array, title: String) -> void:
 	_hide_panels()
 	level_panel.visible = true
-	level_title.text = "レベル %d！ 1つ選んでください" % g.level
+	level_title.text = title if title != "" else "レベル %d！ 1つ選んでください" % g.level
 	card_t = 0.0
 	cards_shown = 0
 	card_tiers.clear()
@@ -526,7 +588,7 @@ func show_levelup(options: Array) -> void:
 			card_tiers.append(tier)
 			card_at.append(at)
 			card_burst.append(-1.0)
-			card_text.append("%d. %s\n%s" % [i + 1, Upgrades.card_title(o, g.lv), Upgrades.card_body(o, g.lv)])
+			card_text.append("%d. %s\n%s" % [i + 1, Upgrades.card_title(o, g.lv, g.legends), Upgrades.card_body(o, g.lv)])
 			# 文字は始めから入れておき、伏せている間は透明にする（めくっても枠の大きさが変わらない）
 			b.text = card_text[i]
 			_style_card(b, tier, true)
@@ -535,8 +597,20 @@ func show_levelup(options: Array) -> void:
 			b.disabled = true
 		else:
 			b.visible = false
-	poke_btn.visible = false
+	update_card_tools()
 	level_buttons[0].grab_focus()
+
+
+## 引き直しと封じのボタン（店で買った回数があるときだけ出す）。
+func update_card_tools() -> void:
+	var on := not g.legend_pick
+	reroll_btn.visible = on and Meta.level("reroll") > 0
+	banish_btn.visible = on and Meta.level("banish") > 0
+	reroll_btn.text = "引き直す（R）あと%d" % g.rerolls
+	reroll_btn.disabled = g.rerolls <= 0
+	banish_btn.text = ("封じるカードを選ぶ…" if g.banish_mode else "封じる（B）あと%d" % g.banishes)
+	banish_btn.disabled = g.banishes <= 0
+	level_title.add_theme_color_override("font_color", Color("#ff9a6b") if g.banish_mode else ACCENT)
 
 
 ## カードの枠。ふつうは灰、レアは空色の二重縁、レジェンダリーは金の二重縁。伏せているときは暗い面に縁だけ。
@@ -568,15 +642,21 @@ func show_pause() -> void:
 	_hide_panels()
 	pause_panel.visible = true
 	_update_settings()
+	pause_equip.text = equip_text()
+	wipe_armed = false
+	wipe_btn.text = "店の記録を消す"
+	wipe_btn.disabled = false
 	pause_resume_btn.grab_focus()
 
 
-func show_result(cleared: bool, time_s: float, level: int, lights: int, new_best: bool) -> void:
+func show_result(cleared: bool, time_s: float, level: int, earn: int, new_best: bool, koban: int) -> void:
 	_hide_panels()
 	_set_play_ui(false)
 	result_panel.visible = true
 	result_title.text = "夜明けまで生き延びた！" if cleared else ("延長戦、ここまで！" if g.extended else "影にのまれてしまった……")
-	result_data = {"time": time_s, "level": level, "lights": lights, "best": new_best}
+	result_data = {"time": time_s, "level": level, "earn": earn, "best": new_best, "koban": koban}
+	result_koban.text = ""
+	result_shop_btn.visible = false
 	result_t = 0.0
 	result_tick = -1
 	result_done = false
@@ -608,7 +688,7 @@ func show_combo(n: int) -> void:
 	combo_pop = 0.0 if g.calm() else 1.0
 
 
-## 明かりの桁の段（0: 1万未満、1: 万、2: 億、3: 兆、4: 京）。
+## 稼ぎの桁の段（0: 1万未満、1: 万、2: 億、3: 兆、4: 京）。
 func _unit_of(v: int) -> int:
 	var u := 0
 	for lim in [10000, 100000000, 1000000000000, 10000000000000000]:
@@ -617,49 +697,12 @@ func _unit_of(v: int) -> int:
 	return u
 
 
-## かけらを拾った場所から、右上の「明かり」へ灯りの粒を飛ばす。
+## 銭を拾った場所から、右上の「稼ぎ」へ光の粒を飛ばす。
 func add_mote(world_pos: Vector2) -> void:
 	if motes.size() >= 40 or not top_bar.visible:
 		return
 	var sp := get_viewport().get_canvas_transform() * world_pos
 	motes.append({"p": sp, "v": Vector2(randf_range(-60, 60), randf_range(-90, -30)), "t": 0.0})
-
-
-## つつくボタン: きもちが満タンのときだけ、右から4ドット刻みで滑り込み、縁が光り続ける。
-func _update_poke(dt: float) -> void:
-	var show := g.state == Game.State.PLAY and g.m_ready
-	if show and not poke_btn.visible:
-		poke_btn.visible = true
-		poke_t = 0.0
-	elif not show:
-		poke_btn.visible = false
-		poke_t = -1.0
-		return
-	poke_t += dt
-	var k := clampf(poke_t / 0.18, 0.0, 1.0)
-	var slide := roundf((1.0 - k) * 120.0 / 4.0) * 4.0
-	poke_btn.offset_left = -112 + slide
-	poke_btn.offset_right = -16 + slide
-	var st: StyleBox = poke_styles[int(poke_t * 8.0) % poke_styles.size()]
-	for s in ["normal", "hover", "pressed"]:
-		poke_btn.add_theme_stylebox_override(s, st)
-	poke_btn.add_theme_color_override("font_color", ACCENT.lerp(Color.WHITE, 0.6))
-
-
-## つつくボタンのまわりに、ドットの光の粒を回す。
-func _draw_poke_glow() -> void:
-	if not poke_btn.visible or poke_t < 0.18:
-		return
-	var r := poke_btn.get_global_rect()
-	r.position -= fx_layer.get_global_rect().position
-	var ri := Rect2i(r.position.round(), r.size.round()).grow(2)
-	var per := 2 * (ri.size.x + ri.size.y)
-	var head := int(poke_t * 120.0) % per
-	PixelFx.edge(fx_layer, ri, func(q: int) -> Color:
-		var d := posmod(head - q, per)
-		if d < 24:
-			return PixelFx.hue(q / 4.0 + poke_t * 10.0, "w")
-		return Color(ACCENT, 0.35))
 
 
 func _update_motes(dt: float) -> void:
@@ -702,14 +745,14 @@ func refresh() -> void:
 		var limit := Params.n("試作の長さ秒")
 		time_label.text = "%s / %s" % [_mmss(g.time_s), _mmss(limit)]
 		level_label.text = "Lv %d" % g.level
-		score_label.text = "明かり %s" % Upgrades.num(g.lights())
-		if g.bottle_t > 0.0:
-			score_label.text = "×2 %d秒  " % ceili(g.bottle_t) + score_label.text
-		var unit := _unit_of(g.lights())
+		score_label.text = "稼ぎ %s文" % Upgrades.num(g.earn)
+		if g.cat_t > 0.0:
+			score_label.text = "招き猫×2 %d秒  " % ceili(g.cat_t) + score_label.text
+		var unit := _unit_of(g.earn)
 		if unit > unit_seen:
 			unit_seen = unit
 			if unit >= 1:
-				announce("大台！ 明かり 1%s" % ["", "万", "億", "兆", "京"][unit])
+				announce("大台！ 稼ぎ 1%s文" % ["", "万", "億", "兆", "京"][unit])
 				g.sfx.play("best")
 		xp_bar.max_value = g.xp_need
 		xp_bar.value = g.xp
@@ -717,7 +760,7 @@ func refresh() -> void:
 		xp_fill.bg_color = ACCENT.lerp(Color.WHITE, xp_flash / 0.12 * 0.8)
 		xp_bar.custom_minimum_size.y = 6.0 + 3.0 * xp_flash / 0.12
 	_update_motes(dt)
-	_update_poke(dt)
+	_update_quest()
 	if dawn_t >= 0.0:
 		dawn_t += dt
 		var w := root.size.x
@@ -796,7 +839,6 @@ func _draw_card_fx() -> void:
 	if g == null:
 		return
 	_draw_motes()
-	_draw_poke_glow()
 	if not level_panel.visible:
 		return
 	var origin := fx_layer.get_global_rect().position
@@ -851,21 +893,23 @@ func overlay_rect(r: Rect2, c: Color) -> void:
 	fx_layer.draw_rect(r, c)
 
 
-## 灯した明かりを数え上げる。桁が進むたびに鳴らし、終わったら自己ベストを出す。
+## 今夜の稼ぎを数え上げる。桁が進むたびに鳴らし、終わったら小判の内訳と自己ベストを出す。
 func _count_up(dt: float) -> void:
 	result_t += dt
 	var dur := 1.2
 	var k := clampf(result_t / dur, 0.0, 1.0)
-	var total: int = result_data["lights"]
+	var total: int = result_data["earn"]
 	var shown := float(total) * (1.0 - pow(1.0 - k, 2.0))
 	var tick := int(k * 16.0)
 	if tick != result_tick and k < 1.0:
 		result_tick = tick
 		g.sfx.play("tick", mini(tick, Sfx.PENTA.size() - 1), -6.0)
-	result_stats.text = "生き延びた時間  %s\nレベル  %d\n灯した明かり  %s" % [_mmss(result_data["time"]), result_data["level"], Upgrades.num(shown)]
+	result_stats.text = "生き延びた時間  %s\nレベル  %d\n今夜の稼ぎ  %s文" % [_mmss(result_data["time"]), result_data["level"], Upgrades.num(shown)]
 	if k >= 1.0 and not result_done:
 		result_done = true
 		result_btn.text = "もう一回"
+		result_koban.text = koban_text(int(result_data["koban"]))
+		result_shop_btn.visible = true
 		if result_data["best"]:
 			result_best.text = "自己ベスト！"
 			result_best.visible = true
@@ -906,8 +950,11 @@ func _draw_overlay() -> void:
 	if g == null:
 		return
 	var size := root.size
-	if g.state != Game.State.TITLE:
+	if g.state != Game.State.TITLE and g.state != Game.State.SHOP:
 		_draw_vignette(size)
+	if top_bar.visible:
+		_draw_equip(size)
+		_draw_quest_bar()
 	if g.cutin_t > 0.0:
 		_draw_cutin(size)
 	for c in confetti:
@@ -922,7 +969,6 @@ func _draw_overlay() -> void:
 	overlay.draw_circle(g.stick_origin + g.stick_vec * Game.STICK_R, 18.0, Color(1, 1, 1, 0.35))
 
 
-## 周りの暗がり（りょぽんの明かりの外は夜）。被弾したときは縁だけ赤くする（画面全体は光らせない）。
 ## 周りの暗がり（りょぽんの明かりの外は夜）。ドット絵に合わせ、なめらかにせず4段で暗くする。
 ## 被弾したときは縁だけ赤くする（画面全体は光らせない）。
 func _draw_vignette(size: Vector2) -> void:
@@ -944,7 +990,7 @@ func _draw_vignette(size: Vector2) -> void:
 			overlay.draw_colored_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]), col)
 
 
-## つついたとき、むいちゃんが画面の右下に大きく出る（右から滑り込む）。むいちゃんは喋らない。
+## むいちゃんの装備が大きく動いたとき（小太鼓、共鳴）、画面の右下に大きく出る（右から滑り込む）。むいちゃんは喋らない。
 func _draw_cutin(size: Vector2) -> void:
 	var t: float = 0.7 - g.cutin_t
 	var slide := clampf(t / 0.12, 0.0, 1.0)
@@ -962,8 +1008,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not level_panel.visible or not event.is_pressed() or event.is_echo():
 		return
 	var k := (event as InputEventKey).physical_keycode
-	if k >= KEY_1 and k <= KEY_3:
+	if k >= KEY_1 and k <= KEY_4:
 		g.choose(int(k - KEY_1))
+	elif k == KEY_R:
+		g.reroll()
+	elif k == KEY_B:
+		g.toggle_banish()
 
 
 func _mmss(t: float) -> String:
@@ -978,3 +1028,262 @@ func _comma(n: int) -> String:
 		out = "," + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return s + out
+
+
+# ---- 店（タイトルと結果から入る。強化と解放の2つの棚） ----
+
+func _build_shop() -> void:
+	var parts := _center_panel()
+	shop_panel = parts[0]
+	var v: VBoxContainer = parts[1]
+	v.add_theme_constant_override("separation", 8)
+	shop_title = _label("", 18, ACCENT)
+	shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(shop_title)
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 8)
+	v.add_child(tabs)
+	for i in 2:
+		var b := Button.new()
+		b.text = ["強化", "解放"][i]
+		b.add_theme_font_size_override("font_size", 14)
+		var idx := i
+		b.pressed.connect(func():
+			shop_tab = idx
+			_fill_shop())
+		tabs.add_child(b)
+		shop_tab_btns.append(b)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(340, 250)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	shop_list = VBoxContainer.new()
+	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_list.add_theme_constant_override("separation", 4)
+	sc.add_child(shop_list)
+	var back := Button.new()
+	back.text = "もどる"
+	back.pressed.connect(func(): g.to_title())
+	v.add_child(back)
+
+
+func show_shop() -> void:
+	_hide_panels()
+	_set_play_ui(false)
+	shop_panel.visible = true
+	_fill_shop()
+
+
+## 棚の中身を作り直す（買うたびに呼ぶ）。
+func _fill_shop() -> void:
+	shop_title.text = "店　　小判 %s枚" % Upgrades.comma(Meta.koban)
+	for i in shop_tab_btns.size():
+		shop_tab_btns[i].add_theme_color_override("font_color", ACCENT if i == shop_tab else SUB)
+	for c in shop_list.get_children():
+		shop_list.remove_child(c)
+		c.queue_free()
+	var first: Button = null
+	if shop_tab == 0:
+		for id in Meta.SHOP:
+			var d: Dictionary = Meta.SHOP[id]
+			var l := Meta.level(id)
+			var top := l >= int(d["max"])
+			var b := _shop_button("%s  Lv%d/%d　%s\n%s" % [d["name"], l, d["max"], "最大" if top else "小判 %d" % Meta.cost(id), d["text"]], "")
+			b.disabled = not Meta.can_buy(id)
+			var k: String = id
+			b.pressed.connect(func():
+				if Meta.buy(k):
+					g.sfx.play("chest_item", 2, -4.0)
+					_fill_shop())
+			if first == null and not b.disabled:
+				first = b
+	else:
+		var keys := Meta.locked()
+		if keys.is_empty():
+			var l := _label("ぜんぶ解放した！", 14, ACCENT)
+			shop_list.add_child(l)
+		for key in keys:
+			var kind := Meta.unlock_kind(key)
+			var kname: String = {"weapon": "武器", "passive": "パッシブ", "mui": "むいちゃん"}[kind]
+			var b := _shop_button("%s（%s）　小判 %d\n%s" % [Upgrades.name_of(key), kname, Meta.unlock_cost(key), _describe(key)], key)
+			b.disabled = Meta.koban < Meta.unlock_cost(key)
+			var k: String = key
+			b.pressed.connect(func():
+				if Meta.buy_unlock(k):
+					g.sfx.play("best", 0, -6.0)
+					_fill_shop())
+			if first == null and not b.disabled:
+				first = b
+	if first:
+		first.grab_focus()
+	else:
+		shop_tab_btns[shop_tab].grab_focus()
+
+
+func _shop_button(text: String, icon_key: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 12)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if icon_key != "":
+		b.icon = Icons.tex(icon_key)
+	shop_list.add_child(b)
+	return b
+
+
+## 装備やむいちゃんの装備の、ひとことの説明。
+func _describe(key: String) -> String:
+	if Upgrades.W.has(key):
+		return Upgrades.W[key]["text"]
+	if Upgrades.P.has(key):
+		return "%s が上がる" % Upgrades.P[key]["label"]
+	if MuiGear.DEFS.has(key):
+		return MuiGear.DEFS[key]["text"]
+	return ""
+
+
+# ---- 依頼 ----
+
+func _update_quest() -> void:
+	if not quest_label.visible:
+		return
+	var qs := g.quests
+	if qs.q.is_empty():
+		quest_label.text = qs.last_result if qs.result_t > 0.0 else ""
+		quest_label.add_theme_color_override("font_color", ACCENT)
+		return
+	var tier: int = qs.q["tier"]
+	quest_label.text = "急ぎの依頼【%s】　残り %d秒\n%s　%s" % [Upgrades.TIERS[tier], ceili(float(qs.q["left"])), qs.text(), qs.progress()]
+	quest_label.add_theme_color_override("font_color", TEXT if tier == 0 else TIER_COL[tier])
+
+
+## 依頼の残り時間の棒（文字の下）。
+func _draw_quest_bar() -> void:
+	var qs := g.quests
+	if qs.q.is_empty():
+		return
+	var tier: int = qs.q["tier"]
+	var r := quest_label.get_global_rect()
+	var w := 120.0
+	var at := Vector2(r.end.x - w, r.end.y + 1).round()
+	var k := clampf(float(qs.q["left"]) / maxf(float(qs.q["time"]), 0.01), 0.0, 1.0)
+	overlay.draw_rect(Rect2(at, Vector2(w, 3)), DARK)
+	overlay.draw_rect(Rect2(at + Vector2(w - roundf(w * k), 0), Vector2(roundf(w * k), 3)), TIER_COL[tier] if k > 0.25 else Color("#ff7a6b"))
+
+
+# ---- 装備の枠 ----
+
+## 画面の下: 1段目に武器、2段目にパッシブ、右下にむいちゃんの装備、右の1段目に印の数。
+func _draw_equip(size: Vector2) -> void:
+	var y0 := size.y - 34.0
+	var ws: Array = []
+	var ps: Array = []
+	for k in g.lv:
+		if int(g.lv[k]) <= 0:
+			continue
+		if Upgrades.is_weapon(k):
+			ws.append(k)
+		else:
+			ps.append(k)
+	for i in g.weapon_slots():
+		_slot(Vector2(6 + i * 16, y0), ws[i] if i < ws.size() else "")
+	for i in Upgrades.PASSIVE_SLOTS:
+		_slot(Vector2(6 + i * 16, y0 + 16), ps[i] if i < ps.size() else "")
+	var ms: Array = g.mg.keys()
+	var n := g.mui_slots()
+	for i in n:
+		_mui_slot(Vector2(size.x - 6 - (n - i) * 16, y0 + 16), ms[i] if i < ms.size() else "")
+	# 印: 2つ以上そろうと掛け算で強くなるので、数を見せる
+	var x := size.x - 6.0
+	var font: Font = g.font if g.font else ThemeDB.fallback_font
+	for si in range(Upgrades.SEALS.size() - 1, -1, -1):
+		var seal: String = Upgrades.SEALS[si]
+		var c := g.seal_count(seal)
+		if c <= 0:
+			continue
+		var txt := "×%d" % c
+		x -= 12.0
+		overlay.draw_string_outline(font, Vector2(x, y0 + 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, DARK)
+		overlay.draw_string(font, Vector2(x, y0 + 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ACCENT if c >= 2 else TEXT)
+		x -= 13.0
+		overlay.draw_texture(Icons.tex("seal_" + seal), Vector2(x, y0 + 1))
+		x -= 3.0
+
+
+## 1つの枠。空きは暗い縁、ふつうは灰、伝説は虹、覚醒は金。右下にレベル。
+func _slot(at: Vector2, key: String) -> void:
+	overlay.draw_rect(Rect2(at, Vector2(14, 14)), Color(DARK, 0.8))
+	var r := Rect2i(Vector2i(at), Vector2i(14, 14))
+	if key == "":
+		PixelFx.edge(overlay, r, func(q: int) -> Color: return Color("#3a4160") if q % 2 == 0 else Color(0, 0, 0, 0))
+		return
+	var t := g.real_t
+	if g.legends.has(key):
+		PixelFx.edge(overlay, r, func(q: int) -> Color: return PixelFx.hue(q / 3.0 - t * 12.0, "w"))
+	elif g.awakened.has(key):
+		PixelFx.edge(overlay, r, func(_q: int) -> Color: return ACCENT)
+	else:
+		PixelFx.edge(overlay, r, func(_q: int) -> Color: return SUB)
+	overlay.draw_texture(Icons.tex(key), at + Vector2(1, 1))
+	var l := int(g.lv[key])
+	var top := l >= Upgrades.max_level(key, g.legends)
+	_small_num(at + Vector2(14, 15), str(l), ACCENT if top else TEXT)
+
+
+func _mui_slot(at: Vector2, key: String) -> void:
+	overlay.draw_rect(Rect2(at, Vector2(14, 14)), Color(DARK, 0.8))
+	var r := Rect2i(Vector2i(at), Vector2i(14, 14))
+	if key == "":
+		PixelFx.edge(overlay, r, func(q: int) -> Color: return Color("#5a4a6a") if q % 2 == 0 else Color(0, 0, 0, 0))
+		return
+	PixelFx.edge(overlay, r, func(_q: int) -> Color: return Color("#ffb3d1"))
+	overlay.draw_texture(Icons.tex(key), at + Vector2(1, 1))
+	_small_num(at + Vector2(14, 15), str(int(g.mg[key])), Color("#ffb3d1"))
+
+
+func _small_num(right_bottom: Vector2, txt: String, col: Color) -> void:
+	var font: Font = g.font if g.font else ThemeDB.fallback_font
+	var at := right_bottom + Vector2(-12, 0)
+	overlay.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_RIGHT, 12, 9, 3, DARK)
+	overlay.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_RIGHT, 12, 9, col)
+
+
+## 一時停止に出す、いまの装備の一覧。
+func equip_text() -> String:
+	var ws: Array = []
+	var ps: Array = []
+	for k in g.lv:
+		var l := int(g.lv[k])
+		if l <= 0:
+			continue
+		var s := "%s%d" % [Upgrades.name_of(k), l]
+		if g.awakened.has(k):
+			s += "（覚醒）"
+		if Upgrades.is_weapon(k):
+			ws.append(s)
+		else:
+			ps.append(s)
+	var legs: Array = []
+	for k in g.legends:
+		legs.append(Upgrades.legend_of(k)[0])
+	var ms: Array = []
+	for k in g.mg:
+		ms.append("%s%d" % [Upgrades.name_of(k), int(g.mg[k])])
+	var out := "武器　%s\nパッシブ　%s" % ["、".join(ws), "、".join(ps)]
+	if not legs.is_empty():
+		out += "\n伝説　%s" % "、".join(legs)
+	if not ms.is_empty():
+		out += "\nむいちゃん　%s" % "、".join(ms)
+	return out
+
+
+## 結果に出す、持ち帰る小判の内訳。
+func koban_text(total: int) -> String:
+	var lines: Array = ["持ち帰る小判"]
+	for k in ["時間", "中影", "ボス", "依頼", "夜明け", "延長戦"]:
+		if int(g.koban.get(k, 0)) > 0:
+			lines.append("　%s　+%d" % [k, int(g.koban[k])])
+	lines.append("合計　+%d枚（手持ち %s枚）" % [total, Upgrades.comma(Meta.koban)])
+	return "\n".join(lines)

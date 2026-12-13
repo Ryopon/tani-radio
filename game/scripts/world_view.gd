@@ -156,7 +156,7 @@ func refresh() -> void:
 		# 2コマを交互に。体ごとに少しずらして、そろって動かないようにする
 		var f := (int(t * 4.0) + i) % 2
 		var hit := g.e_flash[i] > 0.0
-		var col := Color(2.6, 2.4, 2.8) if hit else Color.WHITE
+		var col := Color(2.6, 2.4, 2.8) if hit else status_tint(i)
 		var flip := -1.0 if g.e_pos[i].x > g.p_pos.x else 1.0
 		var b := bufs[f]
 		var o: int = counts[f] * 12
@@ -168,7 +168,7 @@ func refresh() -> void:
 		b[o + 4] = 0.0
 		b[o + 5] = 1.0
 		b[o + 6] = 0.0
-		b[o + 7] = p.y - (1.0 if hit else 0.0)
+		b[o + 7] = p.y - (1.0 if hit else 0.0) - (3.0 if g.e_flt[i] > 0.0 else 0.0)
 		b[o + 8] = col.r
 		b[o + 9] = col.g
 		b[o + 10] = col.b
@@ -179,6 +179,21 @@ func refresh() -> void:
 	_update_chunks()
 	back.queue_redraw()
 	queue_redraw()
+
+
+## 状態の色（凍結は青、燃焼は橙、照らしは黄、感電はまたたき、まじないは紫）。
+func status_tint(i: int) -> Color:
+	if g.e_frz[i] > 0.0:
+		return Color(0.7, 1.1, 1.6)
+	if g.e_fire[i] > 0.0:
+		return Color(1.7, 0.9, 0.5) if (int(g.real_t * 10.0) + i) % 2 else Color(1.4, 0.7, 0.4)
+	if g.e_lit[i] > 0.0:
+		return Color(1.5, 1.4, 0.9)
+	if g.e_shock_t[i] > 0.0 and (int(g.real_t * 14.0) + i) % 3 == 0:
+		return Color(1.3, 1.3, 0.7)
+	if g.e_buff[i] > 0.0:
+		return Color(1.3, 0.8, 1.6)
+	return Color.WHITE
 
 
 func _visible_rect() -> Rect2:
@@ -303,12 +318,20 @@ func draw_ruins(c: CanvasItem, rect: Rect2) -> void:
 func _draw() -> void:
 	_draw_loot()
 	_draw_chests()
+	_draw_quest()
+	_draw_ground()
+	_draw_foes()
 	_draw_boss_bars()
 	_draw_bullets()
+	_draw_enemy_bullets()
 	_draw_mui()
+	_draw_foxes()
 	_draw_ryopon()
 	_draw_swings()
+	_draw_orbits()
+	_draw_air()
 	_draw_fx()
+	_draw_pointers()
 
 
 func _draw_gems(c: CanvasItem, cull: Rect2) -> void:
@@ -333,7 +356,9 @@ func _draw_elites() -> void:
 		var r := g.rad[Game.ELITE] + 4.0
 		var t := g.real_t
 		PixelFx.ring(self, p, r + (1.0 if int(t * 4.0) % 2 else 0.0), func(a: float) -> Color: return GEM if posmod(int(a * 4.0 + t * 6.0), 2) == 0 else SHADOW_RIM)
-		draw_sprite(self, "imp", int(t * 4.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else Color(1.25, 1.1, 0.8))
+		# 変異ごとに色を変える（速い: 水色、硬い: 鉛、分かれる: 緑、仲間を呼ぶ: 紫）
+		var ec: Color = [Color(1.25, 1.1, 0.8), Color(1.0, 1.4, 1.6), Color(0.8, 0.8, 1.0), Color(1.2, 1.4, 0.8), Color(1.5, 0.8, 1.4)][g.e_mut[i]]
+		draw_sprite(self, "imp", int(t * 4.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else ec * status_tint(i))
 		var bw := 24.0
 		var ratio: float = clampf(g.e_hp[i] / g.e_max[i], 0.0, 1.0)
 		var at := (p + Vector2(-bw / 2, -r - 6)).round()
@@ -341,8 +366,7 @@ func _draw_elites() -> void:
 		draw_rect(Rect2(at, Vector2(roundf(bw * ratio), 3)), GEM)
 
 
-## 床の宝箱: 光の柱を立て、画面の外なら端に向きの印を出す。
-## 床の落とし物（ゆっくり上下）と灯籠、灯籠の火（回る火の玉）。
+## 床の落とし物（ゆっくり上下）と賽銭箱、灯籠の火（回る火の玉）。
 func _draw_loot() -> void:
 	var t := g.real_t
 	for i in g.d_pos.size():
@@ -351,18 +375,19 @@ func _draw_loot() -> void:
 		var p := g.d_pos[i].round() + Vector2(-6, -6 + bob)
 		draw_rect(Rect2(p + Vector2(1, 12), Vector2(10, 1)), Color(0, 0, 0, 0.35))
 		PixelFx.grid(self, ic[1], Loot.pal_of(ic[0]), p)
-	var lp := Loot.pal_of(Loot.LANTERN_PAL)
-	for i in g.l_pos.size():
-		var p := g.l_pos[i].round()
-		PixelFx.ring(self, p + Vector2(0, -2), 14.0 + (1.0 if int(t * 2.0) % 2 else 0.0), Color(1.0, 0.7, 0.28, 0.35))
-		PixelFx.grid(self, Loot.LANTERN[int(t * 5.0 + i) % 2], lp, p + Vector2(-5, -10))
-	var flames := g.lantern_points()
+	var lp := Loot.pal_of(Loot.BOX_PAL)
+	for i in g.sb_pos.size():
+		var p := g.sb_pos[i].round()
+		PixelFx.ring(self, p + Vector2(0, -2), 14.0 + (1.0 if int(t * 2.0) % 2 else 0.0), Color(1.0, 0.85, 0.3, 0.35))
+		PixelFx.grid(self, Loot.BOX[int(t * 2.0 + i) % 2], lp, p + Vector2(-5, -10))
+	var flames := g.arsenal.lantern_points()
 	for k in flames.size():
 		var q := flames[k].round()
 		var f := int(t * 10.0 + k) % 2
 		PixelFx.grid(self, [["..y..", ".yly.", "yllly", "ylwly", ".yly."], [".y...", ".yly.", "yllly", "ylwly", ".yly."]][f], {"y": Color("#ff9a3c"), "l": Color("#ffd45c"), "w": Color.WHITE}, q - Vector2(2, 2))
 
 
+## 床の宝箱: 光の柱を立て、画面の外なら端に向きの印を出す。
 func _draw_chests() -> void:
 	var t := g.real_t
 	var pals := ChestView.PALS
@@ -395,12 +420,19 @@ func _draw_chests() -> void:
 func _draw_boss_bars() -> void:
 	_draw_elites()
 	for i in g.e_pos.size():
-		if g.e_type[i] != Game.BOSS:
+		var bt := g.e_type[i]
+		if bt != Game.BOSS and bt != Game.YASHA:
 			continue
 		var p := g.e_pos[i]
 		var hit := g.e_flash[i] > 0.0
-		draw_sprite(self, "boss", int(g.real_t * 3.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else Color.WHITE)
-		var r := g.rad[Game.BOSS]
+		var bc := status_tint(i)
+		if bt == Game.YASHA:
+			# 夜叉影: 赤い大影に白い角。突進の予告は点滅
+			bc = Color(2.4, 1.4, 1.0) if g.e_st[i] == 1 and int(g.real_t * 12.0) % 2 else Color(1.5, 0.6, 0.5)
+		draw_sprite(self, "boss", int(g.real_t * 3.0) % 2, p, p.x > g.p_pos.x, Color(2.2, 2.0, 2.4) if hit else bc)
+		if bt == Game.YASHA:
+			draw_texture(g.foes.tex["horns"], (p + Vector2(-7, -24)).round())
+		var r := g.rad[bt]
 		var bw := 40.0
 		var ratio: float = clampf(g.e_hp[i] / g.e_max[i], 0.0, 1.0)
 		var at := (p + Vector2(-bw / 2, -r - 8)).round()
@@ -409,7 +441,7 @@ func _draw_boss_bars() -> void:
 
 ## 大剣の振り。三日月の形がすばやく弧を描き、残光が消えていく。
 func _draw_swings() -> void:
-	for s in g.swings:
+	for s in g.arsenal.swings:
 		var k: float = s["t"] / s["life"]
 		var sweep := minf(1.0, k / 0.4)
 		var fade := 1.0 - maxf(0.0, (k - 0.4) / 0.6)
@@ -425,10 +457,13 @@ func _draw_swings() -> void:
 		for n in steps + 1:
 			var a := lerpf(a0, a1, float(n) / steps)
 			var thick := sin(PI * float(n) / steps)
-			outer.append(g.p_pos + Vector2.from_angle(a) * reach)
-			inner.append(g.p_pos + Vector2.from_angle(a) * reach * (0.92 - 0.42 * thick))
+			var o: Vector2 = s["origin"]
+			outer.append(o + Vector2.from_angle(a) * reach)
+			inner.append(o + Vector2.from_angle(a) * reach * (0.92 - 0.42 * thick))
 		inner.reverse()
 		var poly := outer + inner
+		if not s["own"]:
+			fade *= 0.5
 		if poly.size() >= 3:
 			draw_colored_polygon(poly, Color(0.8, 0.92, 1.0, 0.45 * fade))
 			draw_polyline(outer, Color(1, 1, 1, 0.95 * fade), 2.5, false)
@@ -439,7 +474,7 @@ func _draw_swings() -> void:
 func _draw_bullets() -> void:
 	var r := Params.sub("言霊の光弾", "半径")
 	var col := WORD_LAUGH if g.laugh_t > 0.0 else WORD
-	for b in g.bullets:
+	for b in g.arsenal.bullets:
 		var p: Vector2 = b["pos"]
 		match b.get("kind", ""):
 			"arrow":
@@ -458,6 +493,46 @@ func _draw_bullets() -> void:
 					for s in 13:
 						var aa := a0 - 1.2 + 2.4 * s / 12.0
 						draw_rect(Rect2((p - b["vel"].normalized() * 6.0 + Vector2.from_angle(aa) * rr).floor(), Vector2(2, 2)), cc)
+				continue
+			"shuriken":
+				var ph := int(g.real_t * 20.0) % 2
+				PixelFx.grid(self, [[".w.", "wkw", ".w."], ["w.w", ".k.", "w.w"]][ph], {"w": BLADE, "k": BLADE_EDGE}, p.floor() - Vector2(1, 1))
+				continue
+			"icicle":
+				var d3: Vector2 = b["vel"].normalized()
+				for k in 6:
+					var sz := 2.0 if k < 2 else 1.0
+					draw_rect(Rect2((p - d3 * k).floor(), Vector2(sz, sz)), Color.WHITE if k == 0 else Color("#8fe0ff"))
+				continue
+			"coin":
+				var cf := int(g.real_t * 12.0) % 4
+				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2([3, 1, 3, 2][cf], 3)), GLOW)
+				draw_rect(Rect2(p.floor(), Vector2(1, 1)), Color("#fff1b0"))
+				continue
+			"paper":
+				draw_rect(Rect2(p.floor(), Vector2(2, 2)), Color("#f3eee4") if int(p.x) % 2 else Color("#ff7a6b"))
+				continue
+			"beam":
+				var d4: Vector2 = b["vel"].normalized()
+				for k in 10:
+					draw_rect(Rect2((p - d4 * k).floor(), Vector2(1, 1)), Color.WHITE if k < 3 else Color("#fff1b0"))
+				continue
+			"wave":
+				var d5: Vector2 = b["vel"].normalized()
+				var side := d5.orthogonal()
+				for k in 7:
+					var q := (p + side * (k - 3) * 2.0 - d5 * absf(k - 3)).floor()
+					draw_rect(Rect2(q, Vector2(2, 2)), BLADE if k % 2 else BLADE_EDGE)
+				continue
+			"whirl":
+				var wr: float = b["r"]
+				for k in 12:
+					var aa := g.real_t * 12.0 + k * 0.52
+					var rr := wr * (0.3 + 0.7 * k / 11.0)
+					draw_rect(Rect2((p + Vector2.from_angle(aa) * rr * Vector2(1.0, 0.6)).floor(), Vector2(1, 1)), WORD if k % 3 else Color.WHITE)
+				continue
+			"fox":
+				draw_rect(Rect2(p.floor() - Vector2(1, 1), Vector2(3, 3)), WORD_LAUGH)
 				continue
 			"star":
 				# 流星: 虹色の尾をひく星
@@ -488,13 +563,16 @@ func _draw_ryopon() -> void:
 	# 足もとの影
 	_ellipse(p + Vector2(0, 13), Vector2(8, 3), 0.0, Color(0, 0, 0, 0.35))
 	# 背中の大剣（振っていないとき）
-	var swinging := not g.swings.is_empty()
+	var s: Dictionary = {}
+	for sw in g.arsenal.swings:
+		if sw["own"]:
+			s = sw
+	var swinging := not s.is_empty()
 	if not swinging:
 		_draw_sword(p + Vector2(-4 * fl, -2 + frame), Vector2(fl * 0.5, -1.0).normalized(), 26.0, a)
 	draw_sprite(self, "ryopon", frame, p, fl < 0.0, Color(1, 1, 1, a))
 	# 振っているときの大剣は、振りの弧に合わせて回す
 	if swinging:
-		var s: Dictionary = g.swings[-1]
 		var k: float = minf(1.0, s["t"] / s["life"] / 0.4)
 		var half: float = s["half"]
 		var flip: float = s["flip"]
@@ -523,19 +601,17 @@ func _mui_draw_pos() -> Vector2:
 
 func _draw_mui() -> void:
 	var p := _mui_draw_pos().round()
-	var glow := 1.0 + (0.6 if g.m_ready else 0.0) * (0.5 + 0.5 * sin(g.real_t * 6.0))
+	var glow := 1.0 + (0.4 if g.m_face_t > 0.0 else 0.0) * (0.5 + 0.5 * sin(g.real_t * 6.0))
 	_ellipse(g.m_pos.round() + Vector2(0, 8), Vector2(6, 2), 0.0, Color(0, 0, 0, 0.3))
 	draw_circle(p, 16.0 * glow, MUI_GLOW)
 	draw_circle(p, 10.0 * glow, MUI_GLOW)
 	# 跳ねている間は耳の立ったコマ、止まっているときは座ったコマ
 	var hopping: bool = g.m_jump > 0.0 or sin(g.m_hop) > 0.0 and g.m_pos.distance_to(g.p_pos) > 20.0
 	draw_sprite(self, "mui", 1 if hopping else 0, p, g.p_dir.x < -0.1)
-	var full := Params.sub("むい", "ゲージ満タン")
-	var ratio: float = clampf(g.m_gauge / maxf(full, 1.0), 0.0, 1.0)
-	draw_arc(p, 13.0, 0.0, TAU, 32, Color(GLOW, 0.18), 2.0, false)
-	if ratio > 0.0:
-		var w := 3.5 if g.m_ready else 2.0
-		draw_arc(p, 13.0, -PI / 2, -PI / 2 + TAU * ratio, 32, GLOW if g.m_ready else Color(GLOW, 0.7), w, false)
+	# 子守唄の輪
+	var sr := g.mui.slow_radius()
+	if sr > 0.0:
+		PixelFx.ring(self, g.m_pos.round(), sr, Color(1.0, 0.85, 0.5, 0.25))
 
 
 func _ellipse(c: Vector2, size: Vector2, rot: float, col: Color) -> void:
@@ -611,11 +687,181 @@ func _draw_fx() -> void:
 				var rise := floorf(-6.0 * k - (4.0 * sin(minf(k * 6.0, PI))))
 				var q := (p + Vector2(0, rise)).floor()
 				var a := 1.0 - floorf(maxf(0.0, k - 0.5) * 2.0 * 4.0) / 4.0
-				var txt := Upgrades.num(float(f["v"]))
-				var sz := 12 if strong_n else 9
+				var crit: bool = f.get("crit", false)
+				var heal: bool = f.get("heal", false)
+				var txt := ("+" if heal else "") + Upgrades.num(float(f["v"])) + ("!" if crit else "")
+				var sz := 12 if strong_n or crit else 9
+				var nc := HP_OK if heal else (DAWN_COL if crit else (STRONG if strong_n else Color.WHITE))
 				draw_string_outline(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, 3, Color(0.04, 0.04, 0.08, a))
-				draw_string(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, Color(STRONG if strong_n else Color.WHITE, a))
+				draw_string(font, q + Vector2(-20, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, 40, sz, Color(nc, a))
+			"blast":
+				var br: float = f["r"]
+				var bcol: Color = f.get("col", Color("#ff9a3c"))
+				var fa := 1.0 - floorf(k * 4.0) / 4.0
+				PixelFx.ring(self, p, br * (0.3 + 0.7 * k), Color(bcol, fa))
+				PixelFx.ring(self, p, br * (0.2 + 0.5 * k), Color(GLOW, fa))
 			"notes":
 				for n in 3:
 					var q := p + Vector2(-10 + n * 10, -14 - 26 * k - n * 4)
 					draw_string(font, q, "♪", HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(WORD_LAUGH, 1.0 - k))
+
+
+## 種類ごとの絵で描く影（小鬼・中影・ボスのほか）。
+func _draw_foes() -> void:
+	var t := g.real_t
+	var cull := _visible_rect().grow(32.0)
+	for i in g.e_pos.size():
+		var et := g.e_type[i]
+		if et == Game.IMP or et == Game.ELITE or et == Game.BOSS or et == Game.YASHA:
+			continue
+		var p := g.e_pos[i]
+		if not cull.has_point(p):
+			continue
+		var hit := g.e_flash[i] > 0.0
+		var col := Color(2.6, 2.4, 2.8) if hit else status_tint(i)
+		if et == Game.BOUNTY:
+			# 賞金首: 金色の小鬼に虹の輪
+			PixelFx.ring(self, p.round(), 14.0 + (1.0 if int(t * 4.0) % 2 else 0.0), func(a: float) -> Color: return PixelFx.hue(a * 4.0 + t * 20.0))
+			draw_sprite(self, "imp", int(t * 6.0) % 2, p, p.x > g.p_pos.x, col if hit else Color(2.0, 1.6, 0.6))
+			continue
+		if et == Game.BOAR and g.e_st[i] == 1:
+			# 突進の予告: 光って、向きの点線を出す
+			col = Color(2.4, 1.2, 0.9) if int(t * 14.0) % 2 else Color.WHITE
+			var d: Vector2 = g.e_aux[i]
+			for k in range(8, 120, 6):
+				draw_rect(Rect2((p + d * k).floor(), Vector2(2, 2)), Color(1.0, 0.4, 0.3, 0.6))
+		var frames: Array = g.foes.tex[et]
+		var tx: Texture2D = frames[(int(t * 5.0) + i) % frames.size()]
+		var half := (tx.get_size() / 2.0).floor()
+		var flip := p.x < g.p_pos.x if et == Game.BOAR else p.x > g.p_pos.x
+		var lift := -3.0 if g.e_flt[i] > 0.0 else 0.0
+		draw_set_transform((p + Vector2(0, lift)).round(), 0.0, Vector2(-1.0 if flip else 1.0, 1.0))
+		draw_texture(tx, -half, col)
+		draw_set_transform(Vector2.ZERO)
+
+
+func _draw_enemy_bullets() -> void:
+	var f := int(g.real_t * 10.0) % 2
+	var pal := {"o": Color("#ff7a3c"), "y": Color("#ffd27a")}
+	for p in g.foes.eb_pos:
+		PixelFx.grid(self, [[".o.", "oyo", ".o."], ["o.o", ".y.", "o.o"]][f], pal, p.floor() - Vector2(1, 1))
+
+
+## 床のもの: 墨の線、呪符の罠、火の場。
+func _draw_ground() -> void:
+	var a := g.arsenal
+	var spark := g.legends.has("brush")
+	for k in a.trail.size():
+		var q: Vector2 = (a.trail[k]["pos"] as Vector2).floor()
+		draw_rect(Rect2(q - Vector2(2, 1), Vector2(5, 3)), INK)
+		if spark and (k + int(g.real_t * 12.0)) % 4 == 0:
+			draw_rect(Rect2(q, Vector2(1, 1)), GLOW)
+	var tpal := {"k": Color("#0b0d16"), "w": Color("#f3e6c0"), "r": Color("#c24a3a")}
+	for tr in a.traps:
+		PixelFx.grid(self, ["kkkkk", "kwrwk", "kwwwk", "kwrwk", "kkkkk"], tpal, (tr["pos"] as Vector2).floor() - Vector2(2, 2))
+	for z in a.zones:
+		var zr: float = z["r"]
+		var zp: Vector2 = z["pos"]
+		for k in 12:
+			var ang := k * 0.63 + g.real_t * 3.0
+			var q3 := (zp + Vector2.from_angle(ang) * zr * fmod(k * 0.37 + g.real_t, 1.0)).floor()
+			draw_rect(Rect2(q3, Vector2(1, 2)), Color("#ff9a3c") if k % 2 else GLOW)
+
+
+## りょぽんのまわりを回るもの: 鎖鎌、鏡、打ち上げ提灯。
+func _draw_orbits() -> void:
+	var a := g.arsenal
+	for tip in a.sickle_tips():
+		var tp: Vector2 = tip
+		var dn := tp.normalized()
+		for k in 10:
+			draw_rect(Rect2((g.p_pos + tp * (0.2 + 0.8 * k / 9.0)).floor(), Vector2(1, 1)), BLADE_EDGE)
+		var head := g.p_pos + tp
+		var side := dn.orthogonal()
+		for k in 5:
+			draw_rect(Rect2((head + side * (k - 1) * 2.0 - dn * absf(k - 2)).floor(), Vector2(2, 2)), BLADE)
+	var mpal := {"k": Color("#0b0d16"), "s": WORD, "w": Color.WHITE, "y": GLOW}
+	for q in a.mirror_points():
+		PixelFx.grid(self, [".kkk.", "kswsk", "kssyk", "kyyyk", ".kkk."], mpal, q.floor() - Vector2(2, 2))
+	if int(g.lv["sky"]) > 0:
+		var sp := (g.p_pos + Vector2(0, -38 + (1.0 if int(g.real_t * 2.0) % 2 else 0.0))).floor()
+		var lit := a.sky_flash > 0.0
+		PixelFx.grid(self, ["..k..", ".kkk.", "krrrk", "kryrk", "krrrk", ".kkk."], {"k": Color("#0b0d16"), "r": Color("#ffb347") if lit else Color("#ff7a3c"), "y": Color("#fff1b0")}, sp - Vector2(2, 3))
+
+
+## 狐の面の分身（りょぽんの絵を半分すけさせる）。
+func _draw_foxes() -> void:
+	for q in g.arsenal.fox_points():
+		draw_sprite(self, "ryopon", 0, q, g.p_dir.x < -0.1, Color(1.4, 1.0, 1.2, 0.45))
+
+
+## 空を飛ぶもの: 花火の玉、雷、釣り糸。
+func _draw_air() -> void:
+	var a := g.arsenal
+	for sh in a.shells:
+		var k: float = clampf(float(sh["t"]) / float(sh["dur"]), 0.0, 1.0)
+		if k >= 1.0:
+			continue
+		var q: Vector2 = (sh["from"] as Vector2).lerp(sh["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
+		draw_rect(Rect2(q.floor() - Vector2(1, 1), Vector2(3, 3)), HP_LOW)
+		draw_rect(Rect2(q.floor(), Vector2(1, 1)), Color.WHITE)
+	for b in a.bolts:
+		var p: Vector2 = b["pos"]
+		var bt: float = b["t"]
+		var x := p.x
+		var y := p.y - 140.0
+		var col := Color("#fff1b0") if bt < 0.08 else GLOW
+		var n := 0
+		while y < p.y:
+			n += 1
+			var nx := p.x + float(PixelFx.bayer(int(p.x) + n, int(p.y)) % 5 - 2) * 2.0
+			draw_line(Vector2(x, y).floor(), Vector2(nx, y + 14.0).floor(), col, 2.0 if bt < 0.1 else 1.0)
+			x = nx
+			y += 14.0
+	for l in a.lines:
+		draw_line((l["a"] as Vector2).floor(), (l["b"] as Vector2).floor(), l["col"], 1.0)
+
+
+## 依頼のもの: 光る品、依頼人、守る賽銭箱。
+func _draw_quest() -> void:
+	var q: Dictionary = g.quests.q
+	if q.is_empty():
+		return
+	var t := g.real_t
+	var col: Color = Hud.TIER_COL[q["tier"]]
+	if q["kind"] == "deliver":
+		var ic := Icons.tex("ledger")
+		for it in q["items"]:
+			var p: Vector2 = (it as Vector2).round()
+			for y in range(0, 30):
+				if PixelFx.keep(int(p.x), int(p.y) - y, float(y) / 30.0):
+					draw_rect(Rect2(p.x, p.y - 6 - y, 1, 1), col)
+			draw_texture(ic, p + Vector2(-6, -6 - (1.0 if int(t * 3.0) % 2 else 0.0)))
+		if q.has("client") and (q["items"] as Array).is_empty():
+			var c: Vector2 = (q["client"] as Vector2).round()
+			PixelFx.ring(self, c, 14.0 + float(int(t * 6.0) % 3), col)
+			draw_sprite(self, "mui", int(t * 2.0) % 2, c, false, Color(1.0, 0.9, 0.6))
+	elif q["kind"] == "guard":
+		var b: Vector2 = (q["box"] as Vector2).round()
+		PixelFx.ring(self, b + Vector2(0, -2), 16.0, col)
+		PixelFx.grid(self, Loot.BOX[0], Loot.pal_of(Loot.BOX_PAL), b + Vector2(-5, -10))
+		var ratio := clampf(float(q["box_hp"]) / 100.0, 0.0, 1.0)
+		draw_rect(Rect2(b + Vector2(-10, 8), Vector2(20, 2)), INK)
+		draw_rect(Rect2(b + Vector2(-10, 8), Vector2(roundf(20 * ratio), 2)), HP_OK if ratio > 0.3 else HP_LOW)
+
+
+## 画面の外にある依頼の先へ、端に矢印を出す。
+func _draw_pointers() -> void:
+	var tgt: Variant = g.quests.target()
+	if tgt == null:
+		return
+	var p: Vector2 = tgt
+	var rect := _visible_rect().grow(-16.0)
+	if rect.has_point(p):
+		return
+	var q := Vector2(clampf(p.x, rect.position.x, rect.end.x), clampf(p.y, rect.position.y, rect.end.y)).round()
+	var dir := (p - g.p_pos).normalized()
+	var col: Color = Hud.TIER_COL[g.quests.q["tier"]]
+	for k in 6:
+		var b := q - dir * k
+		draw_rect(Rect2(b.round() - Vector2(k / 2, k / 2), Vector2(k + 1, k + 1)), INK if k == 5 else col)
