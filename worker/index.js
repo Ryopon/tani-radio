@@ -3,6 +3,8 @@
 // - `/episodes.json`、`/ep/<日付>/<ファイル>`、`/chars/<ハッシュ>/<ファイル>` は R2（env.EPISODES）から返す。音声の Range に対応する。
 // - `/engine/<ハッシュ>/engine.js`（回ごとに固定したエンジン）も R2 から返す。R2 のファイルのうち、スクリプトとして返すのはこれだけ。
 // - 一覧で公開になっていない回のファイルは 404 にする（URL を推測されても読めないように）。
+// - `/game/` は隠しミニゲーム（game/、tools/publish-game.mjs）。R2 の game/current.json が指す `/game/<ハッシュ>/` へ転送し、
+//   そのフォルダの決まったファイルだけを R2 から返す。
 // - すべての応答に、決まったセキュリティのヘッダーと noindex を付ける。
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,6 +28,38 @@ const SHELL_CSP = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
+
+/**
+ * ミニゲームのページの CSP。Godot は WebAssembly を動かすので 'wasm-unsafe-eval' だけを足す。
+ * ページの中のスクリプトと見た目は、上げるときに boot.js と boot.css に出してある（tools/publish-game.mjs）。
+ */
+const GAME_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+/** ミニゲームのフォルダから返してよいファイルと型（tools/publish-game.mjs の FILES と同じ）。 */
+const GAME_FILES = {
+  'index.html': 'text/html; charset=utf-8',
+  'boot.css': 'text/css; charset=utf-8',
+  'boot.js': 'text/javascript; charset=utf-8',
+  'index.js': 'text/javascript; charset=utf-8',
+  'index.audio.worklet.js': 'text/javascript; charset=utf-8',
+  'index.audio.position.worklet.js': 'text/javascript; charset=utf-8',
+  'index.wasm': 'application/wasm',
+  'index.pck': 'application/octet-stream',
+  'index.png': 'image/png',
+  'index.icon.png': 'image/png',
+  'index.apple-touch-icon.png': 'image/png',
+};
 
 /** R2 から返すファイル（HTML 以外）の CSP。SVG などを直接開かれても、このサイトの権限でスクリプトが動かないように。 */
 const FILE_CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox";
@@ -105,7 +139,7 @@ function parseRange(header) {
 }
 
 /** R2 のファイルを返す。Range と If-None-Match に対応する。type を渡すと、拡張子から決める型の代わりにそれを使う。 */
-async function fromR2(env, request, key, cacheControl, type) {
+async function fromR2(env, request, key, cacheControl, type, csp = FILE_CSP) {
   const range = request.method === 'GET' ? parseRange(request.headers.get('range')) : undefined;
   let object;
   try {
@@ -123,7 +157,7 @@ async function fromR2(env, request, key, cacheControl, type) {
   headers.set('ETag', object.httpEtag);
   headers.set('Accept-Ranges', 'bytes');
   headers.set('Cache-Control', cacheControl);
-  headers.set('Content-Security-Policy', FILE_CSP);
+  headers.set('Content-Security-Policy', csp);
   if (!('body' in object) || !object.body) {
     // onlyIf に当たった（If-None-Match が一致した）。
     return withHeaders(new Response(null, { status: 304, headers }), {});
@@ -217,6 +251,27 @@ export default {
     const engine = /^\/engine\/([a-f0-9]{16})\/engine\.js$/.exec(path);
     if (engine) return fromR2(env, request, `engine/${engine[1]}/engine.js`, 'public, max-age=31536000, immutable', 'text/javascript; charset=utf-8');
     if (path.startsWith('/engine/')) return notFound();
+    // 隠しミニゲーム。/game/ は今の版のフォルダへ転送する。フォルダの中身は変わらないので長く置く。
+    if (path === '/game') return Response.redirect(new URL('/game/', url).href, 301);
+    if (path === '/game/') {
+      const object = await env.EPISODES.get('game/current.json');
+      let id;
+      try {
+        id = object ? JSON.parse(await object.text()).id : undefined;
+      } catch {
+        id = undefined;
+      }
+      if (typeof id !== 'string' || !/^[a-f0-9]{16}$/.test(id)) return notFound();
+      return withHeaders(new Response(null, { status: 302, headers: { Location: `/game/${id}/` } }), { 'Cache-Control': 'no-store', 'Content-Security-Policy': FILE_CSP });
+    }
+    const game = /^\/game\/([a-f0-9]{16})\/(.*)$/.exec(path);
+    if (game) {
+      const name = game[2] || 'index.html';
+      if (!Object.hasOwn(GAME_FILES, name)) return notFound();
+      const csp = name === 'index.html' ? GAME_CSP : FILE_CSP;
+      return fromR2(env, request, `game/${game[1]}/${name}`, 'public, max-age=31536000, immutable', GAME_FILES[name], csp);
+    }
+    if (path.startsWith('/game/')) return notFound();
     const chars = /^\/chars\/([a-f0-9]{8,64})\/(.+)$/.exec(path);
     if (chars) {
       if (!SAFE_PATH.test(chars[2])) return notFound();
