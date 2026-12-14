@@ -1,6 +1,6 @@
 # どぱがき！ヤバイバー（試作）
 
-たにらじおサイトに隠すミニゲームの試作です。企画書のステップ1にあたります。ゲーム全体をドット絵にそろえていて、キャラは [tools/art/sprites.py](../tools/art/sprites.py) で作る2コマの絵、床と遺跡と演出は形を描いています。効果音はほとんど起動時に合成しています（[scripts/sfx.gd](scripts/sfx.gd)）。撃破と回収の音だけは [Lumina SFX](https://github.com/LuminaBench/lumina-sfx) で書き出した音（[audio/](audio/)）を使います。Lumina SFX の音はゲームに入れて配ってよく、クレジットも要りません（音だけを素材集として配り直すのは不可）。Godot 4.8 と GDScript で作り、Web 向けに書き出します。
+たにらじおサイトに隠すミニゲームの試作です。企画書のステップ1にあたります。ゲーム全体をドット絵にそろえていて、キャラは [tools/art/sprites.py](../tools/art/sprites.py) で作る2コマの絵、床と遺跡と演出は形を描いています。効果音はほとんど起動時に合成しています（[scripts/sfx.gd](scripts/sfx.gd)）。撃破と回収の音だけは [Lumina SFX](https://github.com/LuminaBench/lumina-sfx) で書き出した音（[audio/](audio/)）を使います。Lumina SFX の音はゲームに入れて配ってよく、クレジットも要りません（音だけを素材集として配り直すのは不可）。BGM（[audio/bgm.ogg](audio/bgm.ogg)）は ComfyUI の YuE2 で作った曲で、[tools/make-bgm.mjs](../tools/make-bgm.mjs) の game1〜game6 から選んで [tools/game-bgm.mjs](../tools/game-bgm.mjs) で写します。YuE2 の利用条件は [tasks/03-bgm.md](../tasks/03-bgm.md) にまとめています。Godot 4.8 と GDScript で作り、Web 向けに書き出します。
 
 ## ドットの大きさをそろえる仕組み
 
